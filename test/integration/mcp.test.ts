@@ -584,6 +584,14 @@ it("runs through the durable harness, recovers saved tools after restart and ref
   const path = join(target.directory, "saved.sqlite");
   const extension = installed.extensions[0].runtime;
   const options = {
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     models,
     assistant: {
       model: { provider: "faux", modelId: "faux-1" },
@@ -680,6 +688,14 @@ it("harness close aborts an in-flight MCP invocation and reverse cleanup can fin
     }),
   ]);
   const core = await openKaeno({
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     storage: await openNodeSqliteStorage(
       join(target.directory, "close.sqlite"),
     ),
@@ -867,6 +883,14 @@ it("failed harness startup closes the MCP lifecycle without starting any network
   const before = target.state.initialized;
   await expect(
     openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(
         join(target.directory, "failed.sqlite"),
       ),

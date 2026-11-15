@@ -74,20 +74,15 @@ export function createWorkTask(
     tx: Tx,
     id: ConversationId,
     plan: WorkPlan,
-    agentId: string,
     orchestrate: boolean,
     ticket: boolean,
   ): Promise<void> {
-    const agent = plan.agents[agentId];
-    if (!agent) {
-      throw new Error(`Missing saved agent "${agentId}"`);
-    }
-    let instructions = `${agent.setup.instructions}\n\n${preamble(ticket, agent.setup.tools ?? [])}`;
-    if (orchestrate && agent.setup.tools?.includes(START_WORK)) {
+    let instructions = `${plan.setup.instructions}\n\n${preamble(ticket, plan.setup.tools ?? [])}`;
+    if (orchestrate && plan.setup.tools?.includes(START_WORK)) {
       instructions += `\n\nYou may hand independent parts to generic child workers with start_work; each sees only its brief. Specialize workers through skills and a complete, self-contained brief. Child progress updates need no reply. Child questions and reports arrive later as messages: answer questions with message_work. While children run, end your turn; their messages wake you. Do not give your final report while children are still running.`;
     }
     await applySetup(tx, id, {
-      setup: agent.setup,
+      setup: plan.setup,
       surface: settings.surface(),
       extraExtensions: [],
       instructions,
@@ -433,20 +428,17 @@ export function createWorkTask(
               ownership: { kind: "task", taskId: task.id },
             }));
           const scope = await tx.doc(WorkScope, conversation.id);
-          if (scope.agent === null) {
-            await configureAgent(
-              tx,
-              conversation.id,
-              plan,
-              task.input.agent,
-              task.input.depth < task.input.maxDepth,
-              ticket,
-            );
-            scope.depth = task.input.depth;
-            scope.maxDepth = task.input.maxDepth;
-            scope.agent = task.input.agent;
-            scope.plan = storedPlan(plan);
-          }
+          await configureAgent(
+            tx,
+            conversation.id,
+            plan,
+            task.input.depth < task.input.maxDepth,
+            ticket,
+          );
+          scope.depth = task.input.depth;
+          scope.maxDepth = task.input.maxDepth;
+          scope.agent = task.input.agent;
+          scope.plan = storedPlan(plan);
           scope.workId = task.id;
           scope.mailbox = null;
           scope.outcome = null;

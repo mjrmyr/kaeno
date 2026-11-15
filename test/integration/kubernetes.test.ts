@@ -36,10 +36,7 @@ import {
   EnvironmentServer,
   RemoteExecutionEnv,
 } from "../../src/extensions/execution/index.ts";
-import {
-  openKaeno,
-  type AgentProfile,
-} from "../../src/core/application/index.ts";
+import { openKaeno } from "../../src/core/application/index.ts";
 import type { WorkInstance } from "../../src/core/work/index.ts";
 import { ROUTER_ASSISTANT_TOOLS, startTicket } from "../mocks/router.ts";
 
@@ -1560,7 +1557,7 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
     },
   });
   const model = { provider: "faux", modelId: "faux-1" };
-  const coder: AgentProfile = {
+  const coder = {
     id: "coder",
     description: "Codes",
     setup: {

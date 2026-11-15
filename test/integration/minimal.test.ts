@@ -8,11 +8,19 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { openKaeno, type Kaeno } from "../../src/core/application/index.ts";
 
-it("reopens the core-only router conversation", async () => {
+it("reopens Kaeno with its router and required WORK", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-minimal-"));
   let core: Kaeno | undefined;
   async function open() {
     return openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(join(directory, "core.sqlite")),
       models: createModels(),
       assistant: {
@@ -23,11 +31,16 @@ it("reopens the core-only router conversation", async () => {
   }
   try {
     core = await open();
+    expect(core.work).toBeDefined();
     const id = await core.router.routerConversation(context);
     const binding = await core.harness.snapshot(AgentDoc, id, context);
     expect(binding).toMatchObject({ tools: [] });
     expect(binding?.instructions).toMatch(/^# Routing\n/);
     expect(binding?.instructions).toContain("# Kaeno\nBe helpful");
+    expect(binding?.instructions).toContain(
+      "Every ticket runs with a generic worker",
+    );
+    expect(binding?.instructions).not.toContain("WORK is unavailable");
     await core.close();
     core = await open();
     expect(await core.router.routerConversation(context)).toBe(id);

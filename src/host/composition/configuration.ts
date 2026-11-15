@@ -103,21 +103,6 @@ export function parseEnvironmentConfiguration(
   value: unknown,
   configFile: string,
 ): EnvironmentConfiguration {
-  if (typeof value === "object" && value !== null) {
-    const legacy = ["agentRepositories", "kaeno", "workers"].filter(
-      (key) => key in value,
-    );
-    const local =
-      "localDefinitions" in value ? value.localDefinitions : undefined;
-    if (
-      legacy.length ||
-      (typeof local === "object" && local !== null && "agents" in local)
-    ) {
-      throw new Error(
-        "Agent definitions are no longer supported. Remove agentRepositories, kaeno, workers and localDefinitions.agents; configure skillRepositories/localDefinitions.skills and optional skills/defaultModel instead.",
-      );
-    }
-  }
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
     throw new Error(

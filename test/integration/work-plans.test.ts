@@ -21,15 +21,12 @@ import { z } from "zod";
 import { openKaeno } from "../../src/core/application/index.ts";
 import {
   isRouterRequest,
-  receive,
-  replies,
   ROUTER_ASSISTANT_TOOLS,
   startTicket,
   ticketWhen,
-  until,
 } from "../mocks/router.ts";
 
-it("runs generic delegation through resolved setups, keeps frozen children, exact tools and the v4 stored plan", async () => {
+it("runs generic delegation through resolved setups, keeps child setup, exact tools and the stored plan", async () => {
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
@@ -132,100 +129,20 @@ it("runs generic delegation through resolved setups, keeps frozen children, exac
       parent: { kind: "ticket", ticket },
       conversation: { kind: "ticket", id: done.conversation },
       plan: {
-        root: "kaeno:worker",
-        participants: {
-          "kaeno:worker": expect.objectContaining({
-            setup: {
-              model,
-              instructions: expect.any(String),
-              tools: ["start_work"],
-            },
-          }),
+        setup: {
+          model,
+          instructions: expect.any(String),
+          tools: ["start_work"],
         },
       },
     });
     expect(
       Object.keys(
         z
-          .object({
-            plan: z.object({ participants: z.record(z.string(), z.unknown()) }),
-          })
-          .parse(record?.input).plan.participants,
+          .object({ plan: z.record(z.string(), z.unknown()) })
+          .parse(record?.input).plan,
       ),
-    ).toEqual(["kaeno:worker"]);
-  } finally {
-    await core.close();
-  }
-});
-
-it("keeps the standalone embedding usable when WORK is deliberately omitted", async () => {
-  const faux = fauxProvider();
-  const models = createModels();
-  models.setProvider(faux.provider);
-  const model = { provider: "faux", modelId: "faux-1" };
-  const tools = [...ROUTER_ASSISTANT_TOOLS];
-  let observedFailure = false;
-  faux.setResponses([
-    async (request) => {
-      const prompt = getCurrentSystemPrompt(request.messages);
-      expect(prompt).toContain("WORK is unavailable");
-      return fauxAssistantMessage(
-        [
-          fauxToolCall("route", {
-            items: [
-              {
-                trigger: "t1",
-                kind: "accept",
-                title: "Attempt",
-                ack: "On it.",
-              },
-            ],
-          }),
-          fauxToolCall("list_tickets", {}),
-        ],
-        { stopReason: "toolUse" },
-      );
-    },
-    async (request) => {
-      const results = request.messages.filter(
-        (message) => message.role === "toolResult",
-      );
-      expect(results).toHaveLength(2);
-      expect(JSON.stringify(results)).toContain("t1: not routed");
-      observedFailure = true;
-      return fauxAssistantMessage("I can answer, but no worker can run yet.");
-    },
-  ]);
-  const core = await openKaeno({
-    storage: new MemoryStorage(),
-    models,
-    assistant: { model, instructions: "ROUTER", tools },
-  });
-  try {
-    const router = await core.router.routerConversation(context);
-    expect(
-      (await core.harness.snapshot(AgentDoc, router, context))?.tools,
-    ).toEqual(tools);
-    await receive(core, "Delegate this", { key: "delegate" });
-    await until(
-      async () =>
-        (await replies(core)).some(
-          (reply) => reply.text === "I can answer, but no worker can run yet.",
-        ),
-      "the router's answer",
-    );
-    expect(observedFailure).toBe(true);
-    await expect(startTicket(core, { content: "Delegate" })).rejects.toThrow(
-      "WORK",
-    );
-    const tasks = await core.harness.commit(
-      (tx) => tx.scanTasks({}, 100),
-      context,
-    );
-    expect(tasks.items.filter((task) => task.kind === "kaeno.work")).toEqual(
-      [],
-    );
-    expect(await core.router.listTickets(context, true)).toEqual([]);
+    ).toEqual(["setup"]);
   } finally {
     await core.close();
   }

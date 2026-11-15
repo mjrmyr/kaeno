@@ -14,17 +14,8 @@ import {
   type SetupSurface,
 } from "../conversation/index.ts";
 
-/** Internal saved worker profile, retained verbatim for recovery of historical plans. */
-export interface AgentProfile {
-  readonly id: string;
-  readonly description: string;
-  readonly setup: ConversationSetup;
-}
-
-/** Frozen execution setups. Historical multi-agent plans remain valid and are never migrated. */
 export interface WorkPlan {
-  readonly root: string;
-  readonly agents: Readonly<Record<string, AgentProfile>>;
+  readonly setup: ConversationSetup;
 }
 
 /** A running WORK as its environment sees it. */
@@ -84,74 +75,21 @@ const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
     z.record(z.string(), jsonValueSchema),
   ]),
 );
-const planSchema = z
-  .object({
-    root: z.string().min(1),
-    participants: z.record(
-      z.string(),
-      z.object({
-        id: z.string().min(1),
-        description: z.string(),
-        setup: setupSchema,
-      }),
-    ),
-  })
-  .superRefine((plan, ctx) => {
-    if (!Object.hasOwn(plan.participants, plan.root)) {
-      ctx.addIssue({ code: "custom", message: "Missing plan root" });
-    }
-    for (const [id, participant] of Object.entries(plan.participants)) {
-      if (participant.id !== id) {
-        ctx.addIssue({ code: "custom", message: `Mismatched id ${id}` });
-      }
-    }
-  });
+const planSchema = z.object({ setup: setupSchema });
 
-/**
- * Boundary: parse a stored or supplied plan. The stored key stays `participants` (kaeno.work v3,
- * kaeno.work-node v1); only this codec knows it.
- */
 export function readPlan(value: unknown): WorkPlan {
-  const parsed = planSchema.safeParse(value);
-  if (!parsed.success) {
-    throw new Error(
-      `WORK has no valid saved plan; cannot resume safely (cancel and submit a new request): ${parsed.error.message}`,
-    );
-  }
-  return { root: parsed.data.root, agents: parsed.data.participants };
+  return planSchema.parse(value);
 }
 
 /** Storage copy of a validated plan. */
 export function storedPlan(plan: WorkPlan): JsonValue {
   return jsonValueSchema.parse(
-    copyJson(
-      { root: plan.root, participants: plan.agents },
-      { omitUndefinedProperties: true },
-    ),
+    copyJson(plan, { omitUndefinedProperties: true }),
   );
 }
 
-/** Normalize a frozen execution plan using the same codec as saved historical plans. */
-export function planFor(
-  root: string,
-  agents: readonly AgentProfile[],
-): WorkPlan {
-  return readPlan({
-    root,
-    participants: Object.fromEntries(
-      agents.map((agent) => [
-        agent.id,
-        { id: agent.id, description: agent.description, setup: agent.setup },
-      ]),
-    ),
-  });
-}
-
-/** Validate every agent against the worker surface before it is saved or resumed. */
 export function assertPlanFits(plan: WorkPlan, surface: SetupSurface): void {
-  for (const agent of Object.values(plan.agents)) {
-    assertSetupFits(`Agent ${agent.id}`, agent.setup, surface);
-  }
+  assertSetupFits("Worker", plan.setup, surface);
 }
 
 /** Stable identity for all newly admitted work. */

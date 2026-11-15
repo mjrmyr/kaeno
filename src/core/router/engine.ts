@@ -106,7 +106,7 @@ export interface EngineOptions {
   channel: (name: string) => ChannelInfo | undefined;
   notifier: () => Notifier;
   delivery: DeliveryTask;
-  work: TicketWork | undefined;
+  work: TicketWork;
   onReport?: (error: unknown) => void;
 }
 type DispatchInput =
@@ -146,7 +146,7 @@ export class Engine {
   readonly dispatchTask: DispatchTask;
   private readonly options: EngineOptions;
   private readonly delivery: DeliveryTask;
-  private readonly work: TicketWork | undefined;
+  private readonly work: TicketWork;
   private pumping: Promise<void> = Promise.resolve();
   private pumpQueued = false;
   private timer: NodeJS.Timeout | undefined;
@@ -329,7 +329,6 @@ export class Engine {
       content: UserInput;
     },
   ): Promise<string> {
-    this.requireWork();
     const key = await tx.doc(TriggerKeyDoc, request.key, null);
     if (key.id !== null) {
       const known = await tx.doc(TriggerDoc, key.id, null);
@@ -467,7 +466,6 @@ export class Engine {
       own?: { key: string; route: ChannelRoute };
     },
   ): Promise<string> {
-    this.requireWork();
     const trigger = await tx.doc(TriggerDoc, request.trigger, null);
     this.assertUndecided(trigger);
     const direct = trigger.disposition ? undefined : trigger.requestId;
@@ -860,13 +858,11 @@ export class Engine {
   }
 
   private async pumpAfterCommit(tx: Tx): Promise<void> {
-    if (this.work) {
-      await this.dispatch(tx, { kind: "pump" });
-    }
+    await this.dispatch(tx, { kind: "pump" });
   }
   /** Launch queued tickets while slots are free. Idempotent: every pass converges on the same Assignments. */
   schedulePump(): void {
-    if (this.pumpQueued || !this.work) {
+    if (this.pumpQueued) {
       return;
     }
     this.pumpQueued = true;
@@ -889,7 +885,7 @@ export class Engine {
   private async pumpOnce(context: Context): Promise<void> {
     const work = this.work;
     const router = await this.harness().snapshot(RouterDoc, context);
-    if (!work || !router || router.conversation === null) {
+    if (!router || router.conversation === null) {
       return;
     }
     const owner = parseConversationId(router.conversation);
@@ -1025,12 +1021,6 @@ export class Engine {
     return blocks;
   }
 
-  private requireWork(): TicketWork {
-    if (!this.work) {
-      throw new Error("Tickets need WORK, which is not configured");
-    }
-    return this.work;
-  }
   private assertUndecided(trigger: Readonly<Trigger>): void {
     if (trigger.disposition && trigger.disposition.kind !== "reply") {
       throw new Error(`${trigger.id} was already ${trigger.disposition.kind}`);

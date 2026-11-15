@@ -167,7 +167,16 @@ async function fixture(options: { work?: boolean } = {}) {
               maxConcurrent: 1,
             },
           }
-        : {}),
+        : {
+            work: {
+              setup: {
+                model: { provider: "faux", modelId: "faux-1" },
+                instructions: "WORKER",
+                tools: [],
+              },
+              tools: [],
+            },
+          }),
     });
   }
   let core = await open();

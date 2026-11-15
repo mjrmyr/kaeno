@@ -70,21 +70,6 @@ it("does not consult external personas, agent roots, or legacy assistant files",
   );
 });
 
-it.each([
-  { agentRepositories: [] },
-  { kaeno: "local:kaeno" },
-  { workers: [] },
-  { localDefinitions: { agents: [] } },
-])(
-  "rejects legacy agent configuration with actionable migration guidance (%j)",
-  async (legacy) => {
-    const { configFile } = await fixture(legacy);
-    await expect(loadEnvironment({ configFile })).rejects.toThrow(
-      "Agent definitions are no longer supported",
-    );
-  },
-);
-
 it("uses one shared model, with environment override before configuration before builtin", async () => {
   const { configFile } = await fixture({
     defaultModel: "anthropic/custom/model",

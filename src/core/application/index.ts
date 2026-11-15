@@ -31,7 +31,6 @@ export { readReplies } from "../outbox/index.ts";
 export type { ChannelRoute, Reply, ReplyPage } from "../outbox/index.ts";
 export { qualifiedIdMatches } from "../conversation/index.ts";
 export type {
-  AgentProfile,
   WorkEnvironment,
   WorkEnvironmentRuntime,
   WorkInstance,

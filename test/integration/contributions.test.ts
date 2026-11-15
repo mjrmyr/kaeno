@@ -687,6 +687,14 @@ it("recovers a pending router run's native skill snapshot without its producer o
     },
   ]);
   const core = await openKaeno({
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     storage: await openNodeSqliteStorage(path),
     models,
     assistant: {
