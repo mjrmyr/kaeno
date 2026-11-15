@@ -239,3 +239,68 @@ it("old assessment generations cannot admit a nudge after takeover; old action l
     db.close();
   }
 });
+
+it("uses bounded journal claims for cited unknown diagnoses without promoting them to verified progress", async () => {
+  const db = new DatabaseSync(":memory:");
+  let now = 1;
+  let calls = 0;
+  try {
+    const store = new WatchdogStore(db);
+    const first = {
+      ...before,
+      evidence: [
+        {
+          ref: "journal:1",
+          kind: "claim" as const,
+          summary: "Unverified worker report: build is failing",
+        },
+      ],
+    };
+    const second = {
+      ...after,
+      evidence: [
+        {
+          ref: "journal:2",
+          kind: "claim" as const,
+          summary: "Unverified worker report: still investigating",
+        },
+      ],
+    };
+    const assessor = new SemanticAssessor(
+      store,
+      {
+        assess: async () => {
+          calls++;
+          return {
+            verdict: "unknown",
+            evidence: [
+              { ref: "journal:1", observation: "Build failure is claimed" },
+              {
+                ref: "journal:2",
+                observation:
+                  "Investigation is claimed but no test/artifact facts exist",
+              },
+            ],
+            explanation:
+              "Reports suggest an investigation; no verified progress facts support a stall diagnosis.",
+            suggestedAction: "nudge",
+          };
+        },
+      },
+      { callsPerHour: 1, allowNudge: true, now: () => now },
+    );
+    await assessor.observe(first);
+    now = 300_002;
+    expect(await assessor.observe(second)).toMatchObject({
+      verdict: "unknown",
+      suggestedAction: "none",
+    });
+    expect(calls).toBe(1);
+    expect(store.actions()).toHaveLength(0);
+    expect(
+      store.assessmentReceipts().at(-1)?.assessment?.evidence,
+    ).toHaveLength(2);
+  } finally {
+    db.close();
+  }
+});

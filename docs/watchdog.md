@@ -26,6 +26,10 @@ a dedicated listener **after recovery** when configured:
   `KAENO_WATCHDOG_MODEL`, `KAENO_WATCHDOG_AUTH_FILE` (explicit independent credential
   file, never main's default), `KAENO_WATCHDOG_MODEL_CALLS_PER_HOUR` (0–60, default
   6 when a model is configured). No model credential file is loaded by default.
+- Optional `KAENO_WATCHDOG_DIAGNOSTIC_PORT`, `KAENO_WATCHDOG_DIAGNOSTIC_TOKEN`
+  (separate secret, 32+ chars, different from both supervision/owner credentials)
+  and `KAENO_WATCHDOG_DIAGNOSTIC_BIND` (default loopback `127.0.0.1`). Place a
+  TLS/authenticated private reverse proxy in front of non-local access.
 
 Provision a separate deployment/PVC, provider quota/account and minimal environment.
 Configuration of separate credentials cannot itself enforce separate provider-side
@@ -40,11 +44,24 @@ begins at journal cutover. Pages are coherent individually, not across concurren
 mutations. Watchdog observes the first bounded page per poll; it does not claim
 complete coverage beyond that page.
 
-The main snapshot deliberately excludes raw goals, transcripts, tool output,
-credentials and memory. Thus **live semantic verdicts currently remain unknown**:
-there is no bounded goal/artifact/test/dependency evidence API yet. Live scans
-persist explicit unknown outcomes without spending model budget. Missing evidence
-is not a diagnosis of stalling. No automatic intervention occurs on those snapshots.
+The snapshot remains metadata-only. `GET /v1/evidence?ticket=k1` separately
+returns a coherent bounded view of the current Assignment, exact run/revision,
+journal watermark, redacted title (a **goal summary**, not the complete owner
+mandate) and up to 40 current-Assignment report claims/lifecycle observations,
+scanning at most 500 journal records. Reports carry `claim` provenance and stable
+`journal:N` references; lifecycle is `activity`. Neither is promoted into verified
+progress. No owner memory, raw tool transcript or output is exposed. Common key/
+token/credential patterns are redacted and strings bounded; this is defense in
+depth, **not a guarantee that arbitrary prose contains no sensitive data**. Treat
+both supervision channel and separate watchdog database as sensitive.
+
+Live semantic calls can now compare cited journal claims across two windows and
+produce useful **unknown** explanations of reported blockers and uncertainties.
+There is still no vetted artifact/test/dependency fact source: report claims alone
+cannot substantiate healthy/stalled/drifting verdicts or authorize nudges. Empty
+metadata windows spend no model budget. Model cadence is five minutes per target,
+with independent global budget/concurrency limits. Read/parse failures degrade to
+unknown observations, not repair. Other Assignments' reports are excluded.
 
 The semantic engine accepts two strict typed evidence windows, retains them and
 immutable assessment receipts in independent SQLite, and reserves hourly calls
@@ -101,6 +118,18 @@ restart or disabling authority. IDs are globally unique and must never be reused
 for another action. A nudge is a status/checkpoint request, not a new goal or
 permission. Main API receipt retention is independent of watchdog-store retention.
 
+## Independent operator diagnostics
+
+With diagnostic listener enabled, authenticated read-only `GET /v1/incidents`,
+`/v1/assessments`, `/v1/actions` expose retained incident/assessment/action receipts
+without depending on main. `limit` (1–100) and `offset` paginate; responses are
+bounded to 128 KB and return `nextOffset`. Assessment receipts include the exact
+windows, citations, uncertainty and action recommendation for incident explanation.
+All POSTs are rejected. `/v1/capabilities` explicitly returns `unavailable` for
+verified progress evidence, preserve-workspace interruption and infrastructure
+restart, including exact reasons. Unavailable is not permission for arbitrary
+model repair. This is a read-only API, not a natural-language maintenance channel.
+
 ## Verification and remaining phases
 
 Tests cover strict two-window/citation rejection, legitimate wait abstention,
@@ -110,9 +139,9 @@ A real standalone-process smoke starts this entry point against healthy mock mai
 switches main to HTTP 503, receives a separate sink notice, then reopens SQLite.
 This proves local process independence, not production failure-domain isolation.
 
-Still missing: sanitized substantive evidence source, semantic incident lifecycle
-and independently delivered semantic alerts, diagnostic incident HTTP/conversation
-surface, native preserve-workspace Assignment interruption with descendant/job
+Still missing: vetted substantive artifact/test/dependency fact source, semantic
+incident lifecycle and independently delivered semantic alerts, natural-language
+maintenance surface, native preserve-workspace Assignment interruption with descendant/job
 quiescence and holder fencing, infrastructure corroboration/restart, approved
 maintenance proposals, retention tooling and staging game-day measurements.
 **Interruption and restart remain disabled**; `stopTicket` is never used as a

@@ -61,6 +61,7 @@ export type {
   CancelManagedJob,
   NudgeRequest,
   ControlReceipt,
+  SupervisionEvidence,
   SupervisionSnapshot,
   SupervisionReader,
 } from "../supervision/index.ts";

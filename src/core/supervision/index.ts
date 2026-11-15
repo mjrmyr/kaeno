@@ -19,6 +19,7 @@ export interface SupervisionSnapshot {
   nextCursor: number | null;
 }
 export interface SupervisionReader {
+  evidence?(ticket: string): Promise<SupervisionEvidence | null>;
   stopJob?(request: StopJobRequest): Promise<ControlReceipt>;
   nudge?(request: NudgeRequest): Promise<ControlReceipt>;
   snapshot(cursor: number, limit: number): Promise<SupervisionSnapshot>;
@@ -49,3 +50,16 @@ export type CancelManagedJob = (
   tx: Tx,
   target: { workId: TaskId; jobId: string },
 ) => Promise<{ kind: "not-found" | "settled" | "stopping" }>;
+
+/** Journal excerpts are claims/activity, never inferred artifact or test facts. */
+export interface SupervisionEvidence {
+  ticket: string;
+  assignment: number;
+  executionRevision: number;
+  activeRun: number | null;
+  observedAt: number;
+  watermark: number;
+  goal: string;
+  waitingOn: "owner" | "children" | "job" | "provider" | "capacity" | "unknown";
+  evidence: { ref: string; kind: "claim" | "activity"; summary: string }[];
+}

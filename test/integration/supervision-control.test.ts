@@ -13,7 +13,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { Engine, TicketDoc, RouterDoc } from "../../src/core/router/index.ts";
+import {
+  Engine,
+  TicketDoc,
+  RouterDoc,
+  appendHistory,
+} from "../../src/core/router/index.ts";
 import { defineDelivery } from "../../src/core/outbox/index.ts";
 
 const Hold = defineTask<null, { phase: "hold" }, null>({
@@ -99,8 +104,37 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
         reports: [],
         systemWakes: 0,
       });
-      return { conversation: conversation.id, run };
+      return { conversation: conversation.id, run, work };
     }, context);
+    await current.harness.commit(
+      (tx) =>
+        appendHistory(tx, {
+          kind: "ticket-report",
+          ticket: "k1",
+          key: "claim",
+          workId: target.work,
+          report: {
+            state: "progress",
+            summary: "Trying build, token=supersecret. No verified tests yet.",
+            at: 1,
+          },
+        }),
+      context,
+    );
+    const journalEvidence = await current.engine.supervisionEvidence(
+      "k1",
+      context,
+    );
+    expect(journalEvidence).toMatchObject({
+      goal: "test",
+      assignment: 1,
+      activeRun: target.run,
+      evidence: [{ ref: "journal:1", kind: "claim" }],
+    });
+    expect(JSON.stringify(journalEvidence)).not.toContain("supersecret");
+    expect(JSON.stringify(journalEvidence)).toContain(
+      "Unverified worker report",
+    );
     const request = {
       operationId: "incident:1:nudge",
       incident: "incident:1",

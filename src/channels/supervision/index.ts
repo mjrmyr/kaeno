@@ -33,6 +33,23 @@ export function supervisionServer(
     }
     const url = new URL(request.url ?? "/", "http://localhost");
     if (
+      request.method === "GET" &&
+      url.pathname === "/v1/evidence" &&
+      reader.evidence
+    ) {
+      const ticket = url.searchParams.get("ticket") ?? "";
+      if (!/^k[0-9]+$/.test(ticket)) {
+        response.writeHead(400).end("{}");
+        return;
+      }
+      try {
+        response.end(JSON.stringify(await reader.evidence(ticket)));
+      } catch {
+        response.writeHead(503).end('{"error":"unavailable"}');
+      }
+      return;
+    }
+    if (
       request.method === "POST" &&
       ["/v1/nudge", "/v1/stop-job"].includes(url.pathname)
     ) {

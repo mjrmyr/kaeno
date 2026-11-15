@@ -293,6 +293,8 @@ try {
     await listen(
       supervisionServer(
         {
+          evidence: (ticket) =>
+            core.router.supervisionEvidence(ticket, BACKGROUND_CONTEXT),
           stopJob:
             process.env.KAENO_SUPERVISION_STOP_JOB === "true"
               ? (request) =>

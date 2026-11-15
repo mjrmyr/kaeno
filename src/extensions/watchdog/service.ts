@@ -28,6 +28,7 @@ export type Observation = z.infer<typeof snapshotSchema>;
 export interface WatchdogOptions {
   store: WatchdogStore;
   read(): Promise<unknown>;
+  readEvidence?(ticket: string): Promise<unknown>;
   /** Independent sink must reconcile this stable key after response loss. */
   notify(incident: Incident, deliveryKey: string): Promise<void>;
   now?: () => number;
@@ -74,9 +75,10 @@ export class Watchdog {
         if (work.assignment === null) {
           continue;
         }
-        // This read API currently carries activity metadata, NOT substantive evidence.
-        // Persist explicit unknown rather than invent goals/progress from timestamps.
-        await this.options.assessor.observe({
+        if (!store.assessmentDue(`${work.ticket}:${work.assignment}`, now())) {
+          continue;
+        }
+        const fallback = {
           ticket: work.ticket,
           assignment: work.assignment,
           executionRevision: work.executionRevision,
@@ -86,7 +88,18 @@ export class Watchdog {
           goal: "",
           waitingOn: work.waitingOn,
           evidence: [],
-        });
+        };
+        let evidence: unknown;
+        try {
+          evidence = await this.options.readEvidence?.(work.ticket);
+        } catch {
+          /* Bounded evidence failure is unknown, not host outage proof. */
+        }
+        try {
+          await this.options.assessor.observe(evidence ?? fallback);
+        } catch {
+          await this.options.assessor.observe(fallback);
+        }
       }
     }
     await this.options.nudges?.flush();

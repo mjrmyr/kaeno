@@ -11,3 +11,5 @@ export type {
 } from "./assessment.ts";
 
 export { NudgeExecutor } from "./actions.ts";
+
+export { diagnosticServer, capabilities } from "./diagnostics.ts";

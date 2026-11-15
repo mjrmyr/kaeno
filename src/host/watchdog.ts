@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
   SemanticAssessor,
+  diagnosticServer,
   NudgeExecutor,
   Watchdog,
   WatchdogStore,
@@ -151,6 +152,18 @@ const watchdog = new Watchdog({
       })
     : undefined,
   store,
+  readEvidence: async (ticket) => {
+    const url = new URL("/v1/evidence", endpoint);
+    url.searchParams.set("ticket", ticket);
+    const response = await fetch(url, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      throw new Error("Evidence unavailable");
+    }
+    return JSON.parse(await boundedText(response, 64_000));
+  },
   read: async () => {
     const response = await fetch(new URL("/v1/snapshot", endpoint), {
       headers: { authorization: `Bearer ${token}` },
@@ -194,6 +207,34 @@ const watchdog = new Watchdog({
     await response.body?.cancel();
   },
 });
+const diagnostic = process.env.KAENO_WATCHDOG_DIAGNOSTIC_PORT
+  ? diagnosticServer(
+      store,
+      z.string().min(32).parse(process.env.KAENO_WATCHDOG_DIAGNOSTIC_TOKEN),
+    )
+  : undefined;
+if (diagnostic) {
+  if (
+    process.env.KAENO_WATCHDOG_DIAGNOSTIC_TOKEN === token ||
+    process.env.KAENO_WATCHDOG_DIAGNOSTIC_TOKEN === process.env.KAENO_TOKEN
+  ) {
+    throw new Error("Diagnostic credential must be independent");
+  }
+  const port = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(65535)
+    .parse(process.env.KAENO_WATCHDOG_DIAGNOSTIC_PORT);
+  await new Promise<void>((resolve, reject) => {
+    diagnostic.once("error", reject);
+    diagnostic.listen(
+      port,
+      process.env.KAENO_WATCHDOG_DIAGNOSTIC_BIND ?? "127.0.0.1",
+      resolve,
+    );
+  });
+}
 let stopped = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
@@ -206,5 +247,12 @@ try {
     await new Promise((resolve) => setTimeout(resolve, interval));
   }
 } finally {
+  await new Promise<void>((resolve) => {
+    if (diagnostic) {
+      diagnostic.close(() => resolve());
+    } else {
+      resolve();
+    }
+  });
   database.close();
 }

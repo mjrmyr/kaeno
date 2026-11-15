@@ -74,14 +74,35 @@ import {
   renderTrigger,
 } from "./render.ts";
 
-import { appendHistory, readHistory, HistoryHead } from "./history.ts";
+import {
+  appendHistory,
+  readHistory,
+  HistoryHead,
+  HistoryDoc,
+} from "./history.ts";
 import type {
   NudgeRequest,
   StopJobRequest,
   CancelManagedJob,
   ControlReceipt,
   SupervisionSnapshot,
+  SupervisionEvidence,
 } from "../supervision/index.ts";
+
+/** Defense in depth; deployment still treats the separate evidence store as sensitive. */
+function safeSupervisionText(text: string, limit: number): string {
+  return text
+    .replace(/-----BEGIN [\s\S]*?-----END [^-]*-----/g, "[redacted key]")
+    .replace(
+      /(?:Bearer\s+|(?:api[_-]?key|token|password|secret)\s*[:=]\s*)[^\s,;]+/gi,
+      "[redacted credential]",
+    )
+    .replace(
+      /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{12,})\b/g,
+      "[redacted credential]",
+    )
+    .slice(0, limit);
+}
 
 const NudgeInboxDoc = defineDoc<{ ids: SubmissionId[] }>({
   kind: "kaeno.supervision-inbox",
@@ -587,6 +608,82 @@ export class Engine {
       };
     }, context);
   }
+  /** Bounded journal evidence, with provenance. No claims are upgraded into test/artifact facts. */
+  async supervisionEvidence(
+    ticketId: string,
+    context: Context,
+  ): Promise<SupervisionEvidence | null> {
+    return this.harness().commit(async (tx) => {
+      if (!(await tx.doc(RouterDoc)).open.includes(ticketId)) {
+        return null;
+      }
+      const ticket = await tx.doc(TicketDoc, ticketId, null);
+      const assignment = ticket.assignments.at(-1);
+      if (!assignment?.number || assignment.endedAt !== undefined) {
+        return null;
+      }
+      const head = await tx.doc(HistoryHead);
+      const evidence: SupervisionEvidence["evidence"] = [];
+      // Scan is bounded even when other tickets dominate the journal. Missing coverage is unknown.
+      for (
+        let sequence = head.next - 1;
+        sequence > Math.max(0, head.next - 501) && evidence.length < 40;
+        sequence--
+      ) {
+        const event = await tx.doc(HistoryDoc, String(sequence), null);
+        const payload = event.payload;
+        if (!("ticket" in payload) || payload.ticket !== ticketId) {
+          continue;
+        }
+        if (
+          payload.kind === "ticket-report" &&
+          payload.workId === assignment.workId
+        ) {
+          evidence.push({
+            ref: `journal:${sequence}`,
+            kind: "claim",
+            summary: safeSupervisionText(
+              `Unverified worker report (${payload.report.state}): ${payload.report.summary}`,
+              1000,
+            ),
+          });
+        } else if (
+          (payload.kind === "assignment" &&
+            payload.number === assignment.number) ||
+          (payload.kind === "assignment-ended" &&
+            payload.workId === assignment.workId) ||
+          payload.kind === "transition"
+        ) {
+          let summary = "Assignment ended (not proof of completed work)";
+          if (payload.kind === "transition") {
+            summary = `Ticket state: ${payload.status}`;
+          } else if (payload.kind === "assignment") {
+            summary = `Assignment ${payload.number} admitted`;
+          }
+          evidence.push({
+            ref: `journal:${sequence}`,
+            kind: "activity",
+            summary,
+          });
+        }
+      }
+      const report = latestReport(ticket);
+      return {
+        ticket: ticketId,
+        assignment: assignment.number,
+        executionRevision: ticket.executionRevision ?? 0,
+        activeRun:
+          (await tx.doc(LiveDoc, parseConversationId(ticket.conversation))).run
+            ?.taskId ?? null,
+        observedAt: this.now(),
+        watermark: head.next - 1,
+        goal: safeSupervisionText(ticket.title, 2000),
+        waitingOn: report?.state === "waiting" ? "owner" : "unknown",
+        evidence: evidence.reverse(),
+      };
+    }, context);
+  }
+
   /** Receipt, target fence and live-run inbox admission are one transaction.
    * Never dispatch later: that could steer a replacement or wake stopped work. */
   async supervisionNudge(

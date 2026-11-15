@@ -11,6 +11,7 @@ export const evidenceSchema = z.strictObject({
     "test",
     "dependency",
     "claim",
+    "activity",
   ]),
   summary: z.string().max(1000),
 });
@@ -71,15 +72,18 @@ export function validateAssessment(
     return unknownAssessment("Invalid typed assessment; no action authorized.");
   }
   const value = parsed.data;
-  if (value.verdict === "unknown") {
-    return { ...value, suggestedAction: "none" };
-  }
   const [before, after] = windows;
   const refs = new Set(
     windows.flatMap((window) =>
       window.evidence.map((evidence) => evidence.ref),
     ),
   );
+  if (value.evidence.some((evidence) => !refs.has(evidence.ref))) {
+    return unknownAssessment("Assessment cited unknown evidence references.");
+  }
+  if (value.verdict === "unknown") {
+    return { ...value, suggestedAction: "none" };
+  }
   if (
     before.ticket !== after.ticket ||
     before.assignment !== after.assignment ||

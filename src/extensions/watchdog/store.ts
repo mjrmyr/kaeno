@@ -45,6 +45,18 @@ export class WatchdogStore {
       "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS watchdog_incidents (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
     );
   }
+  assessmentDue(key: string, now: number): boolean {
+    this.db.exec(
+      "CREATE TABLE IF NOT EXISTS watchdog_assessments (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+    );
+    const row = this.db
+      .prepare("SELECT value FROM watchdog_assessments WHERE key=?")
+      .get(key);
+    const session = row && sessionSchema.parse(JSON.parse(String(row.value)));
+    return (
+      !session || (session.nextAttempt <= now && session.leaseUntil <= now)
+    );
+  }
   beginAssessment(
     window: EvidenceWindow,
     now: number,
@@ -91,7 +103,9 @@ export class WatchdogStore {
           (window) =>
             window.goal &&
             window.evidence.some((evidence) =>
-              ["artifact", "test", "dependency"].includes(evidence.kind),
+              ["artifact", "test", "dependency", "claim"].includes(
+                evidence.kind,
+              ),
             ),
         );
       if (budgetReserved) {
@@ -192,20 +206,29 @@ export class WatchdogStore {
       throw error;
     }
   }
-  actions(): PendingNudge[] {
+  actions(limit = 100, offset = 0): PendingNudge[] {
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS watchdog_actions (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
     );
     return this.db
-      .prepare("SELECT value FROM watchdog_actions ORDER BY key")
-      .all()
+      .prepare(
+        "SELECT value FROM watchdog_actions ORDER BY key LIMIT ? OFFSET ?",
+      )
+      .all(limit, offset)
       .map((row) => actionSchema.parse(JSON.parse(String(row.value))));
   }
   claimNudge(now: number, leaseMs: number): PendingNudge | undefined {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       let claimed: PendingNudge | undefined;
-      for (const action of this.actions()) {
+      this.actions(1); // Ensure table exists on a fresh store.
+      const pending = this.db
+        .prepare(
+          "SELECT value FROM watchdog_actions WHERE json_extract(value,'$.status')='pending' ORDER BY key LIMIT 100",
+        )
+        .all();
+      for (const pendingRow of pending) {
+        const action = actionSchema.parse(JSON.parse(String(pendingRow.value)));
         if (
           action.status !== "pending" ||
           action.nextAttempt > now ||
@@ -287,19 +310,23 @@ export class WatchdogStore {
       throw error;
     }
   }
-  assessmentReceipts(): AssessmentSession[] {
+  assessmentReceipts(limit = 100, offset = 0): AssessmentSession[] {
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS watchdog_assessment_receipts (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
     );
     return this.db
-      .prepare("SELECT value FROM watchdog_assessment_receipts ORDER BY key")
-      .all()
+      .prepare(
+        "SELECT value FROM watchdog_assessment_receipts ORDER BY key LIMIT ? OFFSET ?",
+      )
+      .all(limit, offset)
       .map((row) => sessionSchema.parse(JSON.parse(String(row.value))));
   }
-  list(): Incident[] {
+  list(limit = 100, offset = 0): Incident[] {
     return this.db
-      .prepare("SELECT value FROM watchdog_incidents ORDER BY key")
-      .all()
+      .prepare(
+        "SELECT value FROM watchdog_incidents ORDER BY key LIMIT ? OFFSET ?",
+      )
+      .all(limit, offset)
       .map((row) => incidentSchema.parse(JSON.parse(String(row.value))));
   }
   private change<T>(
