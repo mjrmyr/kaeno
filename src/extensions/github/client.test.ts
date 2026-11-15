@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { GitHubClient } from "./index.ts";
+import { GitHubClient, githubConversationTransport } from "./index.ts";
 
 const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
   .privateKey.export({ format: "pem", type: "pkcs8" })
@@ -363,4 +363,77 @@ it("posts new inline replies through the root reply endpoint and refuses nested 
       false,
     ),
   ).rejects.toThrow("verified root");
+});
+
+it("revalidates numeric repository access after rename and revocation, and reconciles response loss without a second POST", async () => {
+  let name = "owner/renamed";
+  let revoked = false;
+  const comments: {
+    id: number;
+    html_url: string;
+    body: string;
+    user: { id: number };
+  }[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/app/installations/10/access_tokens") {
+      return revoked
+        ? new Response("denied", { status: 403 })
+        : Response.json({ token: "host-token" });
+    }
+    if (url.pathname === "/repositories/34") {
+      return Response.json({ ...repository, full_name: name });
+    }
+    expect(url.pathname.startsWith(`/repos/${name}/`)).toBe(true);
+    if (url.pathname.endsWith("/comments")) {
+      if (init?.method === "POST") {
+        comments.push({
+          id: 91,
+          html_url: "https://github.com/receipt/91",
+          body: JSON.parse(String(init.body)).body,
+          user: { id: 42 },
+        });
+        throw new Error("response lost after creation");
+      }
+      return Response.json(comments);
+    }
+    return Response.json({ number: 12 });
+  });
+  const transport = githubConversationTransport({
+    client: new GitHubClient({ appId: "123", privateKey, fetch }),
+    installationId: 10,
+    repositoryIds: [34],
+    botId: 42,
+  });
+  const request = {
+    operationId: "stable-operation",
+    target: {
+      version: 1 as const,
+      repositoryId: 34,
+      kind: "issue-comment" as const,
+      issue: 12,
+    },
+    text: "Result",
+    reconcileOnly: false,
+  };
+  await expect(transport.send(request)).rejects.toThrow("request failed");
+  expect(
+    await transport.send({ ...request, reconcileOnly: true }),
+  ).toMatchObject({ externalId: "91" });
+  expect(comments).toHaveLength(1);
+  // Resolve the current name by ID every time; an old name is never authority.
+  name = "owner/renamed-again";
+  await transport.send({ ...request, reconcileOnly: true });
+  revoked = true;
+  const before = fetch.mock.calls.length;
+  await expect(
+    transport.send({ ...request, operationId: "new-op" }),
+  ).rejects.toThrow("HTTP 403");
+  expect(fetch.mock.calls).toHaveLength(before + 1);
+  expect(comments).toHaveLength(1);
+  expect(
+    fetch.mock.calls
+      .filter(([url]) => String(url).endsWith("/access_tokens"))
+      .map(([, init]) => JSON.parse(String(init?.body))),
+  ).toEqual(Array.from({ length: 4 }, () => ({ repository_ids: [34] })));
 });

@@ -22,6 +22,7 @@ import {
   githubConversationAdapter,
   type GitHubConversationTransport,
 } from "../../src/channels/github/index.ts";
+import { parseTaskId } from "../../src/core/durable/index.ts";
 import { loadGitHub } from "../../src/host/composition/index.ts";
 
 const secret = "a-secret-with-at-least-thirty-two-characters";
@@ -362,6 +363,183 @@ it("delivers router replies through the durable outbox to the exact issue/review
       context,
     );
     expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    await core.close();
+  }
+});
+
+it("routes signed issue admission and unmentioned inline human steering through one ticket and outbox, never a system destination", async () => {
+  const send = vi.fn<GitHubConversationTransport["send"]>(async () => ({
+    externalId: "91",
+    url: "https://github.com/receipt/91",
+  }));
+  const channel = githubChannel({ ...config, secret, transport: { send } });
+  const core = await open(channel);
+  try {
+    const requested = await ingest(
+      core,
+      channel,
+      payload("@kaeno[bot] implement A"),
+      "issue-request",
+    );
+    const ticket = await core.harness.commit(
+      (tx) =>
+        core.router.accept(tx, {
+          trigger: requested.id,
+          title: "Implement",
+          ack: "Working on A",
+        }),
+      context,
+    );
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, ticket, "github:owner/private#12"),
+      context,
+    );
+    const original = payload("Use B here instead");
+    const review = {
+      ...original,
+      issue: undefined,
+      pull_request: {
+        number: 12,
+        title: "Help",
+        html_url: "https://github.com/owner/private/pull/12",
+        user,
+        head: { ref: "work", sha: "a".repeat(40) },
+      },
+      comment: {
+        ...original.comment,
+        id: 66,
+        path: "src/a.ts",
+        line: 3,
+        in_reply_to_id: 44,
+      },
+    };
+    const steering = await ingest(
+      core,
+      channel,
+      review,
+      "inline-steering",
+      "pull_request_review_comment",
+    );
+    expect((await core.router.trigger(steering.id, context)).authority).toBe(
+      "owner",
+    );
+    expect((await core.router.ticket(ticket, context)).lastHumanTrigger).toBe(
+      steering.id,
+    );
+    await core.harness.commit(
+      (tx) =>
+        core.router.receive(tx, {
+          key: "ci",
+          source: "github",
+          threads: ["github:owner/private#12"],
+          actor: "ci",
+          authority: "system",
+          content: "tests passed",
+          route: {
+            channel: "github",
+            address: JSON.stringify({
+              version: 1,
+              repositoryId: 35,
+              kind: "issue-comment",
+              issue: 999,
+            }),
+          },
+        }),
+      context,
+    );
+    await core.harness.commit(
+      (tx) =>
+        core.router.reply(tx, {
+          to: ticket,
+          text: "Implemented B",
+          key: "causal-result",
+        }),
+      context,
+    );
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(
+      send.mock.calls.map(([request]) => [request.text, request.target]),
+    ).toEqual([
+      [
+        "Working on A",
+        { version: 1, repositoryId: 34, kind: "issue-comment", issue: 12 },
+      ],
+      [
+        "Implemented B",
+        {
+          version: 1,
+          repositoryId: 34,
+          kind: "review-reply",
+          pullRequest: 12,
+          rootCommentId: 44,
+        },
+      ],
+    ]);
+    // A later human input on the same shared thread changes its route cache.
+    // An explicit answer report still resolves the earlier immutable Trigger route.
+    const latest = await ingest(
+      core,
+      channel,
+      payload("What about the issue?"),
+      "later-issue",
+    );
+    expect((await core.router.ticket(ticket, context)).lastHumanTrigger).toBe(
+      latest.id,
+    );
+    await core.harness.commit(
+      (tx) =>
+        core.router.report(tx, {
+          ticket,
+          workId: parseTaskId(1),
+          key: "answer-old-inline",
+          state: "answer",
+          answerTo: steering.id,
+          text: "Inline detail",
+        }),
+      context,
+    );
+    await core.harness.commit(
+      (tx) =>
+        core.router.reply(tx, {
+          to: ticket,
+          text: "Inline detail",
+          key: "inline-answer",
+        }),
+      context,
+    );
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+    expect(send.mock.calls[2]?.[0].target).toMatchObject({
+      kind: "review-reply",
+      rootCommentId: 44,
+    });
+    expect((await core.router.ticket(ticket, context)).id).toBe(ticket);
+  } finally {
+    await core.close();
+  }
+});
+
+it("retains signed canonical EventFacts and deliberately ignores comment edits/deletions in v1", async () => {
+  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const core = await open(channel);
+  try {
+    const result = await ingest(core, channel, payload("observation"), "facts");
+    expect((await core.router.trigger(result.id, context)).facts).toEqual({
+      kind: "issue_comment.created",
+      resources: [{ namespace: "github.repository", id: "34" }],
+      occurredAt: Date.parse("2026-04-01T12:00:00Z"),
+      identity: "facts",
+    });
+    for (const action of ["edited", "deleted"]) {
+      expect(
+        decode(
+          channel.source.adapter,
+          { ...payload("@kaeno[bot] replace"), action },
+          "issue_comment",
+          action,
+        ),
+      ).toBeNull();
+    }
   } finally {
     await core.close();
   }

@@ -1,6 +1,6 @@
 # Assessment 7 — GitHub-native conversation with one external voice
 
-Status: implementation handoff, not implemented. Baseline: `d4043e8`. Read [README.md](README.md). **This is not only a GitHub extension update:** event ingestion/identity, core causal reply routing, channel delivery and host composition all participate.
+Status: locally implemented with explicit staged/deferred boundaries below; not deployed or live-validated. Assessment baseline: `d4043e8`. Read [README.md](README.md). **This is not only a GitHub extension update:** event ingestion/identity, core causal reply routing, channel delivery and host composition all participate.
 
 ## Outcome and updated baseline
 
@@ -163,3 +163,58 @@ GitHub issue read/write may require extra App permissions beyond current PR perm
 ## Tradeoffs and open questions
 
 We accept coordinated channel/core/extension edits for one consistent reply system. We accept an explicit drain for the direct worker-comment transition rather than maintaining two permanent communication authorities. Multi-member delegation is out of scope: v1 recognizes the existing owner, with other participants as context or rule-authorized observations. Whether to notify IM for GitHub questions defaults off unless configured; product policy must not be inferred from whichever channel was last active.
+
+## Implementation checkpoint and explicit boundaries
+
+The opt-in host composition now connects the signed GitHub channel to the
+extension-owned App transport without importing GitHub into generic composition
+consumers. Numeric sender/content-author, installation and repository identity
+are validated before owner admission. Created issue/PR comments and submitted
+reviews retain complete text and available path/line/commit/diff context; signed
+resource facts use `github.repository` with `String(repositoryId)`. Owner mentions
+admit new work; subscribed human steering reaches the existing ticket. Unrelated
+owner activity remains observational.
+
+Router ticket replies retain the latest verified human Trigger's immutable exact
+destination, not the shared Thread's mutable route cache. Explicit answer reports
+may select an owner Trigger already forwarded to the ticket. System events cannot
+change this destination. Initial dedicated ticket threads retain their existing
+origin behavior until subsequent human steering. The outbox supplies stable
+operation identities to immutable channel send intents; retries reconcile the
+numeric bot author, body, marker and discussion root, never blindly POST again.
+
+All credential-backed worker GitHub operations consult live ticket/ancestor
+standing-rule authority. Inactive, expired, revoked or out-of-resource mandates
+fail closed. Publication additionally requires `effects.publishProposal`, checked
+again before push and PR creation. Unscoped installation discovery and legacy
+worker comment posting are unavailable to standing-rule work. Ordinary owner work
+continues to require the existing installation binding. Conversation mode removes
+the direct worker-comment tool and refuses unresolved saved comment intents;
+legacy deployments must drain first as documented in `docs/github.md`.
+
+Verification includes signed issue admission → ticket → unmentioned inline owner
+steering → exact router/outbox review reply, system destination isolation, causal
+answer override after a later issue input, full-body recall, SQLite intent reopen,
+mock-HTTP response-loss reconciliation, bot-marker spoof rejection, numeric rename
+resolution, alias reuse rejection and access revocation. No real comments or live
+permission changes were made.
+
+Explicit limitations (not silently implemented):
+
+- Comment **edits and deletions are ignored** in v1, not treated as new commands.
+  This avoids reordered edits superseding newer instructions. Already-authorized
+  effects are not undone. Revision-aware hydration/deletion tombstones remain a
+  follow-up before edits can be enabled.
+- Nearby discussion/review pagination and authenticated context hydration are not
+  implemented; retained full webhook context is recallable, but no claim is made
+  that omitted remote conversation history is available.
+- Missing/deleted destinations fail visibly without automatic fallback or broader
+  visibility. HTTP failures are sanitized and visible; per-status retry-after
+  scheduling/typed permanent-failure fallback is not implemented.
+- Alias continuity starts at the channel's first verified event, not a speculative
+  migration of older subscriptions. Name reuse fails closed for explicit migration.
+- One durable sender is required. Uncertain sends without a verified receipt need
+  manual reconciliation, even if the crash preceded POST; there is no exactly-once
+  promise and no independent concurrent-host guarantee.
+- Permissions/subscribed events and disposable live-installation staging require
+  separate owner approval. Local tests do not establish live GitHub compatibility.

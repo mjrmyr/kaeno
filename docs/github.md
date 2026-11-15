@@ -321,3 +321,21 @@ this change grants permissions or deploys the App. Missing/revoked access fails
 without broadening tokens. A disposable installation exercise for new issues,
 inline replies, owner steering, response loss and rename/reuse is still required;
 local signed-payload/SQLite/mock-HTTP tests do not prove live GitHub compatibility.
+
+### Standing-rule native effects and causal results
+
+GitHub worker tools revalidate `Engine.effectiveAuthorization` for the executing
+conversation (including child ancestry) before minting a token. Standing-rule
+mandates must remain active and explicitly include the numeric
+`github.repository` resource; names and URLs do not grant authority. Publication
+also requires `effects.publishProposal`, with rechecks before push and PR creation.
+The legacy `github_comment` drain path and installation-wide discovery are denied
+to standing-rule workers. Ordinary owner work retains its existing installation
+binding checks.
+
+Ticket replies follow the last verified human input's exact route, including the
+root inline review destination; system CI observations cannot retarget them. An
+answer report can reference an owner Trigger actually forwarded to that ticket,
+so a reply remains causal even after another input changes the shared Thread's
+route cache. An explicitly created dedicated ticket thread remains the initial
+origin fallback until subsequent human steering. There is no default double-post.
