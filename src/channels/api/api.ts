@@ -143,7 +143,22 @@ export class ApiServer {
         }
 
         if (memory && req.method === "GET" && url.pathname === "/v1/memory") {
-          return json(200, memory.list());
+          const query = z
+            .object({
+              kind: z.enum(["preference", "memory"]).optional(),
+              cursor: z.string().max(4000).optional(),
+              limit: z.coerce.number().int().min(1).max(100).optional(),
+            })
+            .parse(
+              Object.fromEntries(
+                [...url.searchParams].filter(([key]) => key !== "query"),
+              ),
+            );
+          const search = url.searchParams.get("query");
+          return json(
+            200,
+            search === null ? memory.list(query) : memory.search(search, query),
+          );
         }
 
         // Owner edits from this API are not turns: they change memory directly, like a settings page.
@@ -153,12 +168,30 @@ export class ApiServer {
         if (memory && entry) {
           const memoryId = entry[1];
           if (req.method === "GET") {
-            const found = memory.get(memoryId);
+            const options = z
+              .object({
+                offset: z.coerce.number().int().min(0).optional(),
+                maxChars: z.coerce.number().int().min(2).max(8000).optional(),
+                version: z.coerce.number().int().min(1).optional(),
+              })
+              .strict()
+              .parse(Object.fromEntries(url.searchParams));
+            const found = memory.get(
+              memoryId,
+              options.offset,
+              options.maxChars,
+              options.version,
+            );
             return found ? json(200, found) : json(404, { error: "Not found" });
           }
           if (req.method === "PUT") {
             const content = z
-              .object({ title: z.string().optional(), text: z.string() })
+              .object({
+                title: z.string().max(200).optional(),
+                text: z.string().min(1).max(500000),
+                alwaysActive: z.boolean().optional(),
+                expectedVersion: z.number().int().min(1),
+              })
               .strict()
               .parse(await readJson(req));
             const updated = memory.update(memoryId, content);
@@ -250,9 +283,16 @@ export class ApiServer {
         return json(202, { trigger: received.id });
       } catch (error) {
         if (!res.destroyed) {
-          json(400, {
-            error: error instanceof Error ? error.message : "Bad request",
-          });
+          json(
+            error instanceof Error &&
+              "code" in error &&
+              error.code === "memory_version_conflict"
+              ? 409
+              : 400,
+            {
+              error: error instanceof Error ? error.message : "Bad request",
+            },
+          );
         }
       }
     });

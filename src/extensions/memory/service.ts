@@ -1,37 +1,33 @@
-import {
-  forgetEntry,
-  memoryIndex,
-  updateEntry,
-  type MemoryContent,
-  type MemoryEntry,
-} from "./memory.ts";
+import type { MemoryQuery } from "./memory.ts";
 import type { MemoryStore } from "./store.ts";
 
-/** Owner operations, independent of the transport used to request them. */
+/** Authenticated owner API operations; no extension types cross into channels. */
 export class Memory {
   private readonly store: MemoryStore;
-
   constructor(store: MemoryStore) {
     this.store = store;
   }
-
-  list(): ReturnType<typeof memoryIndex> {
-    return memoryIndex(this.store.read());
+  list(query?: MemoryQuery) {
+    return this.store.list(query);
   }
-
-  get(id: string): (MemoryEntry & { id: string }) | undefined {
-    const { entries } = this.store.read();
-    const entry = entries[id];
-    return Object.hasOwn(entries, id) && entry ? { id, ...entry } : undefined;
+  search(text: string, query?: MemoryQuery) {
+    return this.store.search(text, query);
   }
-
-  update(id: string, content: Omit<MemoryContent, "kind">): boolean {
-    return this.store.mutate((state) =>
-      updateEntry(state, id, content, Date.now()),
-    );
+  get(id: string, offset?: number, maxChars?: number, version?: number) {
+    return this.store.read(id, offset, maxChars, version);
   }
-
+  update(
+    id: string,
+    content: {
+      title?: string;
+      text: string;
+      alwaysActive?: boolean;
+      expectedVersion: number;
+    },
+  ): boolean {
+    return this.store.update(id, content);
+  }
   remove(id: string): boolean {
-    return this.store.mutate((state) => forgetEntry(state, id));
+    return this.store.forget(id);
   }
 }

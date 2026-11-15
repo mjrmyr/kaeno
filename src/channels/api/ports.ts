@@ -1,20 +1,49 @@
-/** Capabilities supplied by the host. No transport or persistence types cross this boundary. */
+/** Consumer-owned owner-memory port. All operations require the API bearer token. */
+export interface MemoryQuery {
+  kind?: "preference" | "memory";
+  cursor?: string;
+  limit?: number;
+}
+export interface MemoryRecord {
+  id: string;
+  kind: "preference" | "memory";
+  title: string | null;
+  savedAt: number;
+  createdAt: number;
+  updatedAt: number;
+  version: number;
+  alwaysActive: boolean;
+}
+export interface MemoryPage {
+  items: (MemoryRecord & { excerpt: string })[];
+  nextCursor?: string;
+  revision: number;
+}
 export interface MemoryAccess {
-  list(): {
-    preferences: { id: string; text: string; savedAt: number }[];
-    memories: { id: string; title: string; savedAt: number }[];
-  };
-  get(id: string):
-    | { id: string; kind: "preference"; text: string; savedAt: number }
-    | {
-        id: string;
-        kind: "memory";
-        title: string;
+  list(query?: MemoryQuery): MemoryPage;
+  search(text: string, query?: MemoryQuery): MemoryPage;
+  get(
+    id: string,
+    offset?: number,
+    maxChars?: number,
+    version?: number,
+  ):
+    | (MemoryRecord & {
         text: string;
-        savedAt: number;
-      }
+        offset: number;
+        nextOffset?: number;
+        totalChars: number;
+      })
     | undefined;
-  update(id: string, content: { title?: string; text: string }): boolean;
+  update(
+    id: string,
+    content: {
+      title?: string;
+      text: string;
+      alwaysActive?: boolean;
+      expectedVersion: number;
+    },
+  ): boolean;
   remove(id: string): boolean;
 }
 
