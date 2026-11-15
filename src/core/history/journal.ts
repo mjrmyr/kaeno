@@ -7,7 +7,11 @@ import {
 import type { Context } from "@earendil-works/chord";
 import { createHash } from "node:crypto";
 import type { Stored } from "../durable/index.ts";
-import type { TicketInput, TicketReport, TriggerRecord } from "./model.ts";
+import type {
+  TicketInput,
+  TicketReport,
+  TriggerRecord,
+} from "../router/index.ts";
 
 export type HistoryPayload = (
   | { kind: "trigger"; trigger: Stored<TriggerRecord> }

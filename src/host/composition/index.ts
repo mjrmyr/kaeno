@@ -1,6 +1,5 @@
 export { loadEnvironment } from "./environment.ts";
 export { loadExecution } from "./execution.ts";
-export { composeHistory } from "./history.ts";
 export type {
   AgentPolicies,
   ContributionPolicy,

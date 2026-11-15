@@ -13,6 +13,7 @@ import {
   type ToolRegistration,
   type Tx,
 } from "@earendil-works/pi-durable";
+import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { routerToolPolicy } from "../authority/index.ts";
 import {
@@ -28,6 +29,14 @@ import {
   assertRecoveryCompatible,
   HarnessReference,
 } from "../durable/index.ts";
+import {
+  History,
+  HistoryStore,
+  HISTORY_TOOLS,
+  historyExtension,
+  journalSource,
+  type HistoryEvent,
+} from "../history/index.ts";
 import { defineDelivery, type ChannelRoute } from "../outbox/index.ts";
 import {
   CHANNEL_NORMS,
@@ -50,6 +59,7 @@ import {
 export interface Kaeno {
   harness: Harness;
   router: Engine;
+  history: History<HistoryEvent>;
   work: Work;
   /** Authoritative owning ticket, including WORK ancestry, in the caller's transaction. */
   ticketOf(tx: Tx, conversation: ConversationId): Promise<string | undefined>;
@@ -113,6 +123,7 @@ export interface WorkOptions {
 
 export interface OpenKaenoOptions {
   storage: Storage;
+  history?: DatabaseSync;
   models: HarnessOptions["models"];
   assistant: ConversationSetup;
   /** The programmatic gate per trigger source; unlisted sources are explicit. */
@@ -252,6 +263,10 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     work,
     onReport: options.onReport,
   });
+  const history = new History(
+    new HistoryStore(options.history ?? new DatabaseSync(":memory:")),
+    journalSource(reference.getHarness),
+  );
   const workEnvironment = workOptions.environment;
   const routerExtension = defineExtension({
     name: ROUTER_EXTENSION,
@@ -260,6 +275,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   });
   const extensions: KaenoExtension[] = [
     { durable: routerExtension, readOnlyTools: ROUTER_TOOLS.readOnly },
+    { durable: historyExtension(history), readOnlyTools: HISTORY_TOOLS },
     ...(options.extensions ?? []),
     {
       durable: work.extension,
@@ -401,6 +417,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const core: Kaeno = {
     harness,
     router: engine,
+    history,
     work,
     ticketOf: (tx, conversation) =>
       engine.ticketOfConversation(tx, conversation),
@@ -410,10 +427,12 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
       closing ??= (async () => {
         stopping.abort();
         const errors: unknown[] = [];
-        try {
-          await engine.close();
-        } catch (error) {
-          errors.push(error);
+        for (const stop of [() => history.close(), () => engine.close()]) {
+          try {
+            await stop();
+          } catch (error) {
+            errors.push(error);
+          }
         }
         // Keep extension and channel clients alive until durable invocations stop.
         try {
@@ -504,6 +523,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     }
 
     harness.resume();
+    history.start((error) => options.onReport?.(error));
 
     return core;
   } catch (error) {

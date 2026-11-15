@@ -3,7 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { HistoryStore, literalQuery, type IndexEvent } from "./index.ts";
+import {
+  HistoryStore,
+  literalQuery,
+  type IndexEvent,
+} from "../../src/core/history/index.ts";
 
 function event(sequence: number, text = "Orion CI fix"): IndexEvent {
   return {

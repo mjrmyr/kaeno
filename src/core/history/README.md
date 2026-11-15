@@ -1,7 +1,7 @@
 # Historical recall
 
 The router's Engine appends one immutable typed event to a durable journal
-(`src/core/router/history.ts`) in the same transaction as each trigger
+(`journal.ts`) in the same transaction as each trigger
 admission, ticket creation, ticket input, report, Assignment start/end, thread
 follow/unsubscribe and ticket end. Events carry full report payloads, so recall
 does not depend on the bounded `recent`/`reports`/`assignments` caches. Each
@@ -9,9 +9,10 @@ event also links durable per-reference graph edges (`ticket:k1`, `trigger:t1`,
 `thread:KEY`, `work:123`, `assignment:k1:1`, `report:k1:KEY`). Assignment
 numbers come from the ticket's monotonic `nextAssignment` counter.
 
-This extension owns a disposable projection in `kaeno.sqlite`
-(`history_projection*`): SQL rows, an FTS5 index and a checkpoint. It reads the
-journal only through the core range reader, never durable's private schema,
+Core owns a disposable projection (`history_projection*`) in the database the
+host passes as `OpenKaenoOptions.history` (`kaeno.sqlite`; in memory when
+omitted, rebuilt from the journal on open): SQL rows, an FTS5 index and a
+checkpoint. It reads the journal only through its range reader, never durable's private schema,
 conversation entries, tool transcripts, memory tool payloads or memory prompt
 sections. Text that a trigger, input or report itself quotes is indexed as-is.
 

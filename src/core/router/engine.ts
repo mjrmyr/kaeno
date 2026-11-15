@@ -57,7 +57,7 @@ import {
   renderReport,
   renderTrigger,
 } from "./render.ts";
-import { appendHistory } from "./history.ts";
+import { appendHistory } from "../history/index.ts";
 
 type Ticket = Stored<TicketRecord>;
 type Trigger = Stored<TriggerRecord>;

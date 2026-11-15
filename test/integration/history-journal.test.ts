@@ -15,11 +15,10 @@ import { parseTaskId } from "../../src/core/durable/index.ts";
 import { defineDelivery } from "../../src/core/outbox/index.ts";
 import {
   appendHistory,
-  Engine,
   readHistory,
   readHistoryGraph,
-  TicketDoc,
-} from "../../src/core/router/index.ts";
+} from "../../src/core/history/index.ts";
+import { Engine, TicketDoc } from "../../src/core/router/index.ts";
 
 it("journals atomically, paginates a fixed watermark, and survives SQLite reopen", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-journal-"));

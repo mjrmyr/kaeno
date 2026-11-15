@@ -9,15 +9,10 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import {
   appendHistory,
-  readHistory,
-  readHistoryGraph,
-  type HistoryEvent,
-} from "../../src/core/router/index.ts";
-import {
   History,
   HistoryStore,
-  type JournalSource,
-} from "../../src/extensions/history/index.ts";
+  journalSource,
+} from "../../src/core/history/index.ts";
 
 it("projects public journal records, survives both databases reopening, and never scans unrelated documents", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-projection-"));
@@ -30,21 +25,7 @@ it("projects public journal records, survives both databases reopening, and neve
   }
   let harness = await open();
   let database = new DatabaseSync(join(directory, "kaeno.sqlite"));
-  const source: JournalSource<HistoryEvent> = {
-    read: (after, limit) => readHistory(harness, after, limit, context),
-    graph: (ref, after, limit, watermark) =>
-      readHistoryGraph(harness, ref, after, limit, context, watermark),
-    project: (event) => ({
-      sequence: event.sequence,
-      at: event.at,
-      kind: event.payload.kind,
-      ref:
-        event.payload.kind === "trigger"
-          ? `trigger:${event.payload.trigger.id}`
-          : `ticket:${event.payload.ticket}`,
-      text: JSON.stringify(event.payload),
-    }),
-  };
+  const source = journalSource(() => harness);
   let history = new History(new HistoryStore(database), source);
   try {
     const UnrelatedDoc = defineDoc({

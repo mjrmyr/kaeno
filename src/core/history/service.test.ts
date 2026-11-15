@@ -131,11 +131,10 @@ describe("history journal service", () => {
     }
   });
 
-  it("declares only read-only native router contributions", async () => {
+  it("declares the history tools", async () => {
     const { history } = setup([]);
     const extension = historyExtension(history);
-    expect(extension.readOnlyTools).toEqual([...HISTORY_TOOLS]);
-    expect(extension.durable.tools?.map((tool) => tool.name)).toEqual([
+    expect(extension.tools?.map((tool) => tool.name)).toEqual([
       ...HISTORY_TOOLS,
     ]);
     await history.close();
