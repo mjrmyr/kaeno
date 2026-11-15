@@ -112,6 +112,8 @@ export interface WorkOptions {
   setup: ConversationSetup;
   environment?: WorkEnvironment;
   activity?: import("../work/index.ts").WorkActivity;
+  /** Trusted embedding may add an execution veto, never replace standing-rule guards. */
+  authorize?: ConstructorParameters<typeof Work>[2]["authorize"];
   tools: readonly string[];
   maxDepth?: number;
   maxConcurrent?: number;
@@ -244,6 +246,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     setup: workOptions.setup,
     environment: workOptions.environment,
     activity: workOptions.activity,
+    authorize: workOptions.authorize,
     onReport: options.onReport,
     surface: () => {
       if (!workerSurface) {

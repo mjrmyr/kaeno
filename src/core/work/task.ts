@@ -54,6 +54,16 @@ export function createWorkTask(
   reports: WorkReports,
   settings: WorkSettings,
 ): WorkTask {
+  async function authorization(
+    tx: Tx,
+    conversation: ConversationId,
+  ): Promise<number | undefined> {
+    const grant = await settings.authorize?.(tx, conversation);
+    if (grant?.deadline !== undefined && grant.deadline <= Date.now()) {
+      throw new Error("WORK authorization expired");
+    }
+    return grant?.deadline;
+  }
   async function stopChildren(
     conversationId: ConversationId,
     runtime: WorkTaskRuntime,
@@ -125,10 +135,10 @@ export function createWorkTask(
     // daemon identity must be observed, not replaced. Initial admission (before
     // any managed intent exists) still provisions the environment normally.
     try {
-      const pendingActivity = await harness().commit(
-        async (tx) => (await settings.activity?.pending(tx, workId)) ?? false,
-        context,
-      );
+      const pendingActivity = await harness().commit(async (tx) => {
+        await authorization(tx, conversationId);
+        return (await settings.activity?.pending(tx, workId)) ?? false;
+      }, context);
       if (!pendingActivity) {
         await settings.environment?.ensure(
           { workId, conversationId },
@@ -155,7 +165,7 @@ export function createWorkTask(
       return;
     }
     const check = settings.environment?.check;
-    if (!check) {
+    if (!check && !settings.authorize) {
       return watchWork(workId, brief, conversationId, runtime, context);
     }
     const stopping = new AbortController();
@@ -168,8 +178,18 @@ export function createWorkTask(
       for (;;) {
         signal.throwIfAborted();
         let reason: string | undefined;
+        let deadline: number | undefined;
         try {
-          reason = await check.call(
+          deadline = await harness().commit(
+            (tx) => authorization(tx, conversationId),
+            scoped,
+          );
+        } catch (error) {
+          signal.throwIfAborted();
+          return `WORK authorization unavailable: ${String(error)}`;
+        }
+        try {
+          reason = await check?.call(
             settings.environment,
             { workId, conversationId },
             harness(),
@@ -182,7 +202,10 @@ export function createWorkTask(
         if (reason !== undefined) {
           return reason;
         }
-        await runtime.sleep(runtime.now() + 5000, scoped);
+        await runtime.sleep(
+          Math.min(runtime.now() + 5000, deadline ?? Infinity),
+          scoped,
+        );
       }
     })();
     let lost: string | undefined;
@@ -245,6 +268,20 @@ export function createWorkTask(
           (await tx.doc(LiveDoc, conversationId)).run
         ) {
           return undefined;
+        }
+        try {
+          await authorization(tx, conversationId);
+        } catch (error) {
+          changed = true;
+          return {
+            status: "running",
+            checkpoint: {
+              phase: "report",
+              conversation: conversationId,
+              text: `Work failed: WORK authorization unavailable: ${String(error)}`,
+              failed: true,
+            },
+          };
         }
         const response = await latestResponse(tx, conversationId);
         const latest = response?.id;
@@ -481,6 +518,23 @@ export function createWorkTask(
               ownership: { kind: "task", taskId: task.id },
             }));
           const scope = await tx.doc(WorkScope, conversation.id);
+          const parent = readParent(task.input.parent);
+          try {
+            await authorization(
+              tx,
+              parent.kind === "work" ? parent.conversationId : conversation.id,
+            );
+          } catch (error) {
+            return {
+              status: "running",
+              checkpoint: {
+                phase: "report",
+                conversation: conversation.id,
+                text: `Work failed: WORK authorization unavailable: ${String(error)}`,
+                failed: true,
+              },
+            };
+          }
           await configureAgent(
             tx,
             conversation.id,

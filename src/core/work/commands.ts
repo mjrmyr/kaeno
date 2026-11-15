@@ -11,7 +11,11 @@ import {
   type UserInput,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import { parseTaskId, requireConversation } from "../durable/index.ts";
+import {
+  parseConversationId,
+  parseTaskId,
+  requireConversation,
+} from "../durable/index.ts";
 import { inspectWork, listWork, liveWork, requireChild } from "./directory.ts";
 import {
   WorkIndex,
@@ -112,6 +116,14 @@ export function createWorkCommands(
       request.reserve;
     return runtime.commit(async (tx) => {
       const index = await tx.doc(WorkIndex, conversationId);
+      const target =
+        request.conversation.kind === "ticket"
+          ? parseConversationId(request.conversation.id)
+          : conversationId;
+      const grant = await settings.authorize?.(tx, target);
+      if (grant?.deadline !== undefined && grant.deadline <= Date.now()) {
+        throw new Error("WORK authorization expired");
+      }
       const existing = index.launches[key];
       if (existing) {
         return existing;

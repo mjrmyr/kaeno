@@ -189,6 +189,11 @@ export interface WorkSettings {
   setup: ConversationSetup;
   environment?: WorkEnvironment;
   activity?: WorkActivity;
+  /** Trusted additional execution gate, checked again at admission and every wake. */
+  authorize?: (
+    tx: Tx,
+    conversation: ConversationId,
+  ) => Promise<{ deadline?: number } | void>;
   /** Operational failures that do not prevent durable reporting or cleanup retries. */
   onReport?: (error: unknown) => void;
   /** The approved worker surface: tools agents may select, and installed binding owners. */
