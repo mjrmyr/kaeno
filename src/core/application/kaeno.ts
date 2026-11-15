@@ -41,7 +41,6 @@ import {
   type TriggerDraft,
 } from "../router/index.ts";
 import {
-  WORK_EXTENSION,
   WORK_TOOLS,
   Work,
   type WorkEnvironment,
@@ -51,8 +50,7 @@ import {
 export interface Kaeno {
   harness: Harness;
   router: Engine;
-  /** Absent when Kaeno runs without WORK: the router can only answer, not accept tickets. */
-  work: Work | undefined;
+  work: Work;
   /** Authoritative owning ticket, including WORK ancestry, in the caller's transaction. */
   ticketOf(tx: Tx, conversation: ConversationId): Promise<string | undefined>;
   /** Join a thread to this conversation's ticket in the caller's transaction. False outside a ticket. */
@@ -105,13 +103,9 @@ export interface KaenoChannel {
   ): Promise<void | (() => Promise<void>)>;
 }
 
-/** Durable WORK. Absent: Kaeno runs standalone without WORK tools. */
 export interface WorkOptions {
-  /** Generic worker setup. Copied and checked against the approved worker surface when Kaeno opens. */
   setup: ConversationSetup;
-  /** Where workers run; absent means they only have their selected tools. */
   environment?: WorkEnvironment;
-  /** Tool names the worker setup may select, from installed extensions. */
   tools: readonly string[];
   maxDepth?: number;
   maxConcurrent?: number;
@@ -125,7 +119,7 @@ export interface OpenKaenoOptions {
   sources?: Readonly<Record<string, GateMode>>;
   extensions?: readonly KaenoExtension[];
   channels?: readonly KaenoChannel[];
-  work?: WorkOptions;
+  work: WorkOptions;
   onReport?: HarnessOptions["onReport"];
 }
 
@@ -220,37 +214,34 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   };
   const delivery = defineDelivery(() => notifier);
 
-  const workOptions = options.work
-    ? { ...options.work, setup: structuredClone(options.work.setup) }
-    : undefined;
-  if (workOptions) {
-    z.object({
-      maxDepth: z.number().int().min(1).max(8).optional(),
-      maxConcurrent: z.number().int().min(1).optional(),
-      environment: z.object({ identity: z.string().min(1) }).optional(),
-    }).parse(workOptions);
-  }
+  const workOptions = {
+    ...options.work,
+    setup: structuredClone(options.work.setup),
+  };
+  z.object({
+    maxDepth: z.number().int().min(1).max(8).optional(),
+    maxConcurrent: z.number().int().min(1).optional(),
+    environment: z.object({ identity: z.string().min(1) }).optional(),
+  }).parse(workOptions);
   let workerSurface: SetupSurface | undefined;
   const reportsToRouter: WorkReports = {
     report: (tx, reported) => engine.report(tx, reported),
     ended: (tx, ticket, workId) => engine.assignmentEnded(tx, ticket, workId),
     retainedConversations: (context) => engine.openConversations(context),
   };
-  const work = workOptions
-    ? new Work(reference.getHarness, reportsToRouter, {
-        setup: workOptions.setup,
-        environment: workOptions.environment,
-        onReport: options.onReport,
-        surface: () => {
-          if (!workerSurface) {
-            throw new Error("WORK used before Kaeno was composed");
-          }
-          return workerSurface;
-        },
-        maxDepth: workOptions.maxDepth ?? 2,
-        maxConcurrent: workOptions.maxConcurrent ?? 4,
-      })
-    : undefined;
+  const work = new Work(reference.getHarness, reportsToRouter, {
+    setup: workOptions.setup,
+    environment: workOptions.environment,
+    onReport: options.onReport,
+    surface: () => {
+      if (!workerSurface) {
+        throw new Error("WORK used before Kaeno was composed");
+      }
+      return workerSurface;
+    },
+    maxDepth: workOptions.maxDepth ?? 2,
+    maxConcurrent: workOptions.maxConcurrent ?? 4,
+  });
   const engine = new Engine({
     harness: reference.getHarness,
     gate: (trigger: TriggerDraft) =>
@@ -261,7 +252,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     work,
     onReport: options.onReport,
   });
-  const workEnvironment = workOptions?.environment;
+  const workEnvironment = workOptions.environment;
   const routerExtension = defineExtension({
     name: ROUTER_EXTENSION,
     tools: [...routerTools(engine), ...ticketTools(engine)],
@@ -270,24 +261,18 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const extensions: KaenoExtension[] = [
     { durable: routerExtension, readOnlyTools: ROUTER_TOOLS.readOnly },
     ...(options.extensions ?? []),
-    ...(work
-      ? [
-          {
-            durable: work.extension,
-            readOnlyTools: WORK_TOOLS.readOnly,
-            ...(workEnvironment
-              ? {
-                  environment: (
-                    target: Parameters<
-                      WorkEnvironment["executionEnvironment"]
-                    >[0],
-                    context: Context,
-                  ) => workEnvironment.executionEnvironment(target, context),
-                }
-              : {}),
-          },
-        ]
-      : []),
+    {
+      durable: work.extension,
+      readOnlyTools: WORK_TOOLS.readOnly,
+      ...(workEnvironment
+        ? {
+            environment: (
+              target: Parameters<WorkEnvironment["executionEnvironment"]>[0],
+              context: Context,
+            ) => workEnvironment.executionEnvironment(target, context),
+          }
+        : {}),
+    },
   ];
 
   const names = new Set(["kaeno-tool-authority"]);
@@ -358,24 +343,17 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   for (const binding of options.assistant.bindings ?? []) {
     byName.get(binding.owner)?.validateBinding?.(binding);
   }
-  if (workOptions) {
-    if (!durable.some((extension) => extension.name === WORK_EXTENSION)) {
-      throw new Error("WORK tool/task definition is not installed");
+  for (const name of workOptions.tools) {
+    if (!installed.tools.has(name)) {
+      throw new Error(`Approved worker tool "${name}" is not installed`);
     }
-    for (const name of workOptions.tools) {
-      if (!installed.tools.has(name)) {
-        throw new Error(`Approved worker tool "${name}" is not installed`);
-      }
-    }
-    const approved = new Set(workOptions.tools);
-    // Protocol tools are native tools too: the host must explicitly approve them before a
-    // worker setup can select them.
-    const surface = surfaceOf(durable, (name) => approved.has(name));
-    workerSurface = surface;
-    assertSetupFits("Worker", workOptions.setup, surface);
-    for (const binding of workOptions.setup.bindings ?? []) {
-      byName.get(binding.owner)?.validateBinding?.(binding);
-    }
+  }
+  const approved = new Set(workOptions.tools);
+  const surface = surfaceOf(durable, (name) => approved.has(name));
+  workerSurface = surface;
+  assertSetupFits("Worker", workOptions.setup, surface);
+  for (const binding of workOptions.setup.bindings ?? []) {
+    byName.get(binding.owner)?.validateBinding?.(binding);
   }
 
   async function configureRouter(tx: Tx, id: ConversationId): Promise<void> {
@@ -385,7 +363,6 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
       extraExtensions: [policy],
       instructions: routerInstructions({
         assistant: options.assistant.instructions,
-        work: work !== undefined,
         channels: CHANNEL_NORMS,
       }),
       cwd: null,
@@ -487,8 +464,8 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     }
 
     await assertBindingsValid(harness, byName, BACKGROUND_CONTEXT);
-    await work?.assertSavedWorkFits(BACKGROUND_CONTEXT);
-    await work?.validateSavedBindings((binding) => {
+    await work.assertSavedWorkFits(BACKGROUND_CONTEXT);
+    await work.validateSavedBindings((binding) => {
       const owner = byName.get(binding.owner);
       if (!owner) {
         throw new Error(`Binding owner "${binding.owner}" is not installed`);
@@ -498,7 +475,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
 
     await engine.open(configureRouter, BACKGROUND_CONTEXT);
 
-    if (work && workEnvironment) {
+    if (workEnvironment) {
       // Cleanup is retried by the timer. An unavailable API or one stale resource
       // must not prevent durable work from resuming and delivering its reports.
       await work

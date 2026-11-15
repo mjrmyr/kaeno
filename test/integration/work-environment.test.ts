@@ -25,7 +25,10 @@ import {
 import { ROUTER_ASSISTANT_TOOLS, startTicket } from "../mocks/router.ts";
 
 it.each([
-  { environment: undefined, reason: "no execution environment identity" },
+  {
+    environment: undefined,
+    reason: "Invalid input: expected string, received undefined",
+  },
   { environment: "old:backend", reason: "Execution environment changed" },
 ])(
   "rejects incompatible pending WORK before its conversation or environment exists ($reason)",
@@ -68,14 +71,7 @@ it.each([
             {
               ...(environment === undefined ? {} : { environment }),
               plan: {
-                root: "worker",
-                participants: {
-                  worker: {
-                    id: "worker",
-                    description: "Worker",
-                    setup: { model, instructions: "WORKER", tools: [] },
-                  },
-                },
+                setup: { model, instructions: "WORKER", tools: [] },
               },
             },
             {

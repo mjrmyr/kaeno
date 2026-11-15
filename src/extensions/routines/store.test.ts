@@ -103,27 +103,18 @@ it("rolls back everything a failed transaction wrote, including nested calls", (
   expect(store.changes()).toEqual([]);
 });
 
-it("reads existing routines and proposals without exposing or selecting historical agents", () => {
+it("stores generic routines without an agent column and rejects agent selection", () => {
   const database = new DatabaseSync(":memory:");
   const store = new RoutineStore(database);
   const routine = store.create(input, 1);
-  database
-    .prepare("UPDATE routines SET agent = ? WHERE id = ?")
-    .run("removed:persona", routine.id);
   expect(store.get(routine.id)).toEqual(routine);
-  expect(store.get(routine.id)).not.toHaveProperty("agent");
-
-  store.propose("old", { action: "create", input }, 1);
-  database.prepare("UPDATE routine_changes SET proposal = ? WHERE id = ?").run(
-    JSON.stringify({
-      action: "create",
-      input: { ...input, agent: "removed:persona" },
-    }),
-    "old",
-  );
-  expect(store.change("old")).toMatchObject({ action: "create", input });
-  expect(store.change("old")).not.toHaveProperty("input.agent");
+  expect(
+    database
+      .prepare("PRAGMA table_info(routines)")
+      .all()
+      .map((row) => row.name),
+  ).not.toContain("agent");
   expect(() =>
-    routineInputSchema.parse({ ...input, agent: "removed:persona" }),
+    routineInputSchema.parse({ ...input, agent: "persona" }),
   ).toThrow();
 });

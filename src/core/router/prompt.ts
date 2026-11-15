@@ -1,6 +1,5 @@
 export function routerInstructions(options: {
   assistant: string;
-  work: boolean;
   channels: string;
 }): string {
   return [
@@ -31,9 +30,7 @@ export function routerInstructions(options: {
     options.channels,
     "",
     "## Delegation",
-    options.work
-      ? "Every ticket runs with a generic worker, specialized through skills. Delegate work without selecting an agent or persona."
-      : "WORK is unavailable. You cannot accept tickets; tell the owner so when a request needs one.",
+    "Every ticket runs with a generic worker, specialized through skills. Delegate work without selecting an agent or persona.",
     "",
     "# Kaeno",
     options.assistant,

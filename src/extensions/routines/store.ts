@@ -69,23 +69,10 @@ const changeRow = z.object({
   decided_at: z.number().nullable(),
   result: z.number().nullable(),
 });
-/** Old proposals may carry a worker name; routines now always use the generic worker. */
-function readProposal(text: string): RoutineProposal {
-  const value = JSON.parse(text);
-  if (
-    value &&
-    typeof value === "object" &&
-    value.input &&
-    typeof value.input === "object"
-  ) {
-    delete value.input.agent;
-  }
-  return proposalSchema.parse(value);
-}
 function changeOf(row: unknown): RoutineChange {
   const parsed = changeRow.parse(row);
   return {
-    ...readProposal(parsed.proposal),
+    ...proposalSchema.parse(JSON.parse(parsed.proposal)),
     id: parsed.id,
     status: parsed.status,
     createdAt: parsed.created_at,
@@ -97,7 +84,6 @@ function changeOf(row: unknown): RoutineChange {
 const routineRow = z.object({
   id: z.number(),
   name: z.string(),
-  agent: z.string(),
   instructions: z.string(),
   schedule: z.string(),
   thread: z.string(),
@@ -143,7 +129,6 @@ export class RoutineStore {
     database.exec(`CREATE TABLE IF NOT EXISTS routines (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
-      agent TEXT NOT NULL,
       instructions TEXT NOT NULL,
       schedule TEXT NOT NULL,
       thread TEXT NOT NULL,
@@ -206,7 +191,7 @@ export class RoutineStore {
   create(input: RoutineFields, now: number): Routine {
     const { lastInsertRowid } = this.database
       .prepare(
-        "INSERT INTO routines (name, agent, instructions, schedule, thread, timeout_minutes, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO routines (name, instructions, schedule, thread, timeout_minutes, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       )
       .run(...this.values(input), now);
     return { ...input, id: Number(lastInsertRowid), updatedAt: now };
@@ -215,7 +200,7 @@ export class RoutineStore {
   replace(id: number, input: RoutineFields, now: number): boolean {
     const { changes } = this.database
       .prepare(
-        "UPDATE routines SET name = ?, agent = ?, instructions = ?, schedule = ?, thread = ?, timeout_minutes = ?, enabled = ?, updated_at = ? WHERE id = ?",
+        "UPDATE routines SET name = ?, instructions = ?, schedule = ?, thread = ?, timeout_minutes = ?, enabled = ?, updated_at = ? WHERE id = ?",
       )
       .run(...this.values(input), now, id);
     return changes > 0;
@@ -312,7 +297,6 @@ export class RoutineStore {
   private values(input: RoutineFields) {
     return [
       input.name,
-      "kaeno:worker", // Retained database column; no longer a configurable agent.
       input.instructions,
       JSON.stringify(input.schedule),
       input.thread,

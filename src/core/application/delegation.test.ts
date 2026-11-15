@@ -91,14 +91,7 @@ it("routes and delegates to generic workers without agent arguments or catalogs"
     for (const record of works) {
       expect(record.input).toMatchObject({ agent: "kaeno:worker" });
       expect(record.input).toHaveProperty("plan", {
-        root: "kaeno:worker",
-        participants: {
-          "kaeno:worker": {
-            id: "kaeno:worker",
-            description: "General-purpose worker",
-            setup: { model, instructions: "", tools: ["start_work"] },
-          },
-        },
+        setup: { model, instructions: "", tools: ["start_work"] },
       });
     }
     expect(

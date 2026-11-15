@@ -11,11 +11,7 @@ import {
   type UserInput,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import {
-  parseConversationId,
-  parseTaskId,
-  requireConversation,
-} from "../durable/index.ts";
+import { parseTaskId, requireConversation } from "../durable/index.ts";
 import { inspectWork, listWork, liveWork, requireChild } from "./directory.ts";
 import {
   WorkIndex,
@@ -34,7 +30,6 @@ import {
 } from "./model.ts";
 import {
   assertPlanFits,
-  planFor,
   readPlan,
   WORKER_ID,
   storedPlan,
@@ -85,16 +80,6 @@ export function createWorkCommands(
   task: WorkTask,
 ): WorkCommands {
   const maxActive = settings.maxActive ?? 32;
-  /** Only new work uses the current generic setup; saved scopes keep their original plan. */
-  function prepareRootPlan(): WorkPlan {
-    return planFor(WORKER_ID, [
-      {
-        id: WORKER_ID,
-        description: "General-purpose worker",
-        setup: settings.setup,
-      },
-    ]);
-  }
   /**
    * Admit one WORK started by `conversationId`. `key` is the idempotency key: a replayed admission
    * finds its work; separate keys start separate work.
@@ -115,26 +100,9 @@ export function createWorkCommands(
   ): Promise<TaskId<WorkResult>> {
     const { conversationId, parent, caller, key, title, brief } = request;
     const isRoot = parent.kind === "ticket";
-    // A replayed call that already launched its work keeps it; a new root plan is prepared outside
-    // the admission transaction from the generic setup, then saved inside it.
     const launched = (
       await runtime.snapshot(WorkIndex, conversationId, context)
     )?.launches[key];
-    const saved =
-      launched === undefined && isRoot && request.conversation.kind === "ticket"
-        ? await runtime.snapshot(
-            WorkScope,
-            parseConversationId(request.conversation.id),
-            context,
-          )
-        : undefined;
-    let rootPlan: WorkPlan | undefined;
-    if (launched === undefined && isRoot) {
-      rootPlan =
-        saved && saved.agent !== null
-          ? readPlan(saved.plan)
-          : prepareRootPlan();
-    }
     const capacity =
       launched === undefined
         ? await settings.environment?.capacity?.(context)
@@ -149,14 +117,9 @@ export function createWorkCommands(
         return existing;
       }
       let plan: WorkPlan;
-      let agentId: string;
       let depth: number;
       if (isRoot) {
-        if (!rootPlan) {
-          throw new Error("Work launch changed during admission; retry");
-        }
-        plan = rootPlan;
-        agentId = saved?.agent ?? rootPlan.root;
+        plan = { setup: settings.setup };
         depth = 1;
       } else {
         if (!caller) {
@@ -168,8 +131,6 @@ export function createWorkCommands(
             "This WORK is at the maximum nesting depth and cannot start child work",
           );
         }
-        // Legacy scopes delegate with their saved setup, never today's configuration.
-        agentId = caller.agent ?? plan.root;
         depth = caller.depth + 1;
       }
       assertPlanFits(plan, settings.surface());
@@ -206,7 +167,7 @@ export function createWorkCommands(
           brief: workBriefSchema.parse(
             copyJson(brief, { omitUndefinedProperties: true }),
           ),
-          agent: agentId,
+          agent: WORKER_ID,
           depth,
           maxDepth: caller?.maxDepth ?? settings.maxDepth,
           parent: jsonValueSchema.parse(

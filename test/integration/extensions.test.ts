@@ -161,6 +161,14 @@ it("composes native tools/tasks/docs, transactional channel ingress and delivery
   let core: Kaeno | undefined;
   try {
     core = await openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(path),
       models,
       assistant: { ...assistant, tools: [tool.name] },
@@ -220,6 +228,14 @@ it("composes native tools/tasks/docs, transactional channel ingress and delivery
     // A selected tool's owning extension is a saved conversation dependency. Removing it fails before resume.
     await expect(
       openKaeno({
+        work: {
+          setup: {
+            model: { provider: "faux", modelId: "faux-1" },
+            instructions: "WORKER",
+            tools: [],
+          },
+          tools: [],
+        },
         storage: await openNodeSqliteStorage(path),
         models,
         assistant: { ...assistant, tools: [tool.name] },
@@ -230,6 +246,14 @@ it("composes native tools/tasks/docs, transactional channel ingress and delivery
     );
 
     core = await openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(path),
       models,
       assistant: { ...assistant, tools: [tool.name] },
@@ -266,6 +290,14 @@ it("rejects a removed delivery capability before resuming its pending delivery",
   try {
     await expect(
       openKaeno({
+        work: {
+          setup: {
+            model: { provider: "faux", modelId: "faux-1" },
+            instructions: "WORKER",
+            tools: [],
+          },
+          tools: [],
+        },
         storage: await openNodeSqliteStorage(path),
         models,
         assistant,
@@ -297,6 +329,14 @@ it("rejects a removed delivery capability before resuming its pending delivery",
     ).rejects.toThrow("interrupted startup");
     await expect(
       openKaeno({
+        work: {
+          setup: {
+            model: { provider: "faux", modelId: "faux-1" },
+            instructions: "WORKER",
+            tools: [],
+          },
+          tools: [],
+        },
         storage: await openNodeSqliteStorage(path),
         models,
         assistant,
@@ -349,6 +389,14 @@ it.each(["extension", "task", "tool", "channel", "environment", "read-only"])(
     }));
     await expect(
       openKaeno({
+        work: {
+          setup: {
+            model: { provider: "faux", modelId: "faux-1" },
+            instructions: "WORKER",
+            tools: [],
+          },
+          tools: [],
+        },
         storage: new MemoryStorage(),
         models: createModels(),
         assistant,
@@ -380,6 +428,14 @@ it("rejects duplicate saved binding owners before any service restarts", async (
   try {
     await expect(
       openKaeno({
+        work: {
+          setup: {
+            model: { provider: "faux", modelId: "faux-1" },
+            instructions: "WORKER",
+            tools: [],
+          },
+          tools: [],
+        },
         storage: await openNodeSqliteStorage(path),
         models,
         assistant,
@@ -406,6 +462,14 @@ it("rejects duplicate saved binding owners before any service restarts", async (
     starts = 0;
     await expect(
       openKaeno({
+        work: {
+          setup: {
+            model: { provider: "faux", modelId: "faux-1" },
+            instructions: "WORKER",
+            tools: [],
+          },
+          tools: [],
+        },
         storage: await openNodeSqliteStorage(path),
         models,
         assistant,
@@ -442,6 +506,14 @@ it("aborts all started services and cleans them up when a later service fails", 
   );
   await expect(
     openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: new MemoryStorage(),
       models: createModels(),
       assistant,

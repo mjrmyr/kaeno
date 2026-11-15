@@ -22,7 +22,6 @@ import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   openKaeno,
-  type AgentProfile,
   type Kaeno,
   type WorkEnvironment,
 } from "../../src/core/application/index.ts";
@@ -43,7 +42,7 @@ const assistant = {
   instructions: "LIFECYCLE ROUTER",
   tools: [...ROUTER_ASSISTANT_TOOLS],
 };
-function agent(id: string, tools: string[]): AgentProfile {
+function agent(id: string, tools: string[]) {
   return {
     id,
     description: id,
