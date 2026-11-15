@@ -7,6 +7,7 @@ import {
   Harness,
   InboxDoc,
   LiveDoc,
+  MemoryStorage,
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -19,6 +20,7 @@ import {
   RouterDoc,
   appendHistory,
 } from "../../src/core/router/index.ts";
+import { WorkScope } from "../../src/core/work/index.ts";
 import { defineDelivery } from "../../src/core/outbox/index.ts";
 
 const Hold = defineTask<null, { phase: "hold" }, null>({
@@ -271,5 +273,129 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
   } finally {
     await current.harness.close(context);
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("supervision counts only the current unresolved owner question, not an old waiting report", async () => {
+  const registry = createRegistry();
+  const delivery = defineDelivery(() => ({
+    send: async () => {},
+    typing: async () => {},
+  }));
+  registry.install(
+    defineExtension({ name: "wait-test", tasks: [Hold, delivery] }),
+  );
+  const harness = await Harness.open(
+    new MemoryStorage(),
+    { registry, models: createModels() },
+    context,
+  );
+  const engine = new Engine({
+    harness: () => harness,
+    channel: () => undefined,
+    notifier: () => ({ send: async () => {}, typing: async () => {} }),
+    delivery,
+    work: {
+      launch: async () => {
+        throw new Error("must not launch");
+      },
+      isNoSlot: () => false,
+    },
+  });
+  registry.install(
+    defineExtension({ name: "wait-dispatch", tasks: [engine.dispatchTask] }),
+  );
+  try {
+    const conversation = await harness.commit(async (tx) => {
+      const conversation = await tx.createConversation({
+        ownership: { kind: "ownerless" },
+      });
+      const work = await tx.createTask(Hold, null, {
+        conversationId: conversation.id,
+        ownership: { kind: "conversation" },
+      });
+      const router = await tx.doc(RouterDoc);
+      router.open.push("k1");
+      router.conversation = conversation.id;
+      await tx.doc(TicketDoc, "k1", {
+        id: "k1",
+        title: "wait",
+        agent: "worker",
+        createdAt: 1,
+        updatedAt: 20,
+        origin: "missing",
+        conversation: conversation.id,
+        ownThread: null,
+        followed: [],
+        replyThread: "test:1",
+        status: "running",
+        assignments: [{ number: 1, workId: work, startedAt: 10 }],
+        pending: [],
+        reports: [{ state: "waiting", summary: "Which option?", at: 20 }],
+        systemWakes: 0,
+      });
+      const scope = await tx.doc(WorkScope, conversation.id);
+      scope.workId = work;
+      scope.question = {
+        id: work,
+        text: "Which option?",
+        askedAt: 19,
+        answered: false,
+      };
+      return conversation.id;
+    }, context);
+    async function waiting(expected: "owner" | "unknown") {
+      expect(
+        (await engine.supervisionSnapshot(0, 10, context)).works[0]?.waitingOn,
+      ).toBe(expected);
+      expect((await engine.supervisionEvidence("k1", context))?.waitingOn).toBe(
+        expected,
+      );
+    }
+    await waiting("owner");
+    // Real input admission marks a question answered, even while the same Assignment remains current.
+    await harness.commit(
+      (tx) => engine.messageTicket(tx, "k1", "Use option A", "owner-answer"),
+      context,
+    );
+    await waiting("unknown");
+    // Replacement is busy but has not reported yet: the old report must not suppress assessment.
+    await harness.commit(async (tx) => {
+      const ticket = await tx.doc(TicketDoc, "k1", null);
+      ticket.assignments[0].endedAt = 30;
+      const work = await tx.createTask(Hold, null, {
+        conversationId: conversation,
+        ownership: { kind: "conversation" },
+      });
+      ticket.assignments.push({ number: 2, workId: work, startedAt: 40 });
+      (await tx.doc(WorkScope, conversation)).workId = work;
+    }, context);
+    await waiting("unknown");
+    // Even an unanswered question retained in the conversation belongs to the old Assignment.
+    await harness.commit(async (tx) => {
+      const scope = await tx.doc(WorkScope, conversation);
+      if (!scope.question) {
+        throw new Error("Expected retained question");
+      }
+      scope.question.answered = false;
+    }, context);
+    await waiting("unknown");
+    await harness.commit(async (tx) => {
+      const ticket = await tx.doc(TicketDoc, "k1", null);
+      ticket.reports.push({
+        state: "waiting",
+        summary: "Confirm next step?",
+        at: 50,
+      });
+      (await tx.doc(WorkScope, conversation)).question = {
+        id: ticket.assignments[1].workId,
+        text: "Confirm next step?",
+        askedAt: 49,
+        answered: false,
+      };
+    }, context);
+    await waiting("owner");
+  } finally {
+    await harness.close(context);
   }
 });

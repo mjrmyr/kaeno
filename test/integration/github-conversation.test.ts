@@ -719,3 +719,148 @@ it("admits a signed non-owner observation only under an approved numeric rule an
     await core.close();
   }
 });
+
+it.each(["owner-stop", "linked-pr-close"] as const)(
+  "fences a queued GitHub admission acknowledgment after %s",
+  async (ending) => {
+    const send = vi.fn<GitHubConversationTransport["send"]>(async () => ({
+      externalId: "91",
+      url: "https://github.com/receipt/91",
+    }));
+    const channel = githubChannel({ ...config, secret, transport: { send } });
+    const core = await open(channel);
+    const thread = "github:owner/private#12";
+    try {
+      const request = await ingest(
+        core,
+        channel,
+        payload("@kaeno[bot] help"),
+        "queued-request",
+      );
+      const ticket = await core.harness.commit(async (tx) => {
+        const ticket = await core.router.accept(tx, {
+          trigger: request.id,
+          title: "Help",
+          ack: "Starting",
+        });
+        // End in the admitting transaction, before the outbox task can run.
+        if (ending === "owner-stop") {
+          await core.router.stopTicket(tx, ticket, "owner", "stop");
+        } else {
+          await core.router.follow(tx, ticket, thread);
+          await core.router.closeThread(tx, thread);
+        }
+        return ticket;
+      }, context);
+      await vi.waitFor(async () => {
+        expect(
+          (await core.router.readReplies(thread, 0, context)).replies,
+        ).toContainEqual(
+          expect.objectContaining({
+            requestId: `ack:${ticket}`,
+            delivery: "failed",
+          }),
+        );
+      });
+      expect(send).not.toHaveBeenCalled();
+      expect((await core.router.ticket(ticket, context)).status).toBe("ended");
+    } finally {
+      await core.close();
+    }
+  },
+);
+
+it.each(["owner-stop", "linked-pr-close"] as const)(
+  "fences a delayed GitHub retry after %s without losing delivered receipts",
+  async (ending) => {
+    const send = vi.fn<GitHubConversationTransport["send"]>(async (request) => {
+      if (request.text === "Later result") {
+        throw new Error("response lost after POST");
+      }
+      return { externalId: "91", url: "https://github.com/receipt/91" };
+    });
+    const channel = githubChannel({ ...config, secret, transport: { send } });
+    const core = await open(channel);
+    const thread = "github:owner/private#12";
+    try {
+      const request = await ingest(
+        core,
+        channel,
+        payload("@kaeno[bot] help"),
+        "retry-request",
+      );
+      const ticket = await core.harness.commit(
+        (tx) =>
+          core.router.accept(tx, {
+            trigger: request.id,
+            title: "Help",
+            ack: "Starting",
+          }),
+        context,
+      );
+      await vi.waitFor(async () => {
+        expect(
+          (await core.router.readReplies(thread, 0, context)).replies,
+        ).toContainEqual(
+          expect.objectContaining({
+            requestId: `ack:${ticket}`,
+            text: "Starting",
+          }),
+        );
+      });
+      const delivered = (await core.router.readReplies(thread, 0, context))
+        .replies;
+      expect(delivered[0]?.delivery).toBeUndefined();
+      await core.harness.commit(
+        (tx) =>
+          core.router.reply(tx, {
+            to: ticket,
+            text: "Later result",
+            key: "delayed-result",
+          }),
+        context,
+      );
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+      expect(send.mock.calls[1]?.[0].reconcileOnly).toBe(false);
+      await core.harness.commit(async (tx) => {
+        if (ending === "owner-stop") {
+          await core.router.stopTicket(tx, ticket, "owner", "stop");
+        } else {
+          await core.router.follow(tx, ticket, thread);
+          await core.router.closeThread(tx, thread);
+        }
+      }, context);
+      await vi.waitFor(
+        async () => {
+          const replies = (await core.router.readReplies(thread, 0, context))
+            .replies;
+          expect(replies).toContainEqual(
+            expect.objectContaining({
+              requestId: "reply:delayed-result",
+              delivery: "failed",
+            }),
+          );
+          expect(replies[0]).toEqual(delivered[0]);
+        },
+        { timeout: 6000 },
+      );
+      expect(send).toHaveBeenCalledTimes(2);
+      // A replay cannot resurrect the canceled send or duplicate the failed receipt.
+      await core.harness.commit(
+        (tx) =>
+          core.router.reply(tx, {
+            to: ticket,
+            text: "Later result",
+            key: "delayed-result",
+          }),
+        context,
+      );
+      expect(
+        (await core.router.readReplies(thread, 0, context)).replies,
+      ).toHaveLength(2);
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      await core.close();
+    }
+  },
+);

@@ -664,7 +664,9 @@ export class Engine {
           status: ticket.status,
           updatedAt: ticket.updatedAt,
           lastReportAt: report?.at ?? null,
-          waitingOn: report?.state === "waiting" ? "owner" : "unknown",
+          waitingOn: (await this.waitingForOwner(tx, ticket))
+            ? "owner"
+            : "unknown",
         });
       }
       return {
@@ -761,7 +763,6 @@ export class Engine {
           summary: safeSupervisionText(fact.summary, 1000),
         });
       }
-      const report = latestReport(ticket);
       let goal = "";
       try {
         const goalSource = await tx.doc(
@@ -795,13 +796,32 @@ export class Engine {
         observedAt: this.now(),
         watermark: head.next - 1,
         goal: safeSupervisionText(goal, 2000),
-        waitingOn:
-          report?.state === "waiting"
-            ? "owner"
-            : (native?.waitingOn ?? "unknown"),
+        waitingOn: (await this.waitingForOwner(tx, ticket))
+          ? "owner"
+          : (native?.waitingOn ?? "unknown"),
         evidence: evidence.reverse().slice(-40),
       };
     }, context);
+  }
+
+  /** Historical waiting reports are not evidence that today's Assignment is blocked. */
+  private async waitingForOwner(tx: Tx, ticket: Ticket): Promise<boolean> {
+    const assignment = ticket.assignments.at(-1);
+    const report = latestReport(ticket);
+    if (!assignment || report?.state !== "waiting") {
+      return false;
+    }
+    const scope = await tx.doc(
+      WorkScope,
+      parseConversationId(ticket.conversation),
+    );
+    return (
+      scope.workId === assignment.workId &&
+      !!scope.question &&
+      !scope.question.answered &&
+      scope.question.askedAt >= assignment.startedAt &&
+      report.at >= assignment.startedAt
+    );
   }
 
   /** Receipt, target fence and live-run inbox admission are one transaction.
@@ -1581,6 +1601,9 @@ export class Engine {
       return true;
     }
     const ticket = await tx.doc(TicketDoc, input.ticket, null);
+    if (ticket.status === "ended") {
+      return false;
+    }
     if (!ticket.mandate) {
       return true;
     }
