@@ -151,6 +151,32 @@ export function githubExtension(
   const transport = options.transport ?? new HostGit();
   let followThread: Kaeno["followThread"] | undefined;
   let ticketOf: Kaeno["ticketOf"] | undefined;
+  let authorization: Kaeno["router"]["effectiveAuthorization"] | undefined;
+  async function authorize(
+    api: ToolExecutionApi,
+    context: Context,
+    repositoryId?: number,
+    effect?: "publish" | "comment",
+  ): Promise<void> {
+    const mandate = await authorization?.(api.conversationId, context);
+    if (!mandate) {
+      return; // Ordinary owner work retains its installation binding.
+    }
+    if (
+      !mandate.active ||
+      !mandate.resources.some(
+        (resource) =>
+          resource.namespace === "github.repository" &&
+          resource.id === String(repositoryId),
+      ) ||
+      effect === "comment" ||
+      (effect === "publish" && !mandate.effects.publishProposal)
+    ) {
+      throw new Error(
+        "GitHub: operation is outside the active standing-rule mandate",
+      );
+    }
+  }
   async function owner(api: ToolExecutionApi, context: Context) {
     return api.commit(
       async (tx) => ticketOf?.(tx, api.conversationId),
@@ -196,6 +222,7 @@ export function githubExtension(
     context: Context,
     repositoryId?: number,
   ): Promise<string> {
+    await authorize(api, context, repositoryId);
     const assigned = readGitHubInstallation(
       await readBinding(api, api.conversationId, GITHUB_EXTENSION, context),
     );
@@ -475,6 +502,7 @@ export function githubExtension(
     replay: "safe",
     executionMode: "sequential",
     execute: async (args, api, context) => {
+      await authorize(api, context, args.repository, "comment");
       const token = await tokenFor(api, context, args.repository);
       const repository = await client.repository(
         token,
@@ -535,6 +563,7 @@ export function githubExtension(
     replay: "safe",
     executionMode: "sequential",
     execute: async (args, api, context) => {
+      await authorize(api, context, args.repository, "publish");
       const subscribe = followThread;
       if (!subscribe) {
         throw new Error("GitHub: integration has not started");
@@ -642,6 +671,7 @@ export function githubExtension(
         saved.base,
         context.abortSignal,
       );
+      await authorize(api, context, args.repository, "publish");
       await transport.publish(
         `https://github.com/${repository.full_name}.git`,
         branch,
@@ -651,6 +681,7 @@ export function githubExtension(
         token,
         context.abortSignal,
       );
+      await authorize(api, context, args.repository, "publish");
       const pull = await client.workPull(
         token,
         repository,
@@ -755,6 +786,7 @@ export function githubExtension(
       start: async (core) => {
         followThread = core.followThread;
         ticketOf = core.ticketOf;
+        authorization = core.router.effectiveAuthorization.bind(core.router);
         // One internal, idempotent conversion of saved records at startup. This
         // discovers legacy PRs even when their publisher environment is gone.
         let cursor: Cursor | undefined;

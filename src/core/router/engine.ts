@@ -1041,8 +1041,21 @@ export class Engine {
         ticket.ownThread === null
           ? undefined
           : await tx.doc(ThreadDoc, ticket.ownThread, ticket.ownThread);
-      thread = own?.route ? own.key : ticket.replyThread;
-      route = (await tx.doc(ThreadDoc, thread, thread)).route;
+      const humanId = ticket.reportAnswerTo ?? ticket.lastHumanTrigger;
+      const human = humanId
+        ? await tx.doc(TriggerDoc, humanId, null)
+        : undefined;
+      if (
+        human?.authority === "owner" &&
+        human.route &&
+        (human.id !== ticket.origin || !own?.route)
+      ) {
+        thread = human.threads[0];
+        route = human.route; // Preserve the exact inline destination, not the thread cache.
+      } else {
+        thread = own?.route ? own.key : ticket.replyThread;
+        route = (await tx.doc(ThreadDoc, thread, thread)).route;
+      }
     } else {
       const known = await tx.doc(ThreadDoc, request.to, request.to);
       if (!known.createdAt) {
@@ -1085,6 +1098,8 @@ export class Engine {
       if (trigger.authority !== "owner") {
         throw new Error(`${basis} is not an owner message`);
       }
+      ticket.lastHumanTrigger = trigger.id;
+      delete ticket.reportAnswerTo;
       ticket.answerable ??= [];
       if (!ticket.answerable.includes(basis)) {
         ticket.answerable.push(basis);
@@ -1234,6 +1249,9 @@ export class Engine {
       }
     } else if (reported.answerTo !== undefined) {
       throw new Error("Only an answer report may specify answerTo");
+    }
+    if (reported.answerTo) {
+      ticket.reportAnswerTo = reported.answerTo;
     }
     const now = this.now();
     const quiet =
@@ -1641,6 +1659,9 @@ export class Engine {
       ownThread: request.own?.key ?? null,
       followed: [],
       replyThread: request.replyThread,
+      ...(request.trigger.authority === "owner"
+        ? { lastHumanTrigger: request.trigger.id }
+        : {}),
       status: "queued",
       nextAssignment: 1,
       executionRevision: 1,
@@ -1727,6 +1748,8 @@ export class Engine {
     if (input.trigger) {
       const trigger = await tx.doc(TriggerDoc, input.trigger, null);
       if (trigger.authority === "owner") {
+        ticket.lastHumanTrigger = trigger.id;
+        delete ticket.reportAnswerTo;
         ticket.answerable ??= [];
         if (!ticket.answerable.includes(trigger.id)) {
           ticket.answerable.push(trigger.id);

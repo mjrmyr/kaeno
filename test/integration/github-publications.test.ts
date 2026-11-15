@@ -163,6 +163,11 @@ async function fixture() {
   // boundary; core ancestry/follow behavior has its own tests.
   const follow = vi.fn<typeof core.followThread>(async () => true);
   core.followThread = follow;
+  // This transport fixture uses synthetic ticket references; mandate ancestry
+  // is exercised by the router integration suite.
+  core.router.effectiveAuthorization = vi.fn<
+    typeof core.router.effectiveAuthorization
+  >(async () => undefined);
   await extension.runtime.start?.(core, new AbortController().signal);
   let next = 0;
   async function worker(
@@ -486,5 +491,53 @@ it("does not regress shared metadata when two workers race ordinary pushes", asy
     expect((await freshWorker.call("github_checkout")).sha).toBe(remoteHead);
   } finally {
     await fixtureState.close();
+  }
+});
+
+it("gates every credential path and legacy comment drain by the live mandate, including retries and child workers", async () => {
+  const fx = await fixture();
+  try {
+    let active = true;
+    let publishProposal = false;
+    let resource = "34";
+    const auth = vi.fn<typeof fx.core.router.effectiveAuthorization>(
+      async () => ({
+        kind: "standing-rule" as const,
+        mandate: "mandate:k1",
+        rule: "rule1",
+        revision: 1,
+        agent: "kaeno:worker",
+        resources: [{ namespace: "github.repository", id: resource }],
+        effects: { publishProposal, notify: "result" as const },
+        deadline: Date.now() + 10000,
+        active,
+      }),
+    );
+    fx.core.router.effectiveAuthorization = auth;
+    await fx.extension.runtime.start?.(fx.core, new AbortController().signal);
+    const worker = await fx.worker();
+    await worker.call("github_checkout");
+    await writeFile(join(worker.path, "mandate.txt"), "proposal\n");
+    await expect(worker.publish()).rejects.toThrow("outside the active");
+    await expect(
+      worker.call("github_comment", { pullRequest: 1, body: "No" }),
+    ).rejects.toThrow("outside the active");
+    publishProposal = true;
+    await worker.publish();
+    const child = await fx.worker("k1", true, worker.id);
+    await child.call("github_checkout");
+    expect(auth).toHaveBeenCalledWith(child.id, expect.anything());
+    resource = "35";
+    await expect(child.call("github_fetch")).rejects.toThrow(
+      "outside the active",
+    );
+    resource = "34";
+    active = false;
+    await expect(worker.publish()).rejects.toThrow("outside the active");
+    await expect(
+      child.call("github_get_pull_request", { pullRequest: 1 }),
+    ).rejects.toThrow("outside the active");
+  } finally {
+    await fx.close();
   }
 });

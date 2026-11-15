@@ -98,6 +98,10 @@ export interface TicketRecord {
   ownThread: string | null;
   followed: string[];
   replyThread: string;
+  /** Latest verified human input; system events cannot change a reply destination. */
+  lastHumanTrigger?: string;
+  /** Explicit causal destination selected by the latest answer report. */
+  reportAnswerTo?: string;
   status: TicketStatus;
   /** Monotonic execution identity, independent of bounded display caches. */
   nextAssignment?: number;

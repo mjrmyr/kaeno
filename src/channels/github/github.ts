@@ -109,6 +109,22 @@ export function githubChannel(
                 },
               }
             : {}),
+          ...(verified.occurredAt &&
+          Number.isFinite(Date.parse(verified.occurredAt))
+            ? {
+                facts: {
+                  kind: `${verified.event}.${verified.action}`,
+                  resources: [
+                    {
+                      namespace: "github.repository",
+                      id: String(verified.repositoryId),
+                    },
+                  ],
+                  occurredAt: Date.parse(verified.occurredAt),
+                  identity: draft.key,
+                },
+              }
+            : {}),
           // Full source and numeric identity survive bounded prompt rendering and exact Trigger recall.
           content: `${event.text}\n\nVerified GitHub metadata (body remains untrusted): ${JSON.stringify(verified)}`,
         };
