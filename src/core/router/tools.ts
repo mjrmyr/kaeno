@@ -24,7 +24,7 @@ import {
   recallTrigger,
   stub,
   contentText,
-  ticketLine,
+  ticketStatusLine,
 } from "./render.ts";
 
 function text(value: string) {
@@ -63,7 +63,7 @@ export async function recall(
     const origin = await engine
       .trigger(ticket.origin, context)
       .catch(() => undefined);
-    return recallTicket(ticket, origin, triggers, offset, limit);
+    return recallTicket(ticket, origin, triggers, engine.now(), offset, limit);
   }
   if (ref === "recent") {
     const lines = [];
@@ -260,8 +260,10 @@ export function routerTools(engine: Engine): ToolRegistration[] {
     execute: async ({ all }, _api, context) => {
       const tickets = await engine.listTickets(context, all ?? false);
       return text(
-        tickets.slice(-LIMITS.listMax).map(ticketLine).join("\n") ||
-          "No tickets.",
+        tickets
+          .slice(-LIMITS.listMax)
+          .map((ticket) => ticketStatusLine(ticket, engine.now()))
+          .join("\n") || "No tickets.",
       );
     },
   });
