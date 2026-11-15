@@ -31,8 +31,12 @@ export function supervisionServer(
       return;
     }
     const url = new URL(request.url ?? "/", "http://localhost");
-    if (request.method === "POST" && url.pathname === "/v1/nudge") {
-      if (!reader.nudge) {
+    if (
+      request.method === "POST" &&
+      ["/v1/nudge", "/v1/stop-job"].includes(url.pathname)
+    ) {
+      const stopJob = url.pathname === "/v1/stop-job";
+      if (stopJob ? !reader.stopJob : !reader.nudge) {
         response.writeHead(403).end("{}");
         return;
       }
@@ -47,14 +51,26 @@ export function supervisionServer(
           }
           chunks.push(Buffer.from(chunk));
         }
-        const parsed = nudgeSchema.safeParse(
-          JSON.parse(Buffer.concat(chunks).toString("utf8")),
+        const body: unknown = JSON.parse(
+          Buffer.concat(chunks).toString("utf8"),
         );
-        if (!parsed.success) {
-          response.writeHead(400).end("{}");
-          return;
+        if (stopJob) {
+          const parsed = nudgeSchema
+            .extend({ jobId: z.string().min(1).max(160) })
+            .safeParse(body);
+          if (!parsed.success || !reader.stopJob) {
+            response.writeHead(400).end("{}");
+            return;
+          }
+          response.end(JSON.stringify(await reader.stopJob(parsed.data)));
+        } else {
+          const parsed = nudgeSchema.safeParse(body);
+          if (!parsed.success || !reader.nudge) {
+            response.writeHead(400).end("{}");
+            return;
+          }
+          response.end(JSON.stringify(await reader.nudge(parsed.data)));
         }
-        response.end(JSON.stringify(await reader.nudge(parsed.data)));
       } catch {
         response.writeHead(503).end('{"error":"unavailable"}');
       }

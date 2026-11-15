@@ -73,6 +73,8 @@ import {
 import { appendHistory, readHistory, HistoryHead } from "./history.ts";
 import type {
   NudgeRequest,
+  StopJobRequest,
+  CancelManagedJob,
   ControlReceipt,
   SupervisionSnapshot,
 } from "../supervision/index.ts";
@@ -622,6 +624,56 @@ export class Engine {
           ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
           result.status = "accepted";
           result.submission = submission.id;
+        }
+      }
+      record.receipt = { ...result };
+      return result;
+    }, context);
+  }
+  /** Exact managed job cancellation intent is admitted by its owner inside this receipt transaction. */
+  async supervisionStopJob(
+    request: StopJobRequest,
+    cancel: CancelManagedJob | undefined,
+    context: Context,
+  ): Promise<ControlReceipt> {
+    return this.harness().commit(async (tx) => {
+      const record = await tx.doc(ControlReceiptDoc, request.operationId, null);
+      if (record.receipt) {
+        return { ...record.receipt };
+      }
+      const result: ControlReceipt = {
+        operationId: request.operationId,
+        status: "not-authorized",
+        at: this.now(),
+        submission: null,
+      };
+      if (cancel) {
+        result.status = "stale";
+        const router = await tx.doc(RouterDoc);
+        if (router.open.includes(request.ticket)) {
+          const ticket = await tx.doc(TicketDoc, request.ticket, null);
+          const assignment = ticket.assignments.at(-1);
+          const work =
+            assignment && (await tx.task(parseTaskId(assignment.workId)));
+          if (
+            ticket.status === "running" &&
+            assignment?.endedAt === undefined &&
+            assignment?.number === request.assignment &&
+            (ticket.executionRevision ?? 0) === request.expectedRevision &&
+            work &&
+            !work.abortRequested &&
+            work.state.status !== "terminal"
+          ) {
+            const outcome = await cancel(tx, {
+              workId: parseTaskId(assignment.workId),
+              jobId: request.jobId,
+            });
+            result.jobOutcome = outcome.kind;
+            if (outcome.kind !== "not-found") {
+              result.status = "accepted";
+              ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
+            }
+          }
         }
       }
       record.receipt = { ...result };

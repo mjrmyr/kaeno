@@ -126,6 +126,41 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
         )
       ).status,
     ).toBe("stale");
+    let cancellations = 0;
+    async function cancel(
+      _tx: import("@earendil-works/pi-durable").Tx,
+      target: { workId: number; jobId: string },
+    ) {
+      expect(target.jobId).toBe("managed:42");
+      cancellations++;
+      return { kind: "stopping" as const };
+    }
+    const jobRequest = {
+      ...request,
+      operationId: "stop-job:1",
+      expectedRevision: 8,
+      jobId: "managed:42",
+    };
+    const jobReceipts = await Promise.all([
+      current.engine.supervisionStopJob(jobRequest, cancel, context),
+      current.engine.supervisionStopJob(jobRequest, cancel, context),
+    ]);
+    expect(jobReceipts[0]).toEqual(jobReceipts[1]);
+    expect(jobReceipts[0]).toMatchObject({
+      status: "accepted",
+      jobOutcome: "stopping",
+    });
+    expect(cancellations).toBe(1);
+    expect(
+      (
+        await current.engine.supervisionStopJob(
+          { ...jobRequest, operationId: "old-job-target" },
+          cancel,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    expect(cancellations).toBe(1);
     // Owner stop wins over any later assessment, even if run cleanup is still pending.
     await current.harness.commit(
       (tx) => current.engine.stopTicket(tx, "k1", "owner", "stop"),
@@ -134,7 +169,7 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
     expect(
       (
         await current.engine.supervisionNudge(
-          { ...request, operationId: "after-stop", expectedRevision: 8 },
+          { ...request, operationId: "after-stop", expectedRevision: 9 },
           true,
           context,
         )
@@ -148,6 +183,9 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
     expect(
       await current.engine.supervisionNudge(request, false, context),
     ).toEqual(receipts[0]);
+    expect(
+      await current.engine.supervisionStopJob(jobRequest, undefined, context),
+    ).toEqual(jobReceipts[0]);
     expect(
       (
         await current.engine.supervisionNudge(

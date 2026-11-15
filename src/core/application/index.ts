@@ -57,6 +57,8 @@ export {
 } from "../router/index.ts";
 export type { HistoryEvent } from "../router/index.ts";
 export type {
+  StopJobRequest,
+  CancelManagedJob,
   NudgeRequest,
   ControlReceipt,
   SupervisionSnapshot,

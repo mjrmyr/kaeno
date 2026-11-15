@@ -1,3 +1,4 @@
+import type { Tx, TaskId } from "@earendil-works/pi-durable";
 /** Metadata only: timestamps indicate activity, never substantive progress. */
 export interface WorkSnapshot {
   ticket: string;
@@ -17,6 +18,7 @@ export interface SupervisionSnapshot {
   nextCursor: number | null;
 }
 export interface SupervisionReader {
+  stopJob?(request: StopJobRequest): Promise<ControlReceipt>;
   nudge?(request: NudgeRequest): Promise<ControlReceipt>;
   snapshot(cursor: number, limit: number): Promise<SupervisionSnapshot>;
 }
@@ -34,4 +36,14 @@ export interface ControlReceipt {
   status: "accepted" | "stale" | "not-authorized";
   at: number;
   submission: number | null;
+  jobOutcome?: "not-found" | "settled" | "stopping";
 }
+
+export interface StopJobRequest extends NudgeRequest {
+  jobId: string;
+}
+/** Composition supplies the exact managed-job cancellation owner; never shell/PID authority. */
+export type CancelManagedJob = (
+  tx: Tx,
+  target: { workId: TaskId; jobId: string },
+) => Promise<{ kind: "not-found" | "settled" | "stopping" }>;
