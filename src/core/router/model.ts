@@ -40,6 +40,7 @@ export interface Disposition {
   kind: DispositionKind;
   tickets?: string[];
   at: number;
+  answered?: number;
 }
 export interface TriggerRecord extends TriggerDraft {
   id: string;
@@ -103,10 +104,7 @@ export interface TicketRecord {
     system?: boolean;
   }[];
   pending: TicketInput[];
-  /** Owner messages forwarded by the router that may receive a nonblocking answer. */
-  answerable?: string[];
-  /** Forwarded owner inputs not yet answered; unlike history, never trimmed before resolution. */
-  unanswered?: string[];
+  owed: string[];
   /** Wakes by system events since the owner's last input. */
   systemWakes: number;
   reports: TicketReport[];
