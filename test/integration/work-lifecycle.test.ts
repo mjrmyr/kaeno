@@ -118,25 +118,28 @@ async function fixture(
             "generic child workers",
           )
         ) {
-          return request.messages.some(
+          const started = request.messages.some(
             (message) =>
               message.role === "toolResult" &&
               message.toolName === "start_work",
-          )
-            ? mode === "tree-busy"
-              ? fauxAssistantMessage([fauxToolCall("block", {})], {
-                  stopReason: "toolUse",
-                })
-              : fauxAssistantMessage("Waiting for child")
-            : fauxAssistantMessage(
-                [
-                  fauxToolCall("start_work", {
-                    title: "Child",
-                    brief: "Ask a question",
-                  }),
-                ],
-                { stopReason: "toolUse" },
-              );
+          );
+          if (started) {
+            if (mode === "tree-busy") {
+              return fauxAssistantMessage([fauxToolCall("block", {})], {
+                stopReason: "toolUse",
+              });
+            }
+            return fauxAssistantMessage("Waiting for child");
+          }
+          return fauxAssistantMessage(
+            [
+              fauxToolCall("start_work", {
+                title: "Child",
+                brief: "Ask a question",
+              }),
+            ],
+            { stopReason: "toolUse" },
+          );
         }
         return fauxAssistantMessage(
           [

@@ -164,8 +164,10 @@ const watchdog = new Watchdog({
     }
     return JSON.parse(await boundedText(response, 64_000));
   },
-  read: async () => {
-    const response = await fetch(new URL("/v1/snapshot", endpoint), {
+  read: async (cursor) => {
+    const url = new URL("/v1/snapshot", endpoint);
+    url.searchParams.set("cursor", String(cursor));
+    const response = await fetch(url, {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(5000),
     });

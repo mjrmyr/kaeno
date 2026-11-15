@@ -1,4 +1,4 @@
-# Independent watchdog — conservative, partially implemented plan 09
+# Independent watchdog — bounded supervision and checked controls
 
 `node src/host/watchdog.ts` is a separate executable with its own SQLite file,
 model configuration and durable call budget. It does not open main state, use
@@ -41,27 +41,48 @@ accounts or node placement. No code here deploys or mutates a live cluster.
 monotonic execution revision, exact active run task and journal watermark coherently in one transaction.
 Times are real state timestamps, **not evidence of useful progress**. Coverage
 begins at journal cutover. Pages are coherent individually, not across concurrent
-mutations. Watchdog observes the first bounded page per poll; it does not claim
-complete coverage beyond that page.
+mutations. Watchdog advances one bounded page per poll, persisting its next cursor
+in its own database and returning to zero after the last page. Reopen resumes
+that cursor; there is no permanent first-100-ticket ceiling. Concurrent changes
+can shift offset pages, so coverage is a repeated traversal, not an MVCC snapshot.
+Large installations must size the polling cadence for a complete traversal.
 
 The snapshot remains metadata-only. `GET /v1/evidence?ticket=k1` separately
 returns a coherent bounded view of the current Assignment, exact run/revision,
-journal watermark, redacted title (a **goal summary**, not the complete owner
-mandate) and up to 40 current-Assignment report claims/lifecycle observations,
-scanning at most 500 journal records. Reports carry `claim` provenance and stable
-`journal:N` references; lifecycle is `activity`. Neither is promoted into verified
-progress. No owner memory, raw tool transcript or output is exposed. Common key/
-token/credential patterns are redacted and strings bounded; this is defense in
-depth, **not a guarantee that arbitrary prose contains no sensitive data**. Treat
-both supervision channel and separate watchdog database as sensitive.
+journal watermark and redacted actual owner request or frozen approved-rule goal.
+A title is not substituted for missing owner authority; a missing source goal is
+unknown. Up to 40 evidence cards are returned, scanning at most 500 journal
+records for current-Assignment claims/activity. Journal report cards remain
+`claim` and lifecycle cards `activity`; neither becomes a verified fact.
 
-Live semantic calls can now compare cited journal claims across two windows and
-produce useful **unknown** explanations of reported blockers and uncertainties.
-There is still no vetted artifact/test/dependency fact source: report claims alone
-cannot substantiate healthy/stalled/drifting verdicts or authorize nudges. Empty
-metadata windows spend no model budget. Model cadence is five minutes per target,
-with independent global budget/concurrency limits. Read/parse failures degrade to
-unknown observations, not repair. Other Assignments' reports are excluded.
+CLI composition additionally injects source-owned native projections:
+
+- Up to ten current-Assignment managed command state/dependency cards, with
+  numeric process outcomes and hashed stable references. No command body, label,
+  diagnostic reason or process output is included. Exit code zero is **not**
+  promoted into a verified passing test or completed owner goal.
+- Up to ten ticket-owned last-acknowledged GitHub publication revisions, with
+  numeric repository/PR and accepted commit. This proves a native publication was
+  acknowledged, not correctness, current remote state, workspace contents or
+  fresh progress in the current Assignment.
+- Outstanding owned child work and live managed jobs are explicit legitimate
+  dependencies/waits, not inactivity failures.
+
+Embeddings can provide the same bounded native-evidence port. Its owner must be a
+trusted source adapter, never a worker report parser. Unavailable source readers
+remain unknown. No owner-memory corpus, raw tool transcript or command/log bodies
+are scanned. Common key/token patterns are redacted and strings bounded; this is
+defense in depth, **not a guarantee that arbitrary owner prose contains no
+sensitive data**. Both supervision access and the separate evidence store are
+sensitive. Evidence endpoints are authenticated with the dedicated scoped token.
+
+Live semantic calls can compare these source facts and cited journal claims
+across two windows. Missing substantive facts still force unknown; facts do not
+make model judgment authoritative. Empty metadata windows spend no model budget.
+Cadence is five minutes per target with independent global call/concurrency
+limits; reads/parse failures degrade to unknown, not repair. Reports from other
+Assignments are excluded. Native artifact state may be older context and is
+explicitly described as last acknowledged, not newly produced evidence.
 
 The semantic engine accepts two strict typed evidence windows, retains them and
 immutable assessment receipts in independent SQLite, and reserves hourly calls
@@ -128,24 +149,27 @@ With diagnostic listener enabled, authenticated read-only `GET /v1/incidents`,
 without depending on main. `limit` (1–100) and `offset` paginate; responses are
 bounded to 128 KB and return `nextOffset`. Assessment receipts include the exact
 windows, citations, uncertainty and action recommendation for incident explanation.
-All POSTs are rejected. `/v1/capabilities` explicitly returns `unavailable` for
-verified progress evidence, preserve-workspace interruption and infrastructure
-restart, including exact reasons. Unavailable is not permission for arbitrary
+All POSTs are rejected. `/v1/capabilities` describes the source-dependent native evidence coverage and
+explicitly identifies unsupported infrastructure repair. Main controls are
+independently opt-in; diagnostic capability descriptions never grant permission. Unavailable is not permission for arbitrary
 model repair. This is a read-only API, not a natural-language maintenance channel.
 
 ## Verification and remaining phases
 
 Tests cover strict two-window/citation rejection, legitimate wait abstention,
 durable model budget, assessor/action takeover, response-loss nudge reconciliation,
-main nudge/job-command races and SQLite reopen, plus sink retries/circuit behavior.
+main nudge/job-command races and SQLite reopen, native managed/publication evidence,
+bounded snapshot traversal/reopen, and sink retries/circuit behavior. Assessment
+lease checks use targeted indexed SQL rather than loading all historical windows;
+pending notification selection excludes historical resolved/delivered rows.
 A real standalone-process smoke starts this entry point against healthy mock main,
 switches main to HTTP 503, receives a separate sink notice, then reopens SQLite.
 This proves local process independence, not production failure-domain isolation.
 
-Still missing: vetted substantive artifact/test/dependency fact source, natural-language
-maintenance surface, native preserve-workspace Assignment interruption with descendant/job
-quiescence and holder fencing, infrastructure corroboration/restart, approved
-maintenance proposals, retention tooling and staging game-day measurements.
+Remaining wider-target/staging work includes exhaustive workspace/test evidence,
+interactive maintenance, infrastructure corroboration/restart, approved maintenance
+proposals, retention tooling and labeled staging game-day measurements. Source
+projections are deliberately limited to their real native acknowledgments.
 **Interruption and restart remain disabled**; `stopTicket` is never used as a
 preserve-workspace substitute. Main's existing recovery/job/workspace owners remain
 authoritative. This is not completed plan 09 and does not claim safe transparent

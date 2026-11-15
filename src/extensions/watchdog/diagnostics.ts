@@ -9,12 +9,12 @@ export const capabilities = {
   journalEvidence: {
     kind: "available",
     description:
-      "bounded redacted title and current Assignment report claims/activity",
+      "bounded redacted owner/frozen-rule goal and current Assignment report claims/activity",
   },
   verifiedProgressEvidence: {
-    kind: "unavailable",
+    kind: "source-dependent",
     reason:
-      "No vetted artifact/test/dependency fact source currently connected. Report claims are not proof.",
+      "CLI supplies bounded native managed-command/dependency state and last acknowledged publication revisions. These are not proof of test correctness, current remote state or exhaustive workspace coverage. Missing source facts remain unknown; report claims are never promoted.",
   },
   nudge: {
     kind: "opt-in",

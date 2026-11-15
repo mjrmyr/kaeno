@@ -43,8 +43,48 @@ export class WatchdogStore {
   constructor(db: DatabaseSync) {
     this.db = db;
     db.exec(
-      "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS watchdog_incidents (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+      "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS watchdog_incidents (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS watchdog_scan (id INTEGER PRIMARY KEY CHECK(id=1), cursor INTEGER NOT NULL) STRICT; INSERT OR IGNORE INTO watchdog_scan VALUES(1,0); CREATE INDEX IF NOT EXISTS watchdog_notification_due ON watchdog_incidents(json_extract(value,'$.resolvedAt'),json_extract(value,'$.notification'),json_extract(value,'$.nextAttempt'),json_extract(value,'$.leaseUntil'))",
     );
+  }
+  scanCursor(): number {
+    return Number(
+      this.db.prepare("SELECT cursor FROM watchdog_scan WHERE id=1").get()
+        ?.cursor ?? 0,
+    );
+  }
+  advanceScanCursor(previous: number, next: number | null): void {
+    this.db
+      .prepare("UPDATE watchdog_scan SET cursor=? WHERE id=1 AND cursor=?")
+      .run(next ?? 0, previous);
+  }
+  /** Historical/resolved/delivered records must not starve newer pending notices. */
+  pendingNotifications(now: number, limit = 10): Incident[] {
+    return this.db
+      .prepare(
+        "SELECT value FROM watchdog_incidents WHERE json_extract(value,'$.resolvedAt') IS NULL AND json_extract(value,'$.notification')='pending' AND json_extract(value,'$.nextAttempt')<=? AND json_extract(value,'$.leaseUntil')<=? ORDER BY json_extract(value,'$.nextAttempt'),key LIMIT ?",
+      )
+      .all(now, now, limit)
+      .map((row) => incidentSchema.parse(JSON.parse(String(row.value))));
+  }
+  resolvePriorProgress(
+    ticket: string,
+    assignment: number | null,
+    now: number,
+  ): void {
+    if (!/^k[0-9]+$/.test(ticket)) {
+      throw new Error("Invalid progress target");
+    }
+    const rows = this.db
+      .prepare(
+        "SELECT key FROM watchdog_incidents WHERE key LIKE ? AND key<>? AND json_extract(value,'$.resolvedAt') IS NULL LIMIT 10",
+      )
+      .all(
+        `progress:${ticket}:%`,
+        `progress:${ticket}:${assignment ?? "idle"}`,
+      );
+    for (const row of rows) {
+      this.resolve(String(row.key), now);
+    }
   }
   assessmentDue(key: string, now: number): boolean {
     this.db.exec(
@@ -67,20 +107,20 @@ export class WatchdogStore {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db.exec(
-        "CREATE TABLE IF NOT EXISTS watchdog_assessments (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS watchdog_budget (hour INTEGER PRIMARY KEY, calls INTEGER NOT NULL) STRICT",
+        "CREATE TABLE IF NOT EXISTS watchdog_assessments (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS watchdog_budget (hour INTEGER PRIMARY KEY, calls INTEGER NOT NULL) STRICT; CREATE INDEX IF NOT EXISTS watchdog_assessment_lease ON watchdog_assessments(json_extract(value,'$.leaseUntil'))",
       );
       const key = `${window.ticket}:${window.assignment}`;
-      const rows = this.db
-        .prepare("SELECT value FROM watchdog_assessments")
-        .all();
-      const sessions = rows.map((row) =>
-        sessionSchema.parse(JSON.parse(String(row.value))),
-      );
-      const previous = sessions.find((session) => session.key === key);
-      if (
-        sessions.some((session) => session.leaseUntil > now) ||
-        (previous && previous.nextAttempt > now)
-      ) {
+      const row = this.db
+        .prepare("SELECT value FROM watchdog_assessments WHERE key=?")
+        .get(key);
+      const previous =
+        row && sessionSchema.parse(JSON.parse(String(row.value)));
+      const held = this.db
+        .prepare(
+          "SELECT 1 FROM watchdog_assessments WHERE json_extract(value,'$.leaseUntil')>? LIMIT 1",
+        )
+        .get(now);
+      if (held || (previous && previous.nextAttempt > now)) {
         this.db.exec("COMMIT");
         return undefined;
       }

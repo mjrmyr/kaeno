@@ -95,3 +95,81 @@ describe("independent watchdog", () => {
     }
   });
 });
+
+it("resumes bounded snapshot pages after reopen and does not starve notices behind historical incidents", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "watchdog-pages-"));
+  const path = join(directory, "watchdog.sqlite");
+  let db = new DatabaseSync(path);
+  let store = new WatchdogStore(db);
+  const cursors: number[] = [];
+  const options = {
+    now: () => 1000,
+    read: async (cursor: number) => {
+      cursors.push(cursor);
+      return {
+        version: 1,
+        observedAt: 1000,
+        watermark: 0,
+        coverage: "journal-since-cutover",
+        works: [],
+        nextCursor: cursor < 200 ? cursor + 100 : null,
+      };
+    },
+    notify: async () => {},
+  };
+  try {
+    await new Watchdog({ ...options, store }).scan();
+    db.close();
+    db = new DatabaseSync(path);
+    store = new WatchdogStore(db);
+    const watchdog = new Watchdog({ ...options, store });
+    await watchdog.scan();
+    await watchdog.scan();
+    await watchdog.scan();
+    expect(cursors).toEqual([0, 100, 200, 0]);
+    for (let index = 0; index < 101; index++) {
+      store.observe(`a-old-${index}`, 1);
+      store.resolve(`a-old-${index}`, 2);
+    }
+    store.observe("z-pending", 3);
+    expect(
+      store.pendingNotifications(1000).map((incident) => incident.key),
+    ).toEqual(["z-pending"]);
+    store.observe("progress:k1:1", 1);
+    const receipt = store.claim("progress:k1:1", 2, 10);
+    if (!receipt) {
+      throw new Error("Expected incident lease");
+    }
+    store.finish(receipt.key, receipt.generation, 3, true);
+    await new Watchdog({
+      ...options,
+      store,
+      read: async () => ({
+        version: 1,
+        observedAt: 1000,
+        watermark: 0,
+        coverage: "journal-since-cutover",
+        works: [
+          {
+            ticket: "k1",
+            assignment: 2,
+            executionRevision: 4,
+            activeRun: null,
+            status: "running",
+            updatedAt: 1000,
+            lastReportAt: null,
+            waitingOn: "unknown",
+          },
+        ],
+        nextCursor: null,
+      }),
+    }).scan();
+    expect(
+      store.list(200).find((incident) => incident.key === "progress:k1:1")
+        ?.resolvedAt,
+    ).toBe(1000);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true });
+  }
+}, 10000);

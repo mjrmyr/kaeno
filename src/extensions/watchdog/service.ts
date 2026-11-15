@@ -8,12 +8,12 @@ const snapshotSchema = z.object({
   observedAt: z.number(),
   watermark: z.number().int().nonnegative(),
   coverage: z.literal("journal-since-cutover"),
-  nextCursor: z.number().nullable(),
+  nextCursor: z.number().int().nonnegative().safe().nullable(),
   works: z
     .array(
       z.object({
-        ticket: z.string(),
-        assignment: z.number().nullable(),
+        ticket: z.string().regex(/^k[0-9]+$/),
+        assignment: z.number().int().positive().nullable(),
         executionRevision: z.number(),
         activeRun: z.number().int().positive().nullable().default(null),
         status: z.string(),
@@ -27,7 +27,7 @@ const snapshotSchema = z.object({
 export type Observation = z.infer<typeof snapshotSchema>;
 export interface WatchdogOptions {
   store: WatchdogStore;
-  read(): Promise<unknown>;
+  read(cursor: number): Promise<unknown>;
   readEvidence?(ticket: string): Promise<unknown>;
   /** Independent sink must reconcile this stable key after response loss. */
   notify(incident: Incident, deliveryKey: string): Promise<void>;
@@ -61,11 +61,13 @@ export class Watchdog {
     const now = this.options.now ?? Date.now;
     let snapshot: Observation | undefined;
     try {
-      snapshot = snapshotSchema.parse(await read());
+      const cursor = store.scanCursor();
+      snapshot = snapshotSchema.parse(await read(cursor));
       // An old cached response is not a live main host.
       if (Math.abs(now() - snapshot.observedAt) > 120_000) {
         throw new Error("Stale observation");
       }
+      store.advanceScanCursor(cursor, snapshot.nextCursor);
       store.resolve("main-unreachable", now());
     } catch {
       snapshot = undefined;
@@ -74,6 +76,9 @@ export class Watchdog {
       if (incident.observations >= 2) {
         await this.deliver(incident, now);
       }
+    }
+    for (const work of snapshot?.works ?? []) {
+      store.resolvePriorProgress(work.ticket, work.assignment, now());
     }
     if (snapshot && this.options.assessor) {
       for (const work of snapshot.works) {
@@ -130,7 +135,7 @@ export class Watchdog {
         }
       }
     }
-    for (const incident of store.list()) {
+    for (const incident of store.pendingNotifications(now())) {
       if (
         !incident.key.startsWith("progress:") ||
         incident.resolvedAt !== null
