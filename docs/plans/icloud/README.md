@@ -2,6 +2,10 @@
 
 Status: **design, not implemented**. These handoffs extend Kaeno's Super-agent work with direct iCloud account integration. They are intended for independent implementation agents, not as a statement that the capabilities already exist.
 
+## First feasibility deliverable
+
+A standalone, opt-in bounded probe is documented in [feasibility.md](feasibility.md). It is **not** phase 1 integration or a completed feasibility result. The gate stays closed until authorized live host reads and operator validation succeed. No probe was run against an Apple account during implementation.
+
 ## Owner requirements
 
 - Connect to the **iCloud account from the cluster**, not to applications or databases on a Mac.
