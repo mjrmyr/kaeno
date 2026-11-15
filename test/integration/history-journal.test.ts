@@ -11,7 +11,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { appendHistory, readHistory } from "../../src/core/router/index.ts";
+import {
+  appendHistory,
+  readHistory,
+  readHistoryGraph,
+  HistoryDoc,
+  HistoryHead,
+} from "../../src/core/router/index.ts";
 
 it("journals atomically, paginates a fixed watermark, and survives SQLite reopen", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-journal-"));
@@ -165,6 +171,62 @@ it("does not reuse Assignment identities after cache trimming or drop queued inp
     const ticket = await harness.snapshot(TicketDoc, id, context);
     expect(ticket?.assignments).toHaveLength(50);
     expect(ticket?.nextAssignment).toBe(67);
+    await harness.commit(async (tx) => {
+      await engine.follow(tx, id, "github:orion#42");
+      await engine.unsubscribe(tx, id, "github:orion#42");
+    }, context);
+    const membership = await readHistoryGraph(
+      harness,
+      "thread:github:orion#42",
+      0,
+      50,
+      context,
+    );
+    expect(membership.items.map((event) => event.payload)).toMatchObject([
+      { kind: "thread-membership", subscribed: true },
+      { kind: "thread-membership", subscribed: false },
+    ]);
+    const firstGraph = await readHistoryGraph(
+      harness,
+      `ticket:${id}`,
+      0,
+      50,
+      context,
+    );
+    const graphItems = [...firstGraph.items];
+    let graphCursor = firstGraph.nextCursor;
+    while (graphCursor < firstGraph.watermark) {
+      const page = await readHistoryGraph(
+        harness,
+        `ticket:${id}`,
+        graphCursor,
+        50,
+        context,
+        firstGraph.watermark,
+      );
+      graphItems.push(...page.items);
+      graphCursor = page.nextCursor;
+    }
+    expect(
+      graphItems.filter((event) => event.payload.kind === "assignment"),
+    ).toHaveLength(66);
+    expect(
+      graphItems.filter((event) => event.payload.kind === "ticket-report"),
+    ).toHaveLength(65);
+    expect(
+      graphItems.filter((event) => event.payload.kind === "assignment-ended"),
+    ).toHaveLength(65);
+    const assignmentGraph = await readHistoryGraph(
+      harness,
+      `assignment:${id}:1`,
+      0,
+      20,
+      context,
+    );
+    expect(assignmentGraph.items[0]?.payload).toMatchObject({
+      kind: "assignment",
+      number: 1,
+    });
     allow = false;
     await harness.commit(
       (tx) =>
@@ -256,7 +318,13 @@ it("resumes bounded retained backfill across SQLite reopen and concurrent append
         systemWakes: 0,
         reports: [{ state: "ready", summary: "Retained result", at: 2 }],
       });
-      await appendHistory(tx, { kind: "trigger", trigger }, 1);
+      // Simulate an already-published journal before receipt/graph support existed.
+      await tx.doc(HistoryDoc, "1", {
+        sequence: 1,
+        at: 1,
+        payload: { kind: "trigger", trigger },
+      });
+      (await tx.doc(HistoryHead)).next = 2;
     }, context);
     await harness.commit((tx) => backfillHistory(tx, 1), context);
     const pinned = await harness.snapshot(HistoryBackfill, context);
@@ -299,9 +367,52 @@ it("resumes bounded retained backfill across SQLite reopen and concurrent append
     expect(
       events.items.filter((event) => event.payload.kind === "assignment-ended"),
     ).toHaveLength(1);
+    const graph = await readHistoryGraph(
+      harness,
+      "thread:thread:old",
+      0,
+      1,
+      context,
+    );
+    expect(graph.items[0]?.payload.kind).toBe("trigger");
+    await harness.commit(
+      (tx) =>
+        appendHistory(tx, {
+          kind: "thread-membership",
+          ticket: "k1",
+          thread: "thread:old",
+          subscribed: false,
+        }),
+      context,
+    );
+    const remaining = await readHistoryGraph(
+      harness,
+      "thread:thread:old",
+      graph.nextCursor,
+      50,
+      context,
+      graph.watermark,
+    );
+    expect(
+      remaining.items.every(
+        (event) =>
+          event.payload.kind !== "thread-membership" ||
+          event.payload.subscribed,
+      ),
+    ).toBe(true);
+    await harness.close(context);
+    harness = await open();
+    const reopened = await readHistoryGraph(
+      harness,
+      "thread:thread:old",
+      0,
+      50,
+      context,
+    );
+    expect(reopened.watermark).toBe(graph.watermark + 1);
     await harness.commit((tx) => backfillHistory(tx), context);
     expect((await readHistory(harness, 0, 100, context)).watermark).toBe(
-      events.watermark,
+      events.watermark + 1,
     );
   } finally {
     await harness.close(context);

@@ -15,6 +15,19 @@ export interface JournalPage<Event> {
 export interface JournalSource<Event> {
   read(after: number, limit: number): Promise<JournalPage<Event>>;
   project(event: Event): IndexEvent;
+  maintain?(): Promise<{
+    phase: string;
+    watermark: number;
+    cursor: number;
+    nextTrigger: number;
+    nextTicket: number;
+  }>;
+  graph?(
+    ref: string,
+    after: number,
+    limit: number,
+    watermark?: number,
+  ): Promise<JournalPage<Event>>;
 }
 export interface HistoryStatus {
   coverage: "journal-since-cutover";
@@ -23,6 +36,13 @@ export interface HistoryStatus {
   observedWatermark: number;
   lag: number;
   error?: string;
+  backfill?: {
+    phase: string;
+    watermark: number;
+    cursor: number;
+    nextTrigger: number;
+    nextTicket: number;
+  };
 }
 export type EventWindow =
   | { found: false; coverage: "journal-since-cutover" }
@@ -64,6 +84,7 @@ export class History<Event> {
   private stopped = false;
   private observedWatermark = 0;
   private failure: string | undefined;
+  private backfill: HistoryStatus["backfill"];
 
   constructor(store: HistoryStore, source: JournalSource<Event>) {
     this.store = store;
@@ -84,6 +105,9 @@ export class History<Event> {
 
   private async pump(): Promise<void> {
     try {
+      if (this.source.maintain) {
+        this.backfill = await this.source.maintain();
+      }
       for (let batch = 0; batch < 10 && !this.stopped; batch++) {
         const after = this.store.checkpoint();
         const page = await this.source.read(after, 100);
@@ -137,11 +161,13 @@ export class History<Event> {
     const applied = this.store.checkpoint();
     return {
       coverage: "journal-since-cutover" as const,
-      detail:
-        "Only typed journal events since cutover; legacy backfill is not implemented. No conversation/tool transcripts or memory prompts are indexed.",
+      detail: this.source.maintain
+        ? "Typed journal plus resumable retained-source backfill. ID counters and cutover watermark pinned atomically; ticket caches sampled when scanned, not MVCC snapshots. Already-trimmed legacy reports/assignments unavailable. No transcripts or memory payload indexing. Graph coverage is incomplete until backfill completes."
+        : "Only typed journal events since cutover; legacy backfill is not implemented by this source. No conversation/tool transcripts or memory prompts are indexed.",
       applied,
       observedWatermark: this.observedWatermark,
       lag: Math.max(0, this.observedWatermark - applied),
+      ...(this.backfill ? { backfill: this.backfill } : {}),
       ...(this.failure ? { error: this.failure } : {}),
     };
   }
@@ -203,6 +229,44 @@ export class History<Event> {
       totalChars: text.length,
       ...(end < text.length ? { nextOffset: end } : {}),
       coverage: page.coverage,
+    };
+  }
+
+  /** Projection rebuild is restartable; authoritative journal and graph are unchanged. */
+  async rebuild(): Promise<void> {
+    await this.active;
+    this.store.reset();
+    await this.catchUp();
+  }
+
+  async graph(
+    ref: string,
+    after = 0,
+    limit = 20,
+    watermark?: number,
+  ): Promise<ReferencePage & { status: HistoryStatus }> {
+    if (!this.source.graph) {
+      throw new Error("History graph source unavailable");
+    }
+    natural(after, Number.MAX_SAFE_INTEGER);
+    natural(limit, 50);
+    if (limit < 1) {
+      throw new Error("History graph limit starts at 1");
+    }
+    const page = await this.source.graph(ref, after, limit, watermark);
+    return {
+      ...page,
+      status: this.status(),
+      items: page.items.map((event) => {
+        const row = this.source.project(event);
+        return {
+          event: `history:${row.sequence}`,
+          ref: row.ref,
+          kind: row.kind,
+          at: row.at,
+          excerpt: row.text.slice(0, 320),
+        };
+      }),
     };
   }
 

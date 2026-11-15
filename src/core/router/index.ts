@@ -55,6 +55,9 @@ export { recall, routerTools, ticketTools } from "./tools.ts";
 
 export {
   appendHistory,
+  backfillHistory,
+  HistoryBackfill,
+  readHistoryGraph,
   readHistory,
   HistoryDoc,
   HistoryHead,

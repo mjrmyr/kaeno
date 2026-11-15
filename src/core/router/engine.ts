@@ -1288,7 +1288,19 @@ export class Engine {
     if (reported.handedOff || FINAL_REPORTS.includes(state)) {
       for (const assignment of ticket.assignments) {
         if (assignment.workId === reported.workId) {
-          assignment.endedAt ??= now;
+          if (assignment.endedAt === undefined) {
+            assignment.endedAt = now;
+            await appendHistory(
+              tx,
+              {
+                kind: "assignment-ended",
+                ticket: ticket.id,
+                workId: assignment.workId,
+                endedAt: now,
+              },
+              now,
+            );
+          }
         }
       }
       if (state === "dropped") {
@@ -1325,6 +1337,16 @@ export class Engine {
       return;
     }
     assignment.endedAt = this.now();
+    await appendHistory(
+      tx,
+      {
+        kind: "assignment-ended",
+        ticket: ticket.id,
+        workId,
+        endedAt: assignment.endedAt,
+      },
+      assignment.endedAt,
+    );
     if (ticket.status !== "ended") {
       await this.report(tx, {
         ticket: ticketId,
@@ -1371,6 +1393,16 @@ export class Engine {
     ticket.followed = ticket.followed.filter((key) => key !== thread);
     const record = await tx.doc(ThreadDoc, thread, thread);
     record.subscribers = record.subscribers.filter((id) => id !== ticketId);
+    await appendHistory(
+      tx,
+      {
+        kind: "thread-membership",
+        ticket: ticketId,
+        thread,
+        subscribed: false,
+      },
+      this.now(),
+    );
   }
   /** End tickets following a finished thread. The caller aborts returned works after committing. */
   async closeThread(tx: Tx, key: string): Promise<TaskId[]> {
@@ -1410,6 +1442,16 @@ export class Engine {
     record.lastAt ||= now;
     if (!ticketThreads(ticket).includes(thread)) {
       ticket.followed.push(thread);
+      await appendHistory(
+        tx,
+        {
+          kind: "thread-membership",
+          ticket: ticketId,
+          thread,
+          subscribed: true,
+        },
+        now,
+      );
     }
     if (!record.subscribers.includes(ticketId)) {
       record.subscribers.push(ticketId);
@@ -1695,6 +1737,7 @@ export class Engine {
         title: ticket.title,
         origin: ticket.origin,
         conversation: ticket.conversation,
+        threads: ticketThreads(ticket),
       },
       now,
     );

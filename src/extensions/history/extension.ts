@@ -8,6 +8,7 @@ import type { KaenoExtension } from "../../core/application/index.ts";
 import type { History } from "./service.ts";
 
 export const HISTORY_TOOLS = [
+  "read_history_graph",
   "search_history",
   "read_history_event",
   "read_history_page",
@@ -27,9 +28,23 @@ export function historyExtension<Event>(
       name: "kaeno-history",
       tools: [
         defineTool({
+          name: "read_history_graph",
+          description:
+            "Page exact journal references for ticket:ID, trigger:ID, thread:KEY, work:ID, assignment:TICKET:NUMBER, or report:TICKET:KEY independent of hot caches. Pass returned watermark and nextCursor as after for stable pages. Link insertion order, not chronological order; retained legacy records can be linked later. Coverage is partial until backfill completes. Read event citations separately for full payloads.",
+          parameters: Type.Object({
+            ref: Type.String({ minLength: 1, maxLength: 1000 }),
+            after: Type.Optional(Type.Integer({ minimum: 0 })),
+            limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+            watermark: Type.Optional(Type.Integer({ minimum: 0 })),
+          }),
+          replay: "safe",
+          execute: async ({ ref, after, limit, watermark }) =>
+            result(await history.graph(ref, after, limit, watermark)),
+        }),
+        defineTool({
           name: "search_history",
           description:
-            "Find typed historical evidence by literal words (AND), optionally kind/ref. Stable sequence order, not relevance ranking. Hits cite immutable events; fetch exact text separately. Coverage/lag is explicit; no legacy backfill or conversation transcripts.",
+            "Find typed historical evidence by literal words (AND), optionally kind/ref. Stable sequence order, not relevance ranking. Hits cite immutable events; fetch exact text separately. Coverage/lag is explicit; retained-source backfill coverage and progress are explicit; no conversation transcripts.",
           parameters: Type.Object({
             query: Type.String({ maxLength: 512 }),
             kind: Type.Optional(Type.String({ maxLength: 100 })),

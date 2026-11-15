@@ -2,6 +2,9 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { DatabaseSync } from "node:sqlite";
 import {
   readHistory,
+  readHistoryGraph,
+  backfillHistory,
+  HistoryBackfill,
   type HistoryEvent,
 } from "../../core/application/index.ts";
 import {
@@ -13,10 +16,12 @@ import {
 
 function project(event: HistoryEvent): IndexEvent {
   const { payload } = event;
-  const ref =
-    payload.kind === "trigger"
-      ? `trigger:${payload.trigger.id}`
-      : `ticket:${payload.ticket}`;
+  let ref = `history:${event.sequence}`;
+  if (payload.kind === "trigger") {
+    ref = `trigger:${payload.trigger.id}`;
+  } else if ("ticket" in payload) {
+    ref = `ticket:${payload.ticket}`;
+  }
   return {
     sequence: event.sequence,
     at: event.at,
@@ -44,6 +49,28 @@ export function composeHistory(database: DatabaseSync): {
         throw new Error("History journal is not connected yet");
       }
       return readHistory(harness, after, limit, BACKGROUND_CONTEXT);
+    },
+    maintain: async () => {
+      if (!harness) {
+        throw new Error("History journal is not connected yet");
+      }
+      return harness.commit(async (tx) => {
+        await backfillHistory(tx, 5);
+        return JSON.parse(JSON.stringify(await tx.doc(HistoryBackfill)));
+      }, BACKGROUND_CONTEXT);
+    },
+    graph: (ref, after, limit, watermark) => {
+      if (!harness) {
+        throw new Error("History journal is not connected yet");
+      }
+      return readHistoryGraph(
+        harness,
+        ref,
+        after,
+        limit,
+        BACKGROUND_CONTEXT,
+        watermark,
+      );
     },
     project,
   });

@@ -49,7 +49,12 @@ export type {
 } from "@earendil-works/pi-durable";
 export type { WorkActivity } from "../work/index.ts";
 
-export { readHistory } from "../router/index.ts";
+export {
+  readHistory,
+  readHistoryGraph,
+  backfillHistory,
+  HistoryBackfill,
+} from "../router/index.ts";
 export type { HistoryEvent } from "../router/index.ts";
 export type {
   NudgeRequest,

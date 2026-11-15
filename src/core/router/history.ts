@@ -39,7 +39,7 @@ export type HistoryPayload =
   | {
       kind: "assignment";
       ticket: string;
-      number: number;
+      number?: number;
       workId: number;
       startedAt: number;
     }
@@ -60,6 +60,7 @@ export interface HistoryEvent {
   sequence: number;
   at: number;
   payload: HistoryPayload;
+  provenance?: "journal" | "retained-backfill";
 }
 export const HistoryHead = defineDoc<{ next: number }>({
   kind: "kaeno.history-head",
@@ -118,15 +119,18 @@ export async function appendHistory(
   tx: Tx,
   payload: HistoryPayload,
   at = Date.now(),
+  provenance: "journal" | "retained-backfill" = "journal",
 ): Promise<number> {
   const head = await tx.doc(HistoryHead);
   const sequence = head.next++;
   await tx.doc(HistoryDoc, String(sequence), {
     sequence,
     at,
+    provenance,
     // Durable documents are transaction proxies; materialize JSON, not proxy identity.
     payload: JSON.parse(JSON.stringify(payload)),
   });
+  await linkHistory(tx, { sequence, at, payload });
   (await receipt(tx, payload)).sequence = sequence;
   return sequence;
 }
@@ -209,7 +213,7 @@ export async function backfillHistory(tx: Tx, limit = 10): Promise<void> {
   }
   async function retain(payload: HistoryPayload, at: number) {
     if (!(await receipt(tx, payload)).sequence) {
-      await appendHistory(tx, payload, at);
+      await appendHistory(tx, payload, at, "retained-backfill");
     }
   }
   for (let count = 0; count < limit && state.phase !== "complete"; count++) {
@@ -221,6 +225,7 @@ export async function backfillHistory(tx: Tx, limit = 10): Promise<void> {
       }
       const event = await tx.doc(HistoryDoc, String(state.cursor++), null);
       (await receipt(tx, event.payload)).sequence = event.sequence;
+      await linkHistory(tx, event);
     } else if (state.phase === "triggers") {
       if (state.cursor >= state.nextTrigger) {
         state.phase = "tickets";
@@ -263,7 +268,9 @@ export async function backfillHistory(tx: Tx, limit = 10): Promise<void> {
           {
             kind: "assignment",
             ticket: ticket.id,
-            number: assignment.number ?? assignment.workId,
+            ...(assignment.number !== undefined
+              ? { number: assignment.number }
+              : {}),
             workId: assignment.workId,
             startedAt: assignment.startedAt,
           },
@@ -294,4 +301,127 @@ export async function backfillHistory(tx: Tx, limit = 10): Promise<void> {
       }
     }
   }
+}
+
+const HistoryGraphHead = defineDocFamily<{ next: number }, null>({
+  kind: "kaeno.history-graph-head",
+  version: 1,
+  scope: "session",
+  family: true,
+  initial: () => ({ next: 1 }),
+});
+const HistoryGraphEdge = defineDocFamily<{ sequence: number }, number>({
+  kind: "kaeno.history-graph-edge",
+  version: 1,
+  scope: "session",
+  family: true,
+  initial: (sequence) => ({ sequence }),
+});
+const HistoryGraphReceipt = defineDocFamily<{ applied: boolean }, null>({
+  kind: "kaeno.history-graph-receipt",
+  version: 1,
+  scope: "session",
+  family: true,
+  initial: () => ({ applied: false }),
+});
+function graphKey(ref: string): string {
+  return createHash("sha256").update(ref).digest("hex");
+}
+/** Typed relations only, including lifecycle history rather than mutable membership. */
+function references(payload: HistoryPayload): string[] {
+  const refs = new Set<string>();
+  if (payload.kind === "trigger") {
+    refs.add(`trigger:${payload.trigger.id}`);
+    for (const thread of payload.trigger.threads) {
+      refs.add(`thread:${thread}`);
+    }
+  } else if ("ticket" in payload) {
+    refs.add(`ticket:${payload.ticket}`);
+    if (payload.kind === "ticket-created") {
+      refs.add(`trigger:${payload.origin}`);
+      for (const thread of payload.threads ?? []) {
+        refs.add(`thread:${thread}`);
+      }
+    } else if (payload.kind === "thread-membership") {
+      refs.add(`thread:${payload.thread}`);
+    } else if (payload.kind === "input" && payload.input.trigger) {
+      refs.add(`trigger:${payload.input.trigger}`);
+    } else if (payload.kind === "ticket-report") {
+      refs.add(`report:${payload.ticket}:${payload.key}`);
+    }
+    if ("workId" in payload && payload.workId !== null) {
+      refs.add(`work:${payload.workId}`);
+    }
+    if (payload.kind === "assignment" && payload.number !== undefined) {
+      refs.add(`assignment:${payload.ticket}:${payload.number}`);
+    }
+  }
+  return [...refs];
+}
+async function linkHistory(tx: Tx, event: HistoryEvent): Promise<void> {
+  const applied = await tx.doc(
+    HistoryGraphReceipt,
+    String(event.sequence),
+    null,
+  );
+  if (applied.applied) {
+    return;
+  }
+  for (const ref of references(event.payload)) {
+    const key = graphKey(ref);
+    const head = await tx.doc(HistoryGraphHead, key, null);
+    await tx.doc(HistoryGraphEdge, `${key}:${head.next++}`, event.sequence);
+  }
+  applied.applied = true;
+}
+/** Fixed per-reference watermark, independent of hot rings and later appends.
+ * Ordering is durable link insertion order (legacy links may be added after newer journal events). */
+export async function readHistoryGraph(
+  harness: Harness,
+  ref: string,
+  after: number,
+  limit: number,
+  context: Context,
+  watermark?: number,
+): Promise<HistoryPage> {
+  if (
+    !ref ||
+    ref.length > 1000 ||
+    !Number.isSafeInteger(after) ||
+    after < 0 ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 50
+  ) {
+    throw new Error("Invalid history graph page");
+  }
+  const key = graphKey(ref);
+  const head = await harness.snapshot(HistoryGraphHead, key, context);
+  const available = (head?.next ?? 1) - 1;
+  const pinned = watermark ?? available;
+  if (!Number.isSafeInteger(pinned) || pinned < after || pinned > available) {
+    throw new Error("Invalid history graph watermark");
+  }
+  const items: Stored<HistoryEvent>[] = [];
+  const end = Math.min(pinned, after + limit);
+  for (let ordinal = after + 1; ordinal <= end; ordinal++) {
+    const edge = await harness.snapshot(
+      HistoryGraphEdge,
+      `${key}:${ordinal}`,
+      context,
+    );
+    const event =
+      edge &&
+      (await harness.snapshot(HistoryDoc, String(edge.sequence), context));
+    if (!event) {
+      throw new Error("History graph gap");
+    }
+    items.push(event);
+  }
+  return {
+    items,
+    nextCursor: end,
+    watermark: pinned,
+    coverage: "journal-since-cutover",
+  };
 }
