@@ -77,7 +77,7 @@ export type WorkState =
       conversation: ConversationId;
       sent: number;
       seen?: number;
-      awaiting?: "children" | "reply";
+      awaiting?: "children" | "reply" | "activity";
     }
   | {
       phase: "message";
@@ -176,11 +176,19 @@ export interface WorkDetails extends WorkView {
   latest?: string;
   children: WorkView[];
 }
+/** Managed execution is independent of housekeeping tasks and child WORK ownership.
+ * cancel only writes durable intent in this transaction; implementations perform I/O later.
+ */
+export interface WorkActivity {
+  pending(tx: Tx, workId: TaskId): Promise<boolean>;
+  cancel(tx: Tx, workId: TaskId, reason: string): Promise<void>;
+}
 /** Core WORK settings supplied by application composition. */
 export interface WorkSettings {
   /** Generic worker setup, fit-checked once when Kaeno opens. */
   setup: ConversationSetup;
   environment?: WorkEnvironment;
+  activity?: WorkActivity;
   /** Operational failures that do not prevent durable reporting or cleanup retries. */
   onReport?: (error: unknown) => void;
   /** The approved worker surface: tools agents may select, and installed binding owners. */

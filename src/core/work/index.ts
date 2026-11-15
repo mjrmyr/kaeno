@@ -1,4 +1,4 @@
-export { listWork } from "./directory.ts";
+export { listWork, activeWork } from "./directory.ts";
 export { assertPlanFits, readPlan, storedPlan, WORKER_ID } from "./plan.ts";
 export type {
   WorkEnvironment,
@@ -17,6 +17,7 @@ export type {
   WorkDetails,
   WorkReports,
   WorkSettings,
+  WorkActivity,
 } from "./model.ts";
 export {
   CANCEL_WORK,

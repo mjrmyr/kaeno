@@ -29,6 +29,7 @@ import {
 } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
 import { loadZoteroConfiguration } from "../extensions/zotero/index.ts";
+import { jobsExtension } from "../extensions/jobs/index.ts";
 import { browserExtension } from "../extensions/browser/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
@@ -51,6 +52,10 @@ const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
 );
 // Kaeno may list routines; only the owner creates, changes or runs them.
 const routineTools = { runtime: routines.extension() };
+// CLI installs only remote execution providers; admission still negotiates the
+// daemon capability before spawning. Installation performs no backend I/O.
+const jobs = jobsExtension();
+const commandTools = { runtime: jobs };
 const mcp = process.env.KAENO_MCP_CONFIG
   ? await loadMcpConfiguration(process.env.KAENO_MCP_CONFIG)
   : undefined;
@@ -80,6 +85,7 @@ const configuration = await loadEnvironment({
     memoryTools,
     historyTools,
     routineTools,
+    commandTools,
     ...zoteroTools,
     ...(mcp?.extensions ?? []),
   ],
@@ -101,6 +107,7 @@ const configuration = await loadEnvironment({
     worker: {
       available: [
         ...base.worker.available,
+        commandTools,
         ...githubExtensions,
         browser.extension,
         ...zoteroTools,
@@ -108,6 +115,7 @@ const configuration = await loadEnvironment({
       ],
       defaults: [
         ...base.worker.defaults,
+        commandTools,
         ...githubExtensions,
         browser.live,
         ...zoteroTools,
@@ -173,7 +181,11 @@ const core = await openKaeno({
   models,
   assistant: configuration.assistant,
   extensions: [...configuration.extensions, ...execution.extensions],
-  work: { ...configuration.work, environment: execution.environment },
+  work: {
+    ...configuration.work,
+    environment: execution.environment,
+    activity: jobs.activity,
+  },
   onReport: (error) => console.error("harness:", error),
 });
 history.start(core.harness, (error) => console.error("history:", error));

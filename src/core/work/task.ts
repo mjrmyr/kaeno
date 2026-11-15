@@ -70,6 +70,27 @@ export function createWorkTask(
       await runtime.waitForTask(child, context);
     }
   }
+  async function stopActivity(
+    workId: TaskId,
+    runtime: WorkTaskRuntime,
+    context: Context,
+  ): Promise<void> {
+    const activity = settings.activity;
+    if (!activity) {
+      return;
+    }
+    await runtime.commit(async (tx) => {
+      await activity.cancel(tx, workId, "Assignment ended");
+      return undefined;
+    }, context);
+    // Never release a reservation while cancellation is unconfirmed. The durable
+    // command observer retries independently, including across a host restart.
+    while (
+      await harness().commit((tx) => activity.pending(tx, workId), context)
+    ) {
+      await runtime.sleep(runtime.now() + 250, context);
+    }
+  }
   async function configureAgent(
     tx: Tx,
     id: ConversationId,
@@ -100,13 +121,21 @@ export function createWorkTask(
     runtime: WorkTaskRuntime,
     context: Context,
   ): Promise<void> {
-    // Converge on a ready environment at every entry: after a restart it may be gone.
+    // Do not recreate a missing backend merely to reconcile a command. Its saved
+    // daemon identity must be observed, not replaced. Initial admission (before
+    // any managed intent exists) still provisions the environment normally.
     try {
-      await settings.environment?.ensure(
-        { workId, conversationId },
-        harness(),
+      const pendingActivity = await harness().commit(
+        async (tx) => (await settings.activity?.pending(tx, workId)) ?? false,
         context,
       );
+      if (!pendingActivity) {
+        await settings.environment?.ensure(
+          { workId, conversationId },
+          harness(),
+          context,
+        );
+      }
     } catch (error) {
       if (runtime.signal.aborted || context.abortSignal?.aborted) {
         throw error;
@@ -220,6 +249,21 @@ export function createWorkTask(
         const response = await latestResponse(tx, conversationId);
         const latest = response?.id;
         const live = (await liveWork(tx, conversationId)).length > 0;
+        let activity = false;
+        try {
+          activity = (await settings.activity?.pending(tx, workId)) ?? false;
+        } catch (error) {
+          changed = true;
+          return {
+            status: "running",
+            checkpoint: {
+              phase: "report",
+              conversation: conversationId,
+              text: `Work failed: managed command completion unavailable: ${String(error)}`,
+              failed: true,
+            },
+          };
+        }
         if (latest === checkpoint.seen) {
           let unanswered: { reason: string } | undefined;
           if (nudgeStatus?.status === "unanswered") {
@@ -243,7 +287,12 @@ export function createWorkTask(
             };
           }
           // Children ended without a report (cancelled or crashed): wake WORK so it decides how to finish.
-          if (checkpoint.awaiting === "children" && !live) {
+          if (
+            (checkpoint.awaiting === "children" ||
+              checkpoint.awaiting === "activity") &&
+            !live &&
+            !activity
+          ) {
             nudge = `work-nudge:${workId}:${latest}`;
           }
           return undefined;
@@ -274,10 +323,14 @@ export function createWorkTask(
             },
           };
         }
-        if (live) {
+        if (live || activity) {
           return {
             status: "running",
-            checkpoint: { ...checkpoint, seen: latest, awaiting: "children" },
+            checkpoint: {
+              ...checkpoint,
+              seen: latest,
+              awaiting: activity ? "activity" : "children",
+            },
           };
         }
         // A prior tool-round narration is not a final report. Match the
@@ -310,7 +363,7 @@ export function createWorkTask(
           {
             type: "input",
             content:
-              "All of your child works have ended, some without a report. Continue, or give your final report.",
+              "All owned child work and managed command activity has settled. Review the results and any code changes; continue, or give a fresh final report.",
             requestId: nudge,
           },
           context,
@@ -473,7 +526,12 @@ export function createWorkTask(
           parent.kind === "ticket" &&
           settings.environment?.suspend !== undefined &&
           (await harness().commit((tx) => liveWork(tx, conversation), context))
-            .length === 0;
+            .length === 0 &&
+          !(await harness().commit(
+            async (tx) =>
+              (await settings.activity?.pending(tx, task.id)) ?? false,
+            context,
+          ));
         await deliverReport(
           runtime,
           parent,
@@ -518,6 +576,7 @@ export function createWorkTask(
         // Recovery/environment failures may reach report with children still running. Quiesce
         // the whole subtree before retiring its parent conversation and resources.
         await stopChildren(conversation, runtime, context);
+        await stopActivity(task.id, runtime, context);
         const conversationOutlivesRun =
           task.input.conversation.kind === "ticket" && !failed;
         if (!conversationOutlivesRun) {
@@ -563,6 +622,7 @@ export function createWorkTask(
         context,
       );
       const parent = readParent(task.input.parent);
+      await stopActivity(task.id, runtime, context);
       if (conversation !== undefined) {
         await stopChildren(conversation, runtime, context);
         // Withdraw reports children queued before they stopped.

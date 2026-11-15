@@ -136,6 +136,18 @@ See the [core entry point](src/core/application/index.ts), [WORK implementation]
 npm run verify
 ```
 
+### Managed worker commands
+
+Workers have `command_start`, `command_status`, `command_output` and `command_stop`
+with the CLI's remote execution backends. Unlike short synchronous `bash`, a
+managed command releases the worker for owner steering while it runs, then sends
+an owned completion back to that same conversation. WORK retains the environment
+until commands and their completion turns settle. Host restart reconciles saved
+IDs; executor restart is uncertain and never blindly replays shell effects.
+Output retention is bounded in v1. Do not edit files used by running verification
+and claim that its result covers a later revision. See [managed commands](docs/managed-commands.md)
+for lifecycle, recovery and staging verification limits.
+
 ### WORK browser tools
 
 The official Playwright MCP integration exposes browser tools directly to worker models,

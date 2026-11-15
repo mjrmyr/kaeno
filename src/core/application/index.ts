@@ -11,7 +11,12 @@ export { readBinding, bindingSchema } from "../conversation/index.ts";
 export type { Binding, ConversationSetup } from "../conversation/index.ts";
 export { parseTaskId, parseConversationId } from "../durable/index.ts";
 export type { Stored } from "../durable/index.ts";
-export { listWork, WORK_TOOLS, WORK_EXTENSION } from "../work/index.ts";
+export {
+  activeWork,
+  listWork,
+  WORK_TOOLS,
+  WORK_EXTENSION,
+} from "../work/index.ts";
 export {
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
@@ -42,6 +47,7 @@ export type {
   Storage,
   ModelRef,
 } from "@earendil-works/pi-durable";
+export type { WorkActivity } from "../work/index.ts";
 
 export { readHistory } from "../router/index.ts";
 export type { HistoryEvent } from "../router/index.ts";

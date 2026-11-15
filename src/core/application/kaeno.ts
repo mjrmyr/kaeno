@@ -106,6 +106,7 @@ export interface KaenoChannel {
 export interface WorkOptions {
   setup: ConversationSetup;
   environment?: WorkEnvironment;
+  activity?: import("../work/index.ts").WorkActivity;
   tools: readonly string[];
   maxDepth?: number;
   maxConcurrent?: number;
@@ -232,6 +233,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const work = new Work(reference.getHarness, reportsToRouter, {
     setup: workOptions.setup,
     environment: workOptions.environment,
+    activity: workOptions.activity,
     onReport: options.onReport,
     surface: () => {
       if (!workerSurface) {

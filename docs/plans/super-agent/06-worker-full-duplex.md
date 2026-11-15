@@ -1,6 +1,6 @@
 # Assessment 6 — managed background commands inside workers
 
-Status: implementation handoff, not implemented. Baseline: `d4043e8`. Read [README.md](README.md). This is finer-grained execution concurrency, not another router or another subagent system.
+Status: implemented for local Linux subprocess/remote-protocol verification; staging backend smoke pending. See [managed commands](../../managed-commands.md). Host intent, daemon generation/immutable IDs, owned command tools, completion-answer fencing and WORK cancellation/liveness are implemented. V1 deliberately retains a bounded in-memory output ring rather than a full-output disk spill, so evicted output is not retrievable. No claim of exactly-once arbitrary shell effects, protected executor isolation, or live Kubernetes/model smoke. Baseline: `d4043e8`. Read [README.md](README.md). This is finer-grained execution concurrency, not another router or another subagent system.
 
 ## Problem and intended interaction
 
