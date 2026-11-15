@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { expect, it } from "vitest";
 import {
   SemanticAssessor,
+  Watchdog,
   NudgeExecutor,
   WatchdogStore,
   validateAssessment,
@@ -300,6 +301,93 @@ it("uses bounded journal claims for cited unknown diagnoses without promoting th
     expect(
       store.assessmentReceipts().at(-1)?.assessment?.evidence,
     ).toHaveLength(2);
+  } finally {
+    db.close();
+  }
+});
+
+it("coalesces cited semantic incidents in the independent sink and resolves on a later verified window", async () => {
+  const db = new DatabaseSync(":memory:");
+  let now = 1;
+  let window = before;
+  const notices: string[] = [];
+  try {
+    const store = new WatchdogStore(db);
+    const assessor = new SemanticAssessor(
+      store,
+      {
+        assess: async () =>
+          now < 600_000
+            ? stalled
+            : {
+                ...stalled,
+                verdict: "healthy",
+                suggestedAction: "none",
+                evidence: [
+                  { ref: "test:2", observation: "Previous failures" },
+                  {
+                    ref: "test:3",
+                    observation: "All tests pass on revision b",
+                  },
+                ],
+              },
+      },
+      { callsPerHour: 2, now: () => now },
+    );
+    const watchdog = new Watchdog({
+      store,
+      assessor,
+      now: () => now,
+      read: async () => ({
+        version: 1,
+        observedAt: now,
+        watermark: window.watermark,
+        coverage: "journal-since-cutover",
+        nextCursor: null,
+        works: [
+          {
+            ticket: "k1",
+            assignment: 1,
+            executionRevision: window.executionRevision,
+            activeRun: window.activeRun,
+            status: "running",
+            updatedAt: now,
+            lastReportAt: null,
+            waitingOn: "unknown",
+          },
+        ],
+      }),
+      readEvidence: async () => window,
+      notify: async (_incident, key) => {
+        notices.push(key);
+      },
+    });
+    await watchdog.scan();
+    now = 300_002;
+    window = after;
+    await watchdog.scan();
+    expect(notices).toEqual(["progress:k1:1:300002"]);
+    await watchdog.scan();
+    expect(notices).toHaveLength(1);
+    now = 600_003;
+    window = {
+      ...after,
+      observedAt: now,
+      watermark: 3,
+      evidence: [
+        {
+          ref: "test:3",
+          kind: "test",
+          summary: "All tests pass on revision b",
+        },
+      ],
+    };
+    await watchdog.scan();
+    expect(
+      store.list().find((incident) => incident.key === "progress:k1:1")
+        ?.resolvedAt,
+    ).toBe(now);
+    expect(store.actions()).toHaveLength(0);
   } finally {
     db.close();
   }

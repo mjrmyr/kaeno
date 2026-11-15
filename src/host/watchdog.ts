@@ -185,7 +185,9 @@ const watchdog = new Watchdog({
       firstSeen: incident.firstSeen,
       lastSeen: incident.lastSeen,
       explanation:
+        incident.assessment?.explanation ??
         "Supervision endpoint failed in consecutive windows. Cause unknown; no repair authorized.",
+      assessment: incident.assessment,
     };
     if (!sink) {
       // Structured stderr is independent of router delivery; operators collect it.

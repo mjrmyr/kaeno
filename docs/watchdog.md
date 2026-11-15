@@ -96,7 +96,10 @@ intent **per Assignment**, before network effects. The action outbox retains tar
 assessment generation, stable operation ID, lease and receipt. Superseded
 assessments cannot claim pending actions; expired action leases cannot overwrite
 new receipts. Response loss retries the same operation ID across reopen. Failed
-requests back off and open a circuit after six failures. There is no model-directed
+requests back off and open a circuit after six failures. Validated stalled/drifting episodes also coalesce independently notified progress
+incidents with cited assessments. Later healthy/waiting assessments or an observed
+Assignment change resolve them; unknown evidence does not pretend resolution.
+There is no model-directed
 job cancellation or arbitrary HTTP/shell execution.
 
 `POST /v1/nudge` takes only
@@ -139,8 +142,7 @@ A real standalone-process smoke starts this entry point against healthy mock mai
 switches main to HTTP 503, receives a separate sink notice, then reopens SQLite.
 This proves local process independence, not production failure-domain isolation.
 
-Still missing: vetted substantive artifact/test/dependency fact source, semantic
-incident lifecycle and independently delivered semantic alerts, natural-language
+Still missing: vetted substantive artifact/test/dependency fact source, natural-language
 maintenance surface, native preserve-workspace Assignment interruption with descendant/job
 quiescence and holder fencing, infrastructure corroboration/restart, approved
 maintenance proposals, retention tooling and staging game-day measurements.

@@ -24,6 +24,7 @@ const incidentSchema = z.object({
   notification: z.enum(["pending", "delivered", "circuit-open"]),
   notifiedAt: z.number().nullable(),
   observations: z.number(),
+  assessment: assessmentSchema.optional(),
 });
 const sessionSchema = z.object({
   key: z.string(),
@@ -354,7 +355,7 @@ export class WatchdogStore {
       throw error;
     }
   }
-  observe(key: string, now: number): Incident {
+  observe(key: string, now: number, assessment?: Assessment): Incident {
     return this.change(key, (current) => {
       const value: Incident =
         current && current.resolvedAt === null
@@ -376,6 +377,9 @@ export class WatchdogStore {
               notifiedAt: null,
               observations: 1,
             };
+      if (assessment) {
+        value.assessment = assessment;
+      }
       return { value, result: value };
     });
   }

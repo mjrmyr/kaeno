@@ -1,6 +1,6 @@
 import type { NudgeExecutor } from "./actions.ts";
 import { z } from "zod";
-import type { SemanticAssessor } from "./assessment.ts";
+import { windowSchema, type SemanticAssessor } from "./assessment.ts";
 import type { Incident, WatchdogStore } from "./store.ts";
 
 const snapshotSchema = z.object({
@@ -41,8 +41,23 @@ export class Watchdog {
   constructor(options: WatchdogOptions) {
     this.options = options;
   }
+  private async deliver(incident: Incident, now: () => number): Promise<void> {
+    const { store, notify } = this.options;
+    const lease = store.claim(incident.key, now(), 30_000);
+    if (!lease) {
+      return;
+    }
+    let delivered = false;
+    try {
+      await notify(lease, `${lease.key}:${lease.firstSeen}`);
+      delivered = true;
+    } catch {
+      /* Retry from the durable independent notification receipt. */
+    }
+    store.finish(lease.key, lease.generation, now(), delivered);
+  }
   async scan(): Promise<Observation | undefined> {
-    const { store, read, notify } = this.options;
+    const { store, read } = this.options;
     const now = this.options.now ?? Date.now;
     let snapshot: Observation | undefined;
     try {
@@ -57,17 +72,7 @@ export class Watchdog {
       const incident = store.observe("main-unreachable", now());
       // Require two scan windows; endpoint failure alone does not authorize restart.
       if (incident.observations >= 2) {
-        const lease = store.claim(incident.key, now(), 30_000);
-        if (lease) {
-          let delivered = false;
-          try {
-            await notify(lease, `${lease.key}:${lease.firstSeen}`);
-            delivered = true;
-          } catch {
-            /* Persist retry, never copy untrusted errors/credentials to evidence. */
-          }
-          store.finish(lease.key, lease.generation, now(), delivered);
-        }
+        await this.deliver(incident, now);
       }
     }
     if (snapshot && this.options.assessor) {
@@ -95,11 +100,51 @@ export class Watchdog {
         } catch {
           /* Bounded evidence failure is unknown, not host outage proof. */
         }
+        const parsed = windowSchema.safeParse(evidence);
+        const coherent =
+          parsed.success &&
+          parsed.data.ticket === work.ticket &&
+          parsed.data.assignment === work.assignment &&
+          parsed.data.executionRevision === work.executionRevision &&
+          parsed.data.activeRun === work.activeRun;
+        let assessment;
         try {
-          await this.options.assessor.observe(evidence ?? fallback);
+          assessment = await this.options.assessor.observe(
+            coherent ? parsed.data : fallback,
+          );
         } catch {
-          await this.options.assessor.observe(fallback);
+          assessment = await this.options.assessor.observe(fallback);
         }
+        const key = `progress:${work.ticket}:${work.assignment}`;
+        if (
+          assessment &&
+          ["stalled", "drifting"].includes(assessment.verdict)
+        ) {
+          const incident = store.observe(key, now(), assessment);
+          await this.deliver(incident, now);
+        } else if (
+          assessment &&
+          ["healthy", "waiting"].includes(assessment.verdict)
+        ) {
+          store.resolve(key, now());
+        }
+      }
+    }
+    for (const incident of store.list()) {
+      if (
+        !incident.key.startsWith("progress:") ||
+        incident.resolvedAt !== null
+      ) {
+        continue;
+      }
+      const target = /^progress:(k[0-9]+):([0-9]+)$/.exec(incident.key);
+      const current = snapshot?.works.find(
+        (work) => work.ticket === target?.[1],
+      );
+      if (current && current.assignment !== Number(target?.[2])) {
+        store.resolve(incident.key, now());
+      } else {
+        await this.deliver(incident, now);
       }
     }
     await this.options.nudges?.flush();
