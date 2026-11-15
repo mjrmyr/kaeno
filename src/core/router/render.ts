@@ -57,6 +57,21 @@ export function stub(text: string, limit: number = LIMITS.stub): string {
 export function ticketLine(ticket: Ticket): string {
   return `${ticket.id} "${ticket.title}" [${ticketState(ticket)}]`;
 }
+export function ago(now: number, at: number): string {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) {
+    return "just now";
+  }
+  if (minutes < 60) {
+    return `${minutes} min ago`;
+  }
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
+}
+export function ticketStatusLine(ticket: Ticket, now: number): string {
+  const report = latestReport(ticket);
+  return `${ticketLine(ticket)}: ${report ? `last report ${ago(now, report.at)} (${report.state}): ${stub(report.summary, LIMITS.mid)}` : "no reports yet"}`;
+}
 function attribute(name: string, value: string | undefined): string {
   return value === undefined ? "" : ` ${name}="${value.replaceAll('"', "'")}"`;
 }
@@ -96,7 +111,7 @@ export function renderTrigger(
 
 export function renderReport(ticket: Ticket, report: TicketReport): string {
   return [
-    `<report${attribute("ticket", ticket.id)}${attribute("title", ticket.title)}${attribute("state", report.state)}${attribute("answerTo", report.answerTo)}${attribute("thread", ticket.ownThread ?? ticket.replyThread)}>`,
+    `<report${attribute("ticket", ticket.id)}${attribute("title", ticket.title)}${attribute("state", report.state)}${attribute("answerTo", report.answerTo)}${attribute("thread", ticket.ownThread ?? ticket.replyThread)}${attribute("at", new Date(report.at).toISOString())}>`,
     truncateWithRecall(report.summary, LIMITS.near, ticket.id),
     "</report>",
   ].join("\n");
@@ -111,13 +126,14 @@ export function renderPassThroughNote(
 
 function renderReports(
   ticket: Ticket,
+  now: number,
   offset: number,
   limit: number,
 ): string[] {
   const shown = ticket.reports.slice(-5);
   return shown.map(
     (report, index) =>
-      `- ${report.state}: ${index === shown.length - 1 ? truncateWithRecall(report.summary, limit, ticket.id, offset) : stub(report.summary, LIMITS.mid)}`,
+      `- ${report.state} (${ago(now, report.at)}): ${index === shown.length - 1 ? truncateWithRecall(report.summary, limit, ticket.id, offset) : stub(report.summary, LIMITS.mid)}`,
   );
 }
 
@@ -125,6 +141,7 @@ export function recallTicket(
   ticket: Ticket,
   origin: Trigger | undefined,
   inputs: readonly Trigger[],
+  now: number,
   offset = 0,
   limit: number = LIMITS.text,
 ): string {
@@ -149,7 +166,7 @@ export function recallTicket(
       ? [`ended by ${ticket.ended.by}: ${ticket.ended.reason}`]
       : []),
     ...(report
-      ? ["reports (newest last):", ...renderReports(ticket, offset, limit)]
+      ? ["reports (newest last):", ...renderReports(ticket, now, offset, limit)]
       : []),
     "</ticket>",
   ].join("\n");

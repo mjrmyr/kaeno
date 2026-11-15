@@ -58,14 +58,7 @@ export interface ThreadRecord {
 }
 export type TicketStatus = "queued" | "running" | "idle" | "ended";
 export type ReportState =
-  | "answer"
-  | "progress"
-  | "waiting"
-  | "blocked"
-  | "ready"
-  | "failed"
-  | "dropped"
-  | "quiet";
+  "progress" | "waiting" | "blocked" | "ready" | "failed" | "dropped" | "quiet";
 export const FINAL_REPORTS: readonly ReportState[] = [
   "ready",
   "failed",
@@ -104,7 +97,7 @@ export interface TicketRecord {
     system?: boolean;
   }[];
   pending: TicketInput[];
-  owed: string[];
+  owed: { trigger: string; steer?: string }[];
   /** Wakes by system events since the owner's last input. */
   systemWakes: number;
   reports: TicketReport[];
