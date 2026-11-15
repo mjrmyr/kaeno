@@ -137,6 +137,8 @@ export interface Reported {
   state: ReportState;
   text: string;
   handedOff?: boolean;
+  /** Promise another owner-visible update after this progress report. */
+  followUp?: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -737,11 +739,16 @@ export class Engine {
     const owed = await this.owed(tx, ticket);
     const seen = owed.filter((input) => input.seen);
     const answerTo =
-      reported.state === "progress" ? seen.at(-1)?.id : undefined;
+      reported.state === "progress"
+        ? (seen.at(-1)?.id ??
+          ticket.followUp ??
+          (reported.followUp && owed.length === 0 ? ticket.origin : undefined))
+        : undefined;
     const now = this.now();
     const quiet =
       reported.state === "quiet" &&
       owed.length === 0 &&
+      !ticket.followUp &&
       ticket.assignments.some(
         (assignment) =>
           assignment.workId === reported.workId && assignment.system,
@@ -779,10 +786,18 @@ export class Engine {
         key: `report:${reported.key}`,
       });
     }
+    const promised = ticket.followUp;
+    // Consume exactly one promised update; renewal must be explicit. Keep this
+    // separate from owed: answering an input does not finish its follow-through.
+    if (reported.state === "progress" && reported.followUp && answerTo) {
+      ticket.followUp = answerTo;
+    } else {
+      delete ticket.followUp;
+    }
     const silent =
       state === "progress" ||
       quiet ||
-      (state === "dropped" && owed.length === 0);
+      (state === "dropped" && owed.length === 0 && !promised);
     const answered = answerTo || !silent ? seen : [];
     for (const { disposition } of state === "dropped" ? owed : answered) {
       disposition.answered = now;

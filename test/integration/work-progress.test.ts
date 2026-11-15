@@ -654,3 +654,119 @@ it("answers only messages the worker has seen and never ends silently while one 
     await lifecycle.core.close();
   }
 });
+
+it("delivers promised follow-through, allows renewal, then returns to silent progress", async () => {
+  let turn = 0;
+  const lifecycle = await fixture({
+    // No router relay: all progress delivery must go through the durable outbox.
+    worker: async () => {
+      turn++;
+      if (turn === 1) {
+        return call("report", {
+          state: "progress",
+          followUp: true,
+          text: "Four failed and two paused. I am checking the surviving work.",
+        });
+      }
+      if (turn === 2) {
+        return call("report", {
+          state: "progress",
+          followUp: true,
+          text: "Two trees resumed. I am checking the remaining workers.",
+        });
+      }
+      if (turn === 3) {
+        return call("report", {
+          state: "progress",
+          text: "Recovery verified: two resumed, four terminal workers cannot restart.",
+        });
+      }
+      if (turn === 4) {
+        return call("report", {
+          state: "progress",
+          text: "Internal bookkeeping",
+        });
+      }
+      return call("hold", {});
+    },
+  });
+  try {
+    await lifecycle.launch();
+    await vi.waitFor(() => expect(lifecycle.entered).toHaveBeenCalledOnce());
+    await vi.waitFor(async () =>
+      expect(
+        (await replies(lifecycle.core, "test:ticket:progress")).map(
+          (reply) => reply.text,
+        ),
+      ).toEqual([
+        "Four failed and two paused. I am checking the surviving work.",
+        "Two trees resumed. I am checking the remaining workers.",
+        "Recovery verified: two resumed, four terminal workers cannot restart.",
+      ]),
+    );
+    const ticket = await lifecycle.core.router.ticket("k1", context);
+    expect(ticket.owed).toEqual([]);
+    expect(ticket.followUp).toBeUndefined();
+    expect(ticket.reports.slice(0, 3).map((report) => report.answerTo)).toEqual(
+      ["t1", "t1", "t1"],
+    );
+    expect(ticket.reports.at(-1)?.answerTo).toBeUndefined();
+    expect(await lifecycle.inspect()).toMatchObject({ status: "running" });
+  } finally {
+    lifecycle.busy.release();
+    await lifecycle.core.close();
+  }
+});
+
+it.each(["quiet", "dropped", "ready", "failed"] as const)(
+  "does not suppress %s while a follow-up is promised",
+  async (state) => {
+    const lifecycle = await fixture({ worker: async () => call("hold", {}) });
+    try {
+      await lifecycle.launch();
+      await vi.waitFor(() => expect(lifecycle.entered).toHaveBeenCalledOnce());
+      const workId = await assignment(lifecycle.core, "k1");
+      await lifecycle.core.harness.commit(async (tx) => {
+        await lifecycle.core.router.report(tx, {
+          ticket: "k1",
+          workId,
+          key: "promise",
+          state: "progress",
+          text: "I will check and report back.",
+          followUp: true,
+        });
+      }, context);
+      expect((await lifecycle.core.router.ticket("k1", context)).followUp).toBe(
+        "t1",
+      );
+      await lifecycle.core.harness.commit(
+        (tx) =>
+          lifecycle.core.router.report(tx, {
+            ticket: "k1",
+            workId,
+            key: "follow-through",
+            state,
+            text: "The recovery investigation is complete.",
+          }),
+        context,
+      );
+      await vi.waitFor(() =>
+        expect(
+          lifecycle.routerBatches.filter((batch) =>
+            batch.includes("The recovery investigation is complete."),
+          ),
+        ).toHaveLength(1),
+      );
+      expect(
+        (await lifecycle.core.router.ticket("k1", context)).followUp,
+      ).toBeUndefined();
+      expect(
+        (await lifecycle.core.router.ticket("k1", context)).reports.at(-1)
+          ?.state,
+      ).toBe(state === "quiet" ? "ready" : state);
+    } finally {
+      lifecycle.busy.release();
+      await lifecycle.core.close();
+    }
+  },
+);

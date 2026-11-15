@@ -98,6 +98,8 @@ export interface TicketRecord {
   }[];
   pending: TicketInput[];
   owed: { trigger: string; steer?: string }[];
+  /** A promised next update, independent of the already-answered owner input. */
+  followUp?: string;
   /** Wakes by system events since the owner's last input. */
   systemWakes: number;
   reports: TicketReport[];

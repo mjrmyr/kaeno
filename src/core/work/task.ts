@@ -588,7 +588,7 @@ export function createWorkTask(
 
 function preamble(ticket: boolean, tools: readonly string[]): string {
   const progress = tools.includes(REPORT)
-    ? " Report progress with state=progress at each milestone and keep working: the owner may read it, so write it for them. Only if you cannot continue without the owner, call report with state=waiting (a question) or state=blocked (an obstacle you cannot remove): it ends your turn, and the answer arrives as a message. If the request turns out to need nothing, call report with state=dropped. If a system event that woke you needs no action, call report with state=quiet: nobody is told and the ticket stays open."
+    ? " Report progress with state=progress at each milestone and keep working: the owner may read it, so write it for them. When you promise to check something or report back, set followUp=true on that progress report so the next report reaches the owner too; renew it if more follow-through remains. Ordinary progress without an outstanding promise stays internal. Only if you cannot continue without the owner, call report with state=waiting (a question) or state=blocked (an obstacle you cannot remove): it ends your turn, and the answer arrives as a message. If the request turns out to need nothing, call report with state=dropped. If a system event that woke you needs no action, call report with state=quiet: nobody is told and the ticket stays open."
     : " If you need information, state the limitation in your report.";
   const parent = tools.includes(MESSAGE_PARENT)
     ? " For a nonblocking update, call message_parent with kind=progress and keep working. Only if you cannot proceed without a decision or input, call message_parent with kind=question and stop."
