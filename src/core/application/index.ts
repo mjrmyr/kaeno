@@ -77,3 +77,9 @@ export type {
   EventFacts,
   RuleInput,
 } from "../admission/index.ts";
+
+export { liveWork } from "../work/index.ts";
+export type {
+  ReadNativeSupervisionEvidence,
+  NativeSupervisionEvidence,
+} from "../supervision/index.ts";

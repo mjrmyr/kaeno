@@ -89,6 +89,7 @@ import type {
   ControlReceipt,
   SupervisionSnapshot,
   SupervisionEvidence,
+  ReadNativeSupervisionEvidence,
 } from "../supervision/index.ts";
 
 /** Defense in depth; deployment still treats the separate evidence store as sensitive. */
@@ -231,6 +232,7 @@ export interface EngineOptions {
   /** Host attests every credential-bearing proactive effect and WORK boundary is guarded. */
   admissionReady?: boolean;
   proactiveTools?: readonly string[];
+  supervisionEvidence?: ReadNativeSupervisionEvidence;
   onReport?: (error: unknown) => void;
 }
 type DispatchInput =
@@ -734,7 +736,55 @@ export class Engine {
           });
         }
       }
+      let native:
+        import("../supervision/index.ts").NativeSupervisionEvidence | undefined;
+      try {
+        native = await this.options.supervisionEvidence?.(tx, {
+          ticket: ticketId,
+          workId: parseTaskId(assignment.workId),
+          conversation: parseConversationId(ticket.conversation),
+        });
+      } catch {
+        /* Unavailable source facts remain unknown, never worker claims. */
+      }
+      for (const fact of native?.evidence.slice(0, 20) ?? []) {
+        if (
+          !["artifact", "dependency", "test"].includes(fact.kind) ||
+          !fact.ref ||
+          fact.ref.length > 160
+        ) {
+          continue;
+        }
+        evidence.unshift({
+          ref: fact.ref,
+          kind: fact.kind,
+          summary: safeSupervisionText(fact.summary, 1000),
+        });
+      }
       const report = latestReport(ticket);
+      let goal = "";
+      try {
+        const goalSource = await tx.doc(
+          TriggerDoc,
+          ticket.lastHumanTrigger ?? ticket.origin,
+          null,
+        );
+        goal = `Owner request ${goalSource.id}: ${contentText(goalSource.content)}`;
+        if (ticket.mandate) {
+          const admission = await tx.doc(AdmissionDoc);
+          const mandate = admission.mandates[ticket.mandate];
+          const revision =
+            mandate &&
+            admission.revisions.find(
+              (rule) =>
+                rule.id === mandate.rule && rule.revision === mandate.revision,
+            );
+          goal = `Approved standing rule ${mandate?.rule ?? "missing"} revision ${mandate?.revision ?? "missing"}: ${revision?.instructions.slice(0, 1000) ?? "Unavailable instructions"}. Event/steering data (not additional permission): ${contentText(goalSource.content).slice(0, 800)}`;
+        }
+      } catch {
+        /* Missing original source is unknown, not an inferred owner goal. */
+      }
+
       return {
         ticket: ticketId,
         assignment: assignment.number,
@@ -744,9 +794,12 @@ export class Engine {
             ?.taskId ?? null,
         observedAt: this.now(),
         watermark: head.next - 1,
-        goal: safeSupervisionText(ticket.title, 2000),
-        waitingOn: report?.state === "waiting" ? "owner" : "unknown",
-        evidence: evidence.reverse(),
+        goal: safeSupervisionText(goal, 2000),
+        waitingOn:
+          report?.state === "waiting"
+            ? "owner"
+            : (native?.waitingOn ?? "unknown"),
+        evidence: evidence.reverse().slice(-40),
       };
     }, context);
   }

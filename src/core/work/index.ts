@@ -1,4 +1,4 @@
-export { listWork, activeWork } from "./directory.ts";
+export { listWork, activeWork, liveWork } from "./directory.ts";
 export { assertPlanFits, readPlan, storedPlan, WORKER_ID } from "./plan.ts";
 export type {
   WorkEnvironment,

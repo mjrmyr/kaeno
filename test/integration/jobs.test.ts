@@ -28,6 +28,7 @@ import {
   inspectCommands,
   jobsExtension,
 } from "../../src/extensions/jobs/index.ts";
+import { composeSupervision } from "../../src/host/composition/index.ts";
 import {
   assignment,
   isRouterRequest,
@@ -199,6 +200,7 @@ async function host(
       tools: [...ROUTER_ASSISTANT_TOOLS],
     },
     extensions: [jobs],
+    supervisionEvidence: await composeSupervision({ publications: false }),
     work: {
       setup: { model, instructions: "WORKER", tools: [...COMMAND_TOOLS] },
       tools: [...COMMAND_TOOLS],
@@ -252,6 +254,22 @@ it("real slow command releases the worker for owner steering and process-group s
     );
     expect(Date.now() - began).toBeLessThan(3000);
     expect(fixture.suspend).not.toHaveBeenCalled();
+    const evidence = await fixture.core.router.supervisionEvidence(
+      ticket,
+      context,
+    );
+    expect(evidence).toMatchObject({
+      waitingOn: "job",
+      goal: expect.stringContaining("Run regression"),
+    });
+    expect(
+      evidence?.evidence.some(
+        (fact) =>
+          fact.kind === "dependency" && fact.ref.startsWith("managed-job:"),
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(evidence)).not.toContain("should-not-exist");
+
     expect(
       (await fixture.core.harness.getTask(work, context))?.state.status,
     ).not.toBe("terminal");

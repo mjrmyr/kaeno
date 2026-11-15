@@ -610,3 +610,37 @@ export async function cancelCommand(
   job.stopRequested = true;
   return { kind: "stopping" };
 }
+
+export interface CommandEvidence {
+  id: string;
+  state: SavedJob["status"]["state"];
+  settled: boolean;
+  startedAt?: number;
+  finishedAt?: number;
+  exitCode?: number;
+}
+/** Bounded native metadata, without copying command bodies, labels, reasons or output. */
+export async function inspectCommandEvidence(
+  tx: Tx,
+  workId: TaskId,
+  limit = 10,
+): Promise<CommandEvidence[]> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
+    throw new Error("Command evidence limit is 1–20");
+  }
+  return Object.values((await workJobs(tx, workId)).jobs)
+    .filter((job) => job.identity.workId === Number(workId))
+    .slice(-limit)
+    .map((job) => ({
+      id: job.identity.id,
+      state: job.status.state,
+      settled: job.settled,
+      ...("startedAt" in job.status ? { startedAt: job.status.startedAt } : {}),
+      ...("finishedAt" in job.status
+        ? { finishedAt: job.status.finishedAt }
+        : {}),
+      ...(job.status.state === "exited"
+        ? { exitCode: job.status.exitCode }
+        : {}),
+    }));
+}

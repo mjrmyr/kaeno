@@ -1,4 +1,4 @@
-import type { Tx, TaskId } from "@earendil-works/pi-durable";
+import type { Tx, TaskId, ConversationId } from "@earendil-works/pi-durable";
 /** Metadata only: timestamps indicate activity, never substantive progress. */
 export interface WorkSnapshot {
   ticket: string;
@@ -62,5 +62,23 @@ export interface SupervisionEvidence {
   watermark: number;
   goal: string;
   waitingOn: "owner" | "children" | "job" | "provider" | "capacity" | "unknown";
-  evidence: { ref: string; kind: "claim" | "activity"; summary: string }[];
+  evidence: {
+    ref: string;
+    kind: "claim" | "activity" | "artifact" | "dependency" | "test";
+    summary: string;
+  }[];
 }
+
+/** Only native source owners may supply facts; worker reports remain claims. */
+export interface NativeSupervisionEvidence {
+  waitingOn?: "job" | "children";
+  evidence: {
+    ref: string;
+    kind: "artifact" | "dependency" | "test";
+    summary: string;
+  }[];
+}
+export type ReadNativeSupervisionEvidence = (
+  tx: Tx,
+  target: { ticket: string; workId: TaskId; conversation: ConversationId },
+) => Promise<NativeSupervisionEvidence>;

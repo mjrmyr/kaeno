@@ -126,7 +126,7 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
       context,
     );
     expect(journalEvidence).toMatchObject({
-      goal: "test",
+      goal: "", // No original trigger in this metadata-only fixture: goal remains unknown.
       assignment: 1,
       activeRun: target.run,
       evidence: [{ ref: "journal:1", kind: "claim" }],

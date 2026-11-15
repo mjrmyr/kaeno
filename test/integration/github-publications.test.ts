@@ -17,16 +17,19 @@ import {
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { expect, it, vi } from "vitest";
-import { openKaeno } from "../../src/core/application/index.ts";
+import { openKaeno, parseTaskId } from "../../src/core/application/index.ts";
 import { ConversationBindings } from "../../src/core/conversation/index.ts";
 import { WorkScope } from "../../src/core/work/index.ts";
 import { TicketRef } from "../../src/core/router/index.ts";
 import {
   githubBinding,
   githubExtension,
+  inspectPublications,
   HostGit,
   type RepositoryTransport,
 } from "../../src/extensions/github/index.ts";
+
+import { composeSupervision } from "../../src/host/composition/index.ts";
 
 const execute = promisify(execFile);
 const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
@@ -267,6 +270,35 @@ it("continues a ticket publication in fresh workers without accepting its head i
     await firstWorker.call("github_checkout");
     await writeFile(join(firstWorker.path, "firstWorker.txt"), "A\n");
     const first = await firstWorker.publish();
+    const published = await fixtureState.core.harness.commit(
+      (tx) => inspectPublications(tx, "k1"),
+      context,
+    );
+    expect(published).toEqual([
+      expect.objectContaining({
+        repository: 34,
+        head: first.sha,
+        pullRequest: first.number,
+      }),
+    ]);
+    const nativeEvidence = await composeSupervision({ publications: true });
+    const evidence = await fixtureState.core.harness.commit(async (tx) => {
+      return nativeEvidence(tx, {
+        ticket: "k1",
+        // This extension transport fixture has no real Assignment; only artifact source ownership is under test.
+        workId: parseTaskId(999),
+        conversation: firstWorker.id,
+      });
+    }, context);
+    expect(evidence.evidence).toContainEqual(
+      expect.objectContaining({
+        kind: "artifact",
+        ref: expect.stringMatching(/^github-publication:/),
+        summary: expect.stringContaining(first.sha),
+      }),
+    );
+    expect(JSON.stringify(evidence)).not.toContain("Verified");
+
     const secondWorker = await fixtureState.worker("k1", true, firstWorker.id);
     expect(
       (

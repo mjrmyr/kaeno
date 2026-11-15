@@ -22,3 +22,5 @@ export { loadGitHub } from "./github.ts";
 export { composeMemory } from "./memory.ts";
 
 export { composeProactive } from "./proactive.ts";
+
+export { composeSupervision } from "./supervision.ts";

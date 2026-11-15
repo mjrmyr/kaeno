@@ -1,4 +1,4 @@
-export { githubExtension } from "./extension.ts";
+export { githubExtension, inspectPublications } from "./extension.ts";
 export { loadGitHubConfiguration } from "./configuration.ts";
 export type { GitHubExtensionOptions } from "./extension.ts";
 export {

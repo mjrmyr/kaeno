@@ -9,6 +9,7 @@ import {
   type ToolExecutionApi,
   type JsonObject,
   type Cursor,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -863,4 +864,34 @@ export function githubExtension(
       return { version, value };
     },
   };
+}
+
+/** Last acknowledged publication metadata only; never tokens, bodies or worker filesystem state. */
+export async function inspectPublications(
+  tx: Tx,
+  ticket: string,
+  limit = 10,
+): Promise<
+  { repository: number; branch: string; head: string; pullRequest?: number }[]
+> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
+    throw new Error("Publication projection limit is 1–20");
+  }
+  const state = publicationsSchema.parse(
+    await tx.doc(Publications, ticket, null),
+  );
+  return Object.values(state.publications)
+    .filter(
+      (publication): publication is typeof publication & { head: string } =>
+        publication.head !== null,
+    )
+    .slice(-limit)
+    .map((publication) => ({
+      repository: publication.repository,
+      branch: publication.branch,
+      head: publication.head,
+      ...(publication.pullRequest === undefined
+        ? {}
+        : { pullRequest: publication.pullRequest }),
+    }));
 }

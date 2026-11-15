@@ -14,6 +14,7 @@ import {
   type Tx,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
+import type { ReadNativeSupervisionEvidence } from "../supervision/index.ts";
 import { routerToolPolicy } from "../authority/index.ts";
 import {
   applySetup,
@@ -134,6 +135,7 @@ export interface OpenKaenoOptions {
   sources?: Readonly<Record<string, GateMode>>;
   /** Trusted embedding declares an explicitly narrowed, effect-guarded profile. */
   proactive?: { tools: readonly string[] };
+  supervisionEvidence?: ReadNativeSupervisionEvidence;
   extensions?: readonly KaenoExtension[];
   channels?: readonly KaenoChannel[];
   work: WorkOptions;
@@ -296,6 +298,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     work,
     admissionReady: options.proactive !== undefined,
     proactiveTools: options.proactive?.tools,
+    supervisionEvidence: options.supervisionEvidence,
     onReport: options.onReport,
   });
   const workEnvironment = workOptions.environment;
