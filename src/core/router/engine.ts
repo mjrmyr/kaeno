@@ -1371,7 +1371,7 @@ export class Engine {
       await this.report(tx, {
         ticket: ticket.id,
         workId: null,
-        key: `${ticket.id}:wake-limit:${ticket.assignments.length}`,
+        key: `${ticket.id}:wake-limit:${ticket.nextAssignment}`,
         state: "blocked",
         text: `System events woke this ticket ${LIMITS.systemWakes} times with no word from the owner. Later events are kept for its next run, which starts when the owner replies.`,
       });
