@@ -1,4 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
+import {
+  windowSchema,
+  assessmentSchema,
+  type EvidenceWindow,
+  type Assessment,
+} from "./assessment.ts";
 import { z } from "zod";
 
 const incidentSchema = z.object({
@@ -14,6 +20,16 @@ const incidentSchema = z.object({
   notifiedAt: z.number().nullable(),
   observations: z.number(),
 });
+const sessionSchema = z.object({
+  key: z.string(),
+  generation: z.number(),
+  leaseUntil: z.number(),
+  nextAttempt: z.number(),
+  windows: z.array(windowSchema).max(2),
+  assessment: assessmentSchema.nullable(),
+  budgetReserved: z.boolean(),
+});
+export type AssessmentSession = z.infer<typeof sessionSchema>;
 export type Incident = z.infer<typeof incidentSchema>;
 /** Separate SQLite database. BEGIN IMMEDIATE fences multiple supervisor processes. */
 export class WatchdogStore {
@@ -23,6 +39,129 @@ export class WatchdogStore {
     db.exec(
       "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS watchdog_incidents (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
     );
+  }
+  beginAssessment(
+    window: EvidenceWindow,
+    now: number,
+    leaseMs: number,
+    callsPerHour: number,
+  ): AssessmentSession | undefined {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.exec(
+        "CREATE TABLE IF NOT EXISTS watchdog_assessments (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS watchdog_budget (hour INTEGER PRIMARY KEY, calls INTEGER NOT NULL) STRICT",
+      );
+      const key = `${window.ticket}:${window.assignment}`;
+      const rows = this.db
+        .prepare("SELECT value FROM watchdog_assessments")
+        .all();
+      const sessions = rows.map((row) =>
+        sessionSchema.parse(JSON.parse(String(row.value))),
+      );
+      const previous = sessions.find((session) => session.key === key);
+      if (
+        sessions.some((session) => session.leaseUntil > now) ||
+        (previous && previous.nextAttempt > now)
+      ) {
+        this.db.exec("COMMIT");
+        return undefined;
+      }
+      const windows = [
+        ...(previous?.windows ?? []).filter(
+          (previousWindow) => previousWindow.observedAt < window.observedAt,
+        ),
+        window,
+      ].slice(-2);
+      const hour = Math.floor(now / 3_600_000);
+      const calls = Number(
+        this.db
+          .prepare("SELECT calls FROM watchdog_budget WHERE hour=?")
+          .get(hour)?.calls ?? 0,
+      );
+      // Reserve BEFORE network. Failed/timed-out calls still consume budget, including after crash.
+      const budgetReserved =
+        windows.length === 2 &&
+        calls < callsPerHour &&
+        windows.every(
+          (window) =>
+            window.goal &&
+            window.evidence.some((evidence) =>
+              ["artifact", "test", "dependency"].includes(evidence.kind),
+            ),
+        );
+      if (budgetReserved) {
+        this.db
+          .prepare(
+            "INSERT INTO watchdog_budget VALUES (?,1) ON CONFLICT(hour) DO UPDATE SET calls=calls+1",
+          )
+          .run(hour);
+      }
+      const session: AssessmentSession = {
+        key,
+        windows,
+        generation: (previous?.generation ?? 0) + 1,
+        leaseUntil: now + leaseMs,
+        nextAttempt: now + 300_000,
+        assessment: null,
+        budgetReserved,
+      };
+      this.db
+        .prepare("INSERT OR REPLACE INTO watchdog_assessments VALUES (?,?)")
+        .run(key, JSON.stringify(session));
+      this.db.exec("COMMIT");
+      return session;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  finishAssessment(
+    key: string,
+    generation: number,
+    now: number,
+    assessment: Assessment,
+  ): boolean {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = this.db
+        .prepare("SELECT value FROM watchdog_assessments WHERE key=?")
+        .get(key);
+      const session = row && sessionSchema.parse(JSON.parse(String(row.value)));
+      if (
+        !session ||
+        session.generation !== generation ||
+        session.leaseUntil <= now
+      ) {
+        this.db.exec("COMMIT");
+        return false;
+      }
+      session.assessment = assessment;
+      session.leaseUntil = 0;
+      this.db
+        .prepare("UPDATE watchdog_assessments SET value=? WHERE key=?")
+        .run(JSON.stringify(session), key);
+      // Immutable assessment receipts retain each outcome across later scans/reopen.
+      this.db.exec(
+        "CREATE TABLE IF NOT EXISTS watchdog_assessment_receipts (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+      );
+      this.db
+        .prepare("INSERT INTO watchdog_assessment_receipts VALUES (?,?)")
+        .run(`${key}:${generation}`, JSON.stringify(session));
+      this.db.exec("COMMIT");
+      return true;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  assessmentReceipts(): AssessmentSession[] {
+    this.db.exec(
+      "CREATE TABLE IF NOT EXISTS watchdog_assessment_receipts (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+    );
+    return this.db
+      .prepare("SELECT value FROM watchdog_assessment_receipts ORDER BY key")
+      .all()
+      .map((row) => sessionSchema.parse(JSON.parse(String(row.value))));
   }
   list(): Incident[] {
     return this.db

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SemanticAssessor } from "./assessment.ts";
 import type { Incident, WatchdogStore } from "./store.ts";
 
 const snapshotSchema = z.object({
@@ -28,6 +29,7 @@ export interface WatchdogOptions {
   /** Independent sink must reconcile this stable key after response loss. */
   notify(incident: Incident, deliveryKey: string): Promise<void>;
   now?: () => number;
+  assessor?: SemanticAssessor;
 }
 /** Read-only loop. No inactivity threshold is treated as proof of a semantic stall. */
 export class Watchdog {
@@ -61,6 +63,25 @@ export class Watchdog {
           }
           store.finish(lease.key, lease.generation, now(), delivered);
         }
+      }
+    }
+    if (snapshot && this.options.assessor) {
+      for (const work of snapshot.works) {
+        if (work.assignment === null) {
+          continue;
+        }
+        // This read API currently carries activity metadata, NOT substantive evidence.
+        // Persist explicit unknown rather than invent goals/progress from timestamps.
+        await this.options.assessor.observe({
+          ticket: work.ticket,
+          assignment: work.assignment,
+          executionRevision: work.executionRevision,
+          observedAt: snapshot.observedAt,
+          watermark: snapshot.watermark,
+          goal: "",
+          waitingOn: work.waitingOn,
+          evidence: [],
+        });
       }
     }
     return snapshot;
