@@ -120,10 +120,25 @@ export function createWorkCommands(
         request.conversation.kind === "ticket"
           ? parseConversationId(request.conversation.id)
           : conversationId;
-      if ((await tx.doc(WorkScope, target)).interruption) {
-        throw new NoWorkSlot(
-          "WORK is interrupted; explicit owner resume required",
+      // A nested worker must not launch behind an interrupted ancestor, even
+      // while the SDK is retiring a failed abort and backend confirmation retries.
+      let ancestor: ConversationId | undefined = target;
+      while (ancestor !== undefined) {
+        const scope = await tx.doc(WorkScope, ancestor);
+        if (scope.interruption) {
+          throw new NoWorkSlot(
+            "WORK is interrupted; explicit owner resume required",
+          );
+        }
+        const record =
+          scope.workId === null ? undefined : await tx.task(scope.workId);
+        if (!record) {
+          break;
+        }
+        const parent = readParent(
+          z.object({ parent: jsonValueSchema }).parse(record.input).parent,
         );
+        ancestor = parent.kind === "work" ? parent.conversationId : undefined;
       }
       const grant = await settings.authorize?.(tx, target);
       if (grant?.deadline !== undefined && grant.deadline <= Date.now()) {

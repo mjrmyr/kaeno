@@ -21,7 +21,7 @@ import {
   reconcileEnvironment,
   validateSavedBindings,
 } from "./recovery.ts";
-import { workConversation } from "./directory.ts";
+import { confirmDescendants } from "./interruption.ts";
 import { createWorkTask } from "./task.ts";
 import { WORK_EXTENSION } from "./tools.ts";
 /** Public WORK API and composition; mutable lifecycle state remains in durable records. */
@@ -82,59 +82,16 @@ export class Work {
     if (latch?.workId !== workId || latch.quiesced) {
       return;
     }
-    const records = (await runtime.inspect(context)).tasks
-      .map((item) => item.record)
-      .filter((record) => record.kind === "kaeno.work");
-    const subtree = new Set<ConversationId>([conversation]);
-    const children = new Map<TaskId, ConversationId>();
-    // Include terminal descendants: an SDK terminal state is not a backend stop witness.
-    for (let changed = true; changed;) {
-      changed = false;
-      for (const record of records) {
-        if (
-          record.id === workId ||
-          children.has(record.id) ||
-          record.conversationId === null ||
-          !subtree.has(record.conversationId)
-        ) {
-          continue;
-        }
-        const childConversation = await runtime.commit(
-          (tx) => workConversation(tx, record),
-          context,
-        );
-        if (childConversation === undefined) {
-          throw new Error(
-            "Cannot confirm descendant quiescence without conversation",
-          );
-        }
-        children.set(record.id, childConversation);
-        subtree.add(childConversation);
-        changed = true;
-      }
-    }
-    for (const [id, childConversation] of [...children].reverse()) {
-      await runtime.abortTask(id, context);
-      const record = await runtime.getTask(id, context);
-      if (record?.state.status !== "terminal") {
-        return;
-      }
-      if (
-        await runtime.commit(async (tx) => {
-          await this.settings.activity?.cancel(
-            tx,
-            id,
-            "Assignment interrupted",
-          );
-          return (await this.settings.activity?.pending(tx, id)) ?? false;
-        }, context)
-      ) {
-        return;
-      }
-      await this.settings.environment?.release(
-        { workId: id, conversationId: childConversation },
+    if (
+      !(await confirmDescendants(
         runtime,
-      );
+        this.settings,
+        conversation,
+        workId,
+        context,
+      ))
+    ) {
+      return;
     }
     if ((await runtime.getTask(workId, context))?.state.status !== "terminal") {
       return;

@@ -9,7 +9,31 @@ import {
   type WorkSettings,
 } from "./model.ts";
 import { assertPlanFits, readPlan, type WorkInstance } from "./plan.ts";
-import { workConversation } from "./directory.ts";
+import { scanWorkRecords, workConversation } from "./directory.ts";
+/** A failed SDK abort may be terminal while its independent stop witness is still pending. */
+async function unfinishedRecords(runtime: WorkRuntime, context: Context) {
+  const records = await runtime.commit(scanWorkRecords, context);
+  const unfinished = [];
+  for (const record of records) {
+    if (record.state.status !== "terminal") {
+      unfinished.push(record);
+      continue;
+    }
+    const conversation = await runtime.commit(
+      (tx) => workConversation(tx, record),
+      context,
+    );
+    if (conversation === undefined) {
+      continue;
+    }
+    const latch = (await runtime.snapshot(WorkScope, conversation, context))
+      ?.interruption;
+    if (latch?.workId === record.id && !latch.quiesced) {
+      unfinished.push(record);
+    }
+  }
+  return unfinished;
+}
 /**
  * Paused-startup check: every unfinished WORK must retain its execution backend/target and its
  * saved plan must fit the installed worker surface. Reject changes before any resource reconciliation.
@@ -20,10 +44,7 @@ export async function assertSavedWorkFits(
   context: Context,
 ): Promise<void> {
   const problems: string[] = [];
-  for (const { record } of (await harness().inspect(context)).tasks) {
-    if (record.kind !== "kaeno.work" || record.state.status === "terminal") {
-      continue;
-    }
+  for (const record of await unfinishedRecords(harness(), context)) {
     try {
       const saved = z
         .object({
@@ -59,10 +80,7 @@ export async function validateSavedBindings(
   validate: (binding: Binding) => void,
   context: Context,
 ): Promise<void> {
-  for (const { record } of (await harness().inspect(context)).tasks) {
-    if (record.kind !== "kaeno.work") {
-      continue;
-    }
+  for (const record of await unfinishedRecords(harness(), context)) {
     const plan = readPlan(
       z.object({ plan: z.unknown() }).parse(record.input).plan,
     );
@@ -83,23 +101,12 @@ export async function reconcileEnvironment(
     return;
   }
   const live: WorkInstance[] = [];
-  for (const { record } of (await harness().inspect(context)).tasks) {
-    if (record.kind !== "kaeno.work") {
-      continue;
-    }
+  for (const record of await unfinishedRecords(harness(), context)) {
     const conversation = await harness().commit(
       (tx) => workConversation(tx, record),
       context,
     );
     if (conversation !== undefined) {
-      const latch = (await harness().snapshot(WorkScope, conversation, context))
-        ?.interruption;
-      if (
-        record.state.status === "terminal" &&
-        !(latch?.workId === record.id && !latch.quiesced)
-      ) {
-        continue;
-      }
       live.push({ workId: record.id, conversationId: conversation });
     }
   }

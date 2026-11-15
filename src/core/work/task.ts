@@ -39,6 +39,7 @@ import {
   type WorkInstance,
   type WorkPlan,
 } from "./plan.ts";
+import { confirmDescendants } from "./interruption.ts";
 import { MESSAGE_PARENT, REPORT, START_WORK } from "./tools.ts";
 /** Newest model response; compactions and other bookkeeping entries do not count. */
 async function latestResponse(
@@ -719,6 +720,17 @@ export function createWorkTask(
         // confirms the old writer is stopped. Root storage is retained.
         if (!settings.environment?.suspend) {
           throw new Error("Interruption requires strict suspend");
+        }
+        if (
+          !(await confirmDescendants(
+            harness(),
+            settings,
+            conversation,
+            task.id,
+            context,
+          ))
+        ) {
+          throw new Error("Descendant interruption is not yet confirmed");
         }
         await settings.environment.suspend(
           { workId: task.id, conversationId: conversation },

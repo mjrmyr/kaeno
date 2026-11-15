@@ -65,6 +65,19 @@ export async function workConversation(
   return (await tx.scanConversations({ ownerTaskId: record.id }, 1)).items[0]
     ?.id;
 }
+/** Durable history, including retired tasks whose backend cleanup still needs a witness. */
+export async function scanWorkRecords(
+  tx: Tx,
+): Promise<TaskRecord<JsonValue, JsonValue, JsonValue>[]> {
+  const records = [];
+  let cursor: Cursor | undefined;
+  do {
+    const page = await tx.scanTasks({ kind: "kaeno.work" }, 256, cursor);
+    records.push(...page.items);
+    cursor = page.next;
+  } while (cursor !== undefined);
+  return records;
+}
 /** Unfinished WORK started by one conversation, or by anyone when no conversation is given. */
 export async function liveWork(
   tx: Tx,

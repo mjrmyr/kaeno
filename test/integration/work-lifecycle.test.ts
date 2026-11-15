@@ -24,7 +24,7 @@ import {
   type WorkEnvironment,
 } from "../../src/core/application/index.ts";
 import { parseConversationId } from "../../src/core/durable/index.ts";
-import { WorkScope } from "../../src/core/work/index.ts";
+import { WorkScope, type WorkActivity } from "../../src/core/work/index.ts";
 import {
   isRouterRequest,
   replies,
@@ -34,11 +34,12 @@ import {
 } from "../mocks/router.ts";
 
 async function fixture(
-  mode: "final" | "paused" | "busy" | "tree",
+  mode: "final" | "paused" | "busy" | "tree" | "tree-busy",
   observerThrows = false,
   cleanupGate?: Promise<void>,
   storage?: Storage,
   suspend?: WorkEnvironment["suspend"],
+  activity?: WorkActivity,
 ) {
   const faux = fauxProvider();
   const models = createModels();
@@ -112,7 +113,7 @@ async function fixture(
           return fauxAssistantMessage("VERIFIED FINAL REPORT");
         }
         if (
-          mode === "tree" &&
+          (mode === "tree" || mode === "tree-busy") &&
           getCurrentSystemPrompt(request.messages).includes(
             "generic child workers",
           )
@@ -122,7 +123,11 @@ async function fixture(
               message.role === "toolResult" &&
               message.toolName === "start_work",
           )
-            ? fauxAssistantMessage("Waiting for child")
+            ? mode === "tree-busy"
+              ? fauxAssistantMessage([fauxToolCall("block", {})], {
+                  stopReason: "toolUse",
+                })
+              : fauxAssistantMessage("Waiting for child")
             : fauxAssistantMessage(
                 [
                   fauxToolCall("start_work", {
@@ -165,6 +170,7 @@ async function fixture(
       },
       tools: ["message_parent", "block", "start_work"],
       maxConcurrent: 3,
+      activity,
       environment: {
         identity: "test:lifecycle",
         cwd: "/workspace",
@@ -200,8 +206,12 @@ async function fixture(
     }
     return workId;
   }
+  if (!core.work) {
+    throw new Error("Missing Work");
+  }
   return {
     core,
+    work: core.work,
     delivered: async () =>
       (await replies(core)).filter((reply) => reply.text === "FINAL DELIVERED"),
     release,
@@ -472,7 +482,9 @@ it("holds the interruption latch through failed and held strict suspend, then pe
   const suspend = vi
     .fn<NonNullable<WorkEnvironment["suspend"]>>()
     .mockImplementation(async () => {
-      if (fail) throw new Error("backend still running");
+      if (fail) {
+        throw new Error("backend still running");
+      }
       await gate.promise;
     });
   const rig = await fixture("busy", false, undefined, undefined, suspend);
@@ -486,14 +498,17 @@ it("holds the interruption latch through failed and held strict suspend, then pe
       conversation,
       context,
     );
-    const assignment = ticket.assignments.at(-1)!;
+    const assignment = ticket.assignments.at(-1);
+    if (assignment?.number === undefined || !live?.run) {
+      throw new Error("Missing live Assignment");
+    }
     const request = {
       operationId: "interrupt:held",
       incident: "incident:held",
       ticket: "k1",
-      assignment: assignment.number!,
+      assignment: assignment.number,
       expectedRevision: ticket.executionRevision ?? 0,
-      expectedRun: live!.run!.taskId,
+      expectedRun: live.run.taskId,
     };
     expect(
       (
@@ -529,7 +544,7 @@ it("holds the interruption latch through failed and held strict suspend, then pe
     expect(rig.workIds).toHaveLength(1);
     // Independent confirmation survives the SDK retiring a failed abort.
     fail = false;
-    const confirmation = rig.core.work!.confirmInterruption(
+    const confirmation = rig.work.confirmInterruption(
       conversation,
       await rig.id(),
       context,
@@ -565,6 +580,91 @@ it("holds the interruption latch through failed and held strict suspend, then pe
     ).toEqual(receipt);
   } finally {
     gate.resolve();
+    await rig.core.close();
+  }
+});
+
+it("requires child backend cleanup and managed-job stop witnesses before suspending an interrupted root", async () => {
+  let jobsPending = false;
+  const cancel = vi.fn<WorkActivity["cancel"]>().mockResolvedValue(undefined);
+  const suspend = vi
+    .fn<NonNullable<WorkEnvironment["suspend"]>>()
+    .mockResolvedValue(undefined);
+  const rig = await fixture("tree-busy", false, undefined, undefined, suspend, {
+    cancel,
+    pending: async () => jobsPending,
+  });
+  try {
+    const root = await rig.id();
+    await vi.waitFor(() => expect(rig.toolStarted()).toBe(true));
+    jobsPending = true;
+    const ticket = await rig.core.router.ticket("k1", context);
+    const conversation = parseConversationId(ticket.conversation);
+    const live = await rig.core.harness.snapshot(
+      LiveDoc,
+      conversation,
+      context,
+    );
+    const assignment = ticket.assignments.at(-1);
+    if (assignment?.number === undefined || !live?.run) {
+      throw new Error("Missing live Assignment");
+    }
+    expect(
+      (
+        await rig.core.router.supervisionInterrupt(
+          {
+            operationId: "interrupt:tree",
+            incident: "incident:tree",
+            ticket: "k1",
+            assignment: assignment.number,
+            expectedRevision: ticket.executionRevision ?? 0,
+            expectedRun: live.run.taskId,
+          },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("accepted");
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
+    expect(suspend).not.toHaveBeenCalled();
+    expect(
+      await rig.core.harness.commit(
+        (tx) => rig.core.router.resumeTicket(tx, "k1"),
+        context,
+      ),
+    ).toBe(false);
+    jobsPending = false;
+    await vi.waitFor(() => expect(rig.toolStopped()).toBe(true));
+    await vi.waitFor(() => expect(rig.release).toHaveBeenCalled());
+    // Child abort terminality alone is insufficient: release is still failing.
+    expect(suspend).not.toHaveBeenCalled();
+    expect(
+      await rig.core.harness.commit(
+        (tx) => rig.core.router.resumeTicket(tx, "k1"),
+        context,
+      ),
+    ).toBe(false);
+    rig.release.mockResolvedValue(undefined);
+    await rig.work.confirmInterruption(conversation, root, context);
+    await vi.waitFor(async () => {
+      await rig.work.confirmInterruption(conversation, root, context);
+      expect(
+        (await rig.core.harness.snapshot(WorkScope, conversation, context))
+          ?.interruption?.quiesced,
+      ).toBe(true);
+    });
+    expect(cancel.mock.calls.map((call) => call[1])).toEqual(
+      expect.arrayContaining(rig.workIds),
+    );
+    expect(suspend.mock.calls.every(([work]) => work.workId === root)).toBe(
+      true,
+    );
+    expect(rig.release.mock.calls.every(([work]) => work.workId !== root)).toBe(
+      true,
+    );
+  } finally {
+    jobsPending = false;
+    rig.release.mockResolvedValue(undefined);
     await rig.core.close();
   }
 });
