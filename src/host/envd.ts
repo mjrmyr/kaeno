@@ -12,15 +12,25 @@ console.log(
   `github ssh: ${(await setupSsh()) ? "configured" : "no key mounted"}`,
 );
 const port = Number(process.env.PORT ?? 7070);
-const server = new EnvironmentServer(
+const environmentServer = new EnvironmentServer(
   token,
   (cwd) => new NodeExecutionEnv({ cwd }),
   process.cwd(),
   mcp,
-).server.listen(port, () =>
+);
+const server = environmentServer.server.listen(port, () =>
   console.log(`envd listening on :${port}, cwd ${process.cwd()}`),
 );
 process.once("SIGTERM", () => {
   server.close();
-  void mcp.close().finally(() => process.exit(0));
+  void Promise.all([
+    environmentServer.managedCommands.close(),
+    mcp.close(),
+  ]).then(
+    () => process.exit(0),
+    (error: unknown) => {
+      console.error("envd shutdown failed", error);
+      process.exit(1);
+    },
+  );
 });

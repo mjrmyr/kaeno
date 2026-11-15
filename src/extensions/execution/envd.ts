@@ -13,6 +13,11 @@ import {
 import { z } from "zod";
 import { decode, encode } from "./codec.ts";
 import {
+  commandRequestSchema,
+  ManagedCommandRunner,
+  ManagedCommandRejection,
+} from "./managed-commands.ts";
+import {
   invokeEnvironment,
   invokeHandle,
   type EnvironmentHandle,
@@ -36,6 +41,7 @@ const requestSchema = z.object({
 });
 export class EnvironmentServer {
   readonly server: Server;
+  readonly managedCommands = new ManagedCommandRunner();
   private readonly mcp?: {
     call(input: unknown, signal?: AbortSignal): Promise<unknown>;
     close(): Promise<void>;
@@ -100,11 +106,43 @@ export class EnvironmentServer {
       req.setEncoding("utf8");
       for await (const chunk of req) {
         raw += String(chunk);
-        if (req.url === "/mcp" && Buffer.byteLength(raw) > 1_000_000) {
+        if (
+          (req.url === "/mcp" || req.url === "/commands") &&
+          Buffer.byteLength(raw) > 1_000_000
+        ) {
           throw new Error("Environment request too large");
         }
       }
       const input: unknown = JSON.parse(raw);
+      if (req.url === "/commands") {
+        // No request AbortController: admitted commands outlive this connection.
+        const call = commandRequestSchema.parse(input);
+        let result: unknown;
+        switch (call.method) {
+          case "capabilities":
+            result = await this.managedCommands.capabilities();
+            break;
+          case "start":
+            result = await this.managedCommands.start(call.identity, call.spec);
+            break;
+          case "inspect":
+            result = await this.managedCommands.inspect(call.identity);
+            break;
+          case "output":
+            result = await this.managedCommands.output(
+              call.identity,
+              call.cursor,
+            );
+            break;
+          case "stop":
+            result = await this.managedCommands.stop(call.identity);
+            break;
+        }
+        res.writeHead(200, { "content-type": "application/x-ndjson" });
+        write({ ret: encode(result) });
+        res.end();
+        return;
+      }
       const body = requestSchema.parse(input);
       const clientId = String(req.headers["x-env-client"] ?? "");
       if (req.url === "/cancel") {
@@ -161,6 +199,7 @@ export class EnvironmentServer {
         return;
       }
       if (req.url === "/cleanup") {
+        await this.managedCommands.close();
         await this.mcp?.close();
         const client = this.clients.get(clientId);
         if (client) {
@@ -228,7 +267,10 @@ export class EnvironmentServer {
         res.writeHead(200, { "content-type": "application/x-ndjson" });
       }
       write({
-        err: encode(error instanceof Error ? error : new Error(String(error))),
+        err:
+          error instanceof ManagedCommandRejection
+            ? { $commandRejected: error.message }
+            : encode(error instanceof Error ? error : new Error(String(error))),
       });
       res.end();
     }

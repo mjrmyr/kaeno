@@ -113,18 +113,17 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
     });
   }
 
-  async release(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
-  ): Promise<void> {
-    const state = await runtime.snapshot(
-      WorkSandbox,
-      work.conversationId,
-      BACKGROUND_CONTEXT,
-    );
-    if (state?.identity) {
-      await this.options.sandbox.remove(state.identity);
-    }
+  release(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void> {
+    return this.inOrder(work.conversationId, async () => {
+      const state = await runtime.snapshot(
+        WorkSandbox,
+        work.conversationId,
+        BACKGROUND_CONTEXT,
+      );
+      if (state?.identity && state.holder === Number(work.workId)) {
+        await this.options.sandbox.remove(state.identity);
+      }
+    });
   }
 
   async reconcile(

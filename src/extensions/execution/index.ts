@@ -33,3 +33,21 @@ export {
   parseFileResult,
   parseExecutionResult,
 } from "./results.ts";
+export {
+  ManagedCommandRunner,
+  ManagedCommandRejection,
+  jobIdentitySchema,
+  commandSpecSchema,
+  jobStatusSchema,
+  outputPageSchema,
+  jobSnapshotSchema,
+  commandCapabilitiesSchema,
+} from "./managed-commands.ts";
+export type {
+  ManagedCommands,
+  JobIdentity,
+  CommandSpec,
+  JobStatus,
+  JobSnapshot,
+  OutputPage,
+} from "./managed-commands.ts";
