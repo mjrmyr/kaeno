@@ -137,7 +137,6 @@ export interface Reported {
   state: ReportState;
   text: string;
   handedOff?: boolean;
-  /** Promise another owner-visible update after this progress report. */
   followUp?: boolean;
 }
 
@@ -787,8 +786,6 @@ export class Engine {
       });
     }
     const promised = ticket.followUp;
-    // Consume exactly one promised update; renewal must be explicit. Keep this
-    // separate from owed: answering an input does not finish its follow-through.
     if (reported.state === "progress" && reported.followUp && answerTo) {
       ticket.followUp = answerTo;
     } else {

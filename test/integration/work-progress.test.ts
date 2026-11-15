@@ -672,7 +672,6 @@ it("answers only messages the worker has seen and never ends silently while one 
 it("delivers promised follow-through, allows renewal, then returns to silent progress", async () => {
   let turn = 0;
   const lifecycle = await fixture({
-    // No router relay: all progress delivery must go through the durable outbox.
     worker: async () => {
       turn++;
       if (turn === 1) {
@@ -705,8 +704,6 @@ it("delivers promised follow-through, allows renewal, then returns to silent pro
     },
   });
   try {
-    // Like a routine: a synthetic origin thread without a route, but the
-    // ticket has a real owner replyThread. Never deliver to the origin blindly.
     const ownerRoute = { channel: "test", address: "owner-chat" };
     await lifecycle.core.harness.commit(
       (tx) =>
