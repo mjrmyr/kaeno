@@ -43,7 +43,7 @@ export interface WebhookSource {
     tx: Tx,
     event: WebhookEvent,
     draft: TriggerDraft,
-  ): Promise<TriggerDraft>;
+  ): Promise<TriggerDraft | null>;
 }
 
 export class WebhookUnauthorized extends Error {}
@@ -161,6 +161,9 @@ export class WebhookServer {
           const prepared = source.prepare
             ? await source.prepare(tx, event, draft)
             : draft;
+          if (!prepared) {
+            return { received: null, works: [] };
+          }
           const result = await core.router.receive(tx, prepared);
           const works = [];
           if (closes && !result.duplicate) {
@@ -171,6 +174,9 @@ export class WebhookServer {
           return { received: result, works };
         }, BACKGROUND_CONTEXT);
         await core.router.abortWorks(works, BACKGROUND_CONTEXT);
+        if (!received) {
+          return json(202, { ignored: true });
+        }
         return json(202, {
           trigger: received.id,
           duplicate: received.duplicate,

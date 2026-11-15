@@ -42,6 +42,17 @@ const Aliases = defineDoc<
   scope: "session",
   initial: () => ({ names: {}, repositories: {} }),
 });
+// Per-run high-water mark survives redelivery, restart, and out-of-order reruns.
+const WorkflowVersions = defineDoc<
+  Stored<{
+    runs: Record<string, { attempt: number; updatedAt: number }>;
+  }>
+>({
+  kind: "kaeno.github-workflow-versions",
+  version: 1,
+  scope: "session",
+  initial: () => ({ runs: {} }),
+});
 export function githubChannel(
   options: GitHubIdentityConfiguration & {
     secret: string;
@@ -93,14 +104,45 @@ export function githubChannel(
             `github:${original}#`,
           ),
         );
+        if (verified.workflow) {
+          const run = verified.workflow;
+          const versions = await tx.doc(WorkflowVersions);
+          const key = JSON.stringify([
+            verified.installationId,
+            verified.repositoryId,
+            run.id,
+          ]);
+          const prior = versions.runs[key];
+          const updatedAt = Date.parse(run.updated_at);
+          if (
+            prior &&
+            (run.run_attempt < prior.attempt ||
+              (run.run_attempt === prior.attempt &&
+                updatedAt <= prior.updatedAt))
+          ) {
+            return null;
+          }
+          versions.runs[key] = { attempt: run.run_attempt, updatedAt };
+          // No cold-start CI requests. Exact signed PR associations may wake only
+          // existing subscribers; core still checks standing-rule grants/scope.
+          if (!(await attached().router.hasLiveSubscribers(tx, threads))) {
+            return null;
+          }
+        }
         const owner =
           verified.owner &&
           (verified.addressed ||
             (await attached().router.hasLiveSubscribers(tx, threads)));
+        let authority: "owner" | "system" | "none" = "none";
+        if (owner) {
+          authority = "owner";
+        } else if (verified.workflow) {
+          authority = "system";
+        }
         return {
           ...draft,
           threads,
-          authority: owner ? "owner" : "none",
+          authority,
           ...(verified.target
             ? {
                 ...(owner

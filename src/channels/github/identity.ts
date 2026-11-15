@@ -9,6 +9,35 @@ import { githubTargetSchema } from "./ports.ts";
 
 const id = z.number().int().positive().safe();
 const account = z.object({ id, login: z.string(), type: z.string() });
+const workflow = z.object({
+  id,
+  workflow_id: id,
+  run_attempt: id,
+  status: z.literal("completed"),
+  conclusion: z.enum([
+    "success",
+    "failure",
+    "neutral",
+    "cancelled",
+    "skipped",
+    "timed_out",
+    "action_required",
+    "stale",
+    "startup_failure",
+  ]),
+  head_sha: z.string().regex(/^[a-fA-F0-9]{40}$/),
+  created_at: z.iso.datetime({ offset: true }),
+  updated_at: z.iso.datetime({ offset: true }),
+  run_started_at: z.iso.datetime({ offset: true }).optional(),
+  pull_requests: z
+    .array(
+      z.object({
+        number: id,
+        base: z.object({ repo: z.object({ id }) }),
+      }),
+    )
+    .min(1),
+});
 export const githubContextSchema = z.object({
   repositoryId: id,
   repositoryName: z.string(),
@@ -23,6 +52,7 @@ export const githubContextSchema = z.object({
   identity: z.string(),
   occurredAt: z.string().optional(),
   target: githubTargetSchema.optional(),
+  workflow: workflow.optional(),
 });
 export interface GitHubIdentityConfiguration {
   installationId: number;
@@ -48,6 +78,7 @@ export function githubConversationAdapter(
       if (!event) {
         return null;
       }
+      const raw: unknown = JSON.parse(body.toString("utf8"));
       const payload = z
         .object({
           action: z.string(),
@@ -90,7 +121,7 @@ export function githubConversationAdapter(
             })
             .optional(),
         })
-        .parse(JSON.parse(body.toString("utf8")));
+        .parse(raw);
       if (
         payload.installation.id !== config.installationId ||
         !allowed.has(payload.repository.id)
@@ -101,6 +132,53 @@ export function githubConversationAdapter(
         return null;
       }
       const kind = String(headers["x-github-event"]);
+      // Authority derives from the signed event kind and numeric provenance, never
+      // sender login, comment prose, a branch label, or the initiating actor.
+      if (kind === "workflow_run") {
+        const parsed = z.object({ workflow_run: workflow }).safeParse(raw);
+        if (!parsed.success || payload.action !== "completed") {
+          return null;
+        }
+        const run = parsed.data.workflow_run;
+        if (
+          Date.parse(run.updated_at) < Date.parse(run.created_at) ||
+          run.pull_requests.some(
+            (pull) => pull.base.repo.id !== payload.repository.id,
+          )
+        ) {
+          return null;
+        }
+        event.threads = [
+          ...new Set(
+            run.pull_requests.map(
+              (pull) => `${payload.repository.full_name}#${pull.number}`,
+            ),
+          ),
+        ];
+        event.context = githubContextSchema.parse({
+          repositoryId: payload.repository.id,
+          repositoryName: payload.repository.full_name,
+          installationId: payload.installation.id,
+          sender: payload.sender,
+          owner: false,
+          addressed: false,
+          event: kind,
+          action: payload.action,
+          identity: JSON.stringify([
+            payload.installation.id,
+            payload.repository.id,
+            kind,
+            run.id,
+            run.run_attempt,
+            run.updated_at,
+            run.head_sha,
+            run.conclusion,
+          ]),
+          occurredAt: run.updated_at,
+          workflow: run,
+        });
+        return event;
+      }
       const subject =
         payload.comment ??
         payload.review ??
@@ -160,6 +238,12 @@ export function githubConversationAdapter(
         occurredAt,
         target,
       });
+      // The legacy PR summary contains title/URL only. Addressing may inspect the
+      // body, so the admitted request must retain those same instructions too.
+      // Keep it as untrusted source data regardless of who authored the PR.
+      if (kind === "pull_request" && payload.action === "opened" && text) {
+        event.text += `\nUntrusted pull request body:\n${text}`;
+      }
       if (payload.comment?.commit_id) {
         event.text += `\nCommit: ${payload.comment.commit_id}`;
       }
