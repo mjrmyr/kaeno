@@ -229,3 +229,130 @@ it("does not post an issue comment when the target is not an accessible pull req
   ).rejects.toThrow("HTTP 404");
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it("conversation reconciliation ignores outsider marker copies and never recreates an uncertain send", async () => {
+  const marker = "<!-- test-operation -->";
+  const { client, fetch } = setup((url) => {
+    if (url.pathname.endsWith("/comments"))
+      return Response.json([
+        {
+          id: 91,
+          html_url: "https://github.com/a/b/issues/12#91",
+          body: `hello\n\n${marker}`,
+          user: { id: 999 },
+        },
+      ]);
+    return Response.json({ number: 12 });
+  });
+  await expect(
+    client.conversationComment(
+      "host-token",
+      repository,
+      { version: 1, repositoryId: 34, kind: "issue-comment", issue: 12 },
+      "hello",
+      marker,
+      42,
+      true,
+    ),
+  ).rejects.toThrow("uncertain");
+  expect(fetch.mock.calls.every(([, init]) => init?.method === "GET")).toBe(
+    true,
+  );
+});
+
+it("reconciles a bot-authored inline reply only in the verified root discussion", async () => {
+  const marker = "<!-- test-operation -->";
+  const { client, fetch } = setup((url) => {
+    if (url.pathname.endsWith("/pulls/12")) return Response.json(pull);
+    if (url.pathname.endsWith("/comments/5"))
+      return Response.json({
+        id: 5,
+        pull_request_url: "https://api.github.com/repos/owner/private/pulls/12",
+      });
+    return Response.json([
+      {
+        id: 90,
+        html_url: "https://github.com/a/b/pull/12#90",
+        body: `hello\n\n${marker}`,
+        user: { id: 42 },
+        in_reply_to_id: 6,
+      },
+      {
+        id: 91,
+        html_url: "https://github.com/a/b/pull/12#91",
+        body: `hello\n\n${marker}`,
+        user: { id: 42 },
+        in_reply_to_id: 5,
+      },
+    ]);
+  });
+  expect(
+    await client.conversationComment(
+      "host-token",
+      repository,
+      {
+        version: 1,
+        repositoryId: 34,
+        kind: "review-reply",
+        pullRequest: 12,
+        rootCommentId: 5,
+      },
+      "hello",
+      marker,
+      42,
+      true,
+    ),
+  ).toMatchObject({ id: 91 });
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("posts new inline replies through the root reply endpoint and refuses nested roots", async () => {
+  let nested = false;
+  const { client, fetch } = setup((url, init) => {
+    if (url.pathname.endsWith("/pulls/12")) return Response.json(pull);
+    if (url.pathname.endsWith("/comments/5"))
+      return Response.json({
+        id: 5,
+        ...(nested ? { in_reply_to_id: 4 } : {}),
+        pull_request_url: "https://api.github.com/repos/owner/private/pulls/12",
+      });
+    if (init?.method === "POST")
+      return Response.json({
+        id: 91,
+        html_url: "https://github.com/a/b/pull/12#91",
+        user: { id: 42 },
+      });
+    return Response.json([]);
+  });
+  const target = {
+    version: 1,
+    repositoryId: 34,
+    kind: "review-reply",
+    pullRequest: 12,
+    rootCommentId: 5,
+  } as const;
+  await client.conversationComment(
+    "host-token",
+    repository,
+    target,
+    "hello",
+    "marker",
+    42,
+    false,
+  );
+  expect(String(fetch.mock.calls.at(-1)?.[0])).toBe(
+    "https://api.github.com/repos/owner/private/pulls/12/comments/5/replies",
+  );
+  nested = true;
+  await expect(
+    client.conversationComment(
+      "host-token",
+      repository,
+      target,
+      "hello",
+      "marker",
+      42,
+      false,
+    ),
+  ).rejects.toThrow("verified root");
+});

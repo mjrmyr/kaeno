@@ -83,7 +83,12 @@ export interface KaenoExtension {
 export interface ChannelDelivery {
   channel: string;
   /** `thread` lets a channel map transport replies back to their application thread. */
-  send(route: ChannelRoute, text: string, thread: string): Promise<void>;
+  send(
+    route: ChannelRoute,
+    text: string,
+    thread: string,
+    operationId?: string,
+  ): Promise<void>;
   typing?(route: ChannelRoute): Promise<void>;
   maxWords?: number;
   /** A ticket's own topic or reply chain. */
@@ -202,12 +207,17 @@ async function assertBindingsValid(
 export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const reference = new HarnessReference();
   const notifier = {
-    async send(route: ChannelRoute, text: string, thread: string) {
+    async send(
+      route: ChannelRoute,
+      text: string,
+      thread: string,
+      operationId: string,
+    ) {
       const delivery = deliveries.get(route.channel);
       if (!delivery) {
         throw new Error(`Missing delivery channel: ${route.channel}`);
       }
-      await delivery.send(route, text, thread);
+      await delivery.send(route, text, thread, operationId);
     },
     async typing(route: ChannelRoute) {
       await deliveries.get(route.channel)?.typing?.(route);
