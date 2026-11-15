@@ -236,8 +236,12 @@ export class ManagedCommandRunner implements ManagedCommands {
       setInterval(() => { if (process.ppid !== owner) terminate(); }, 100);
       setTimeout(terminate, Number(process.argv[3]));
       const child = spawn('/bin/sh', ['-c', process.argv[1]], {stdio:['ignore',1,2]});
-      child.on('error', error => writeSync(3, JSON.stringify({error:error.message})+'\\n'));
-      child.on('exit', (code,signal) => writeSync(3, JSON.stringify({code,signal})+'\\n'));
+      const report = value => {
+        try { writeSync(3, JSON.stringify(value)+'\\n'); }
+        catch { terminate(); }
+      };
+      child.on('error', error => report({error:error.message}));
+      child.on('exit', (code,signal) => report({code,signal}));
     `;
     const child = spawn(
       process.execPath,

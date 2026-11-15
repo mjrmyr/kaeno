@@ -1,6 +1,6 @@
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -268,6 +268,70 @@ it("terminates its process group when the owning daemon abruptly disappears", as
     expect(await readFile(witness, "utf8")).toBe(final);
   } finally {
     daemon.kill("SIGKILL");
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("kills descendants when supervisor terminal reporting loses its daemon pipe", async () => {
+  const root = await mkdtemp(join(tmpdir(), "managed-pipe-loss-"));
+  const witness = join(root, "witness");
+  const preload = join(root, "pipe-fault.cjs");
+  // Inject EPIPE only in the supervisor (its argv includes parent PID + duration),
+  // not in the daemon or command. This deterministically hits the reporting race.
+  await writeFile(
+    preload,
+    `
+    if (process.argv.length >= 4 && /^\\d+$/.test(process.argv[2])) {
+      const fs = require('node:fs');
+      const write = fs.writeSync;
+      fs.writeSync = (fd, ...args) => {
+        if (fd === 3) { const error = new Error('injected closed daemon pipe'); error.code = 'EPIPE'; throw error; }
+        return write(fd, ...args);
+      };
+    }
+  `,
+  );
+  const command = `node -e 'const fs=require("fs");setInterval(()=>fs.appendFileSync(${JSON.stringify(witness)},"x"),10);setTimeout(()=>process.exit(0),2000)' & sleep 0.3`;
+  const source = `import {ManagedCommandRunner} from ${JSON.stringify(new URL("../../src/extensions/execution/managed-commands.ts", import.meta.url).href)};
+    const runner = new ManagedCommandRunner();
+    const identity = {id:"pipe-loss",workId:1,conversationId:1,environmentIncarnation:runner.environmentIncarnation};
+    await runner.start(identity,${JSON.stringify({ ...spec(command), deadline: Date.now() + 20000 })});
+    while ((await runner.inspect(identity)).processAlive) await new Promise(resolve => setTimeout(resolve,10));
+    console.log("supervisor-ended");
+    await runner.close();`;
+  const daemon = spawn(
+    process.execPath,
+    ["--input-type=module", "-e", source],
+    {
+      env: { ...process.env, NODE_OPTIONS: `--require=${preload}` },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let output = "";
+  daemon.stdout.on("data", (data: Buffer) => {
+    output += data.toString();
+  });
+  try {
+    await expect
+      .poll(async () => readFile(witness, "utf8").catch(() => ""), {
+        timeout: 5000,
+      })
+      .not.toBe("");
+    await expect
+      .poll(() => output, { timeout: 5000 })
+      .toContain("supervisor-ended");
+    const final = await readFile(witness, "utf8");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(await readFile(witness, "utf8")).toBe(final);
+  } finally {
+    if (daemon.exitCode === null && daemon.signalCode === null) {
+      daemon.kill("SIGKILL");
+      await new Promise<void>((resolve) =>
+        daemon.once("close", () => resolve()),
+      );
+    }
+    // Command's own two-second lifetime bounds cleanup even if the regression recurs.
+    await new Promise((resolve) => setTimeout(resolve, 2000));
     await rm(root, { recursive: true, force: true });
   }
 });
