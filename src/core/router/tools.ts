@@ -1,3 +1,4 @@
+import { admissionTools } from "../admission/index.ts";
 import type { Context } from "@earendil-works/chord";
 import { Type } from "@earendil-works/pi-ai";
 import {
@@ -308,7 +309,15 @@ export function routerTools(engine: Engine): ToolRegistration[] {
       return text(`Stopped ${ticket}.`);
     },
   });
-  return [route, reply, recallTool, list, message, stop];
+  return [
+    route,
+    reply,
+    recallTool,
+    list,
+    message,
+    stop,
+    ...admissionTools(engine),
+  ];
 }
 
 export function ticketTools(engine: Engine): ToolRegistration[] {

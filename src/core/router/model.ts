@@ -19,6 +19,7 @@ export type Authority = "owner" | "system" | "none";
 export type GateMode = "explicit" | "candidate" | "ignore";
 
 export interface TriggerDraft {
+  facts?: import("../admission/index.ts").EventFacts;
   /** Source-scoped idempotency key, for example `telegram:<update_id>`. */
   key: string;
   source: string;
@@ -45,6 +46,8 @@ export interface TriggerRecord extends TriggerDraft {
   id: string;
   at: number;
   mode: GateMode;
+  /** Permanent cold-start ownership fence, retained after handback. */
+  proactiveTicket?: string;
   disposition?: Disposition;
 }
 export interface ThreadRecord {
@@ -87,6 +90,7 @@ export interface TicketRecord {
   id: string;
   title: string;
   agent: string;
+  mandate?: string;
   createdAt: number;
   updatedAt: number;
   origin: string;

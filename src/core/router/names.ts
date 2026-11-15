@@ -10,7 +10,18 @@ export const UNSUBSCRIBE_THREAD = "unsubscribe_thread";
 export const FOLLOW_THREAD = "follow_thread";
 
 export const ROUTER_TOOLS = {
-  router: [ROUTE, REPLY, RECALL, LIST_TICKETS, MESSAGE_TICKET, STOP_TICKET],
+  router: [
+    ROUTE,
+    REPLY,
+    RECALL,
+    LIST_TICKETS,
+    MESSAGE_TICKET,
+    STOP_TICKET,
+    "list_policies",
+    "propose_policy",
+    "candidate_rules",
+    "assess_candidate",
+  ],
   ticket: [HANDBACK, UNSUBSCRIBE_THREAD, FOLLOW_THREAD],
   readOnly: [RECALL, LIST_TICKETS],
 } as const;
