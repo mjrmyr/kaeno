@@ -84,7 +84,7 @@ it("describes comments, reviews and issues on the issue or pull request's thread
     issue,
   });
   expect(opened?.text).toContain("mjrmyr opened issue mjrmyr/kaeno#7");
-  expect(opened?.text).toContain(`${"x".repeat(4000)}…\nhttps://i/7`);
+  expect(opened?.text).toContain(`${"x".repeat(5000)}\nhttps://i/7`);
   expect(
     read("issues", { action: "closed", sender, repository, issue }),
   ).toMatchObject({ threads: ["mjrmyr/kaeno#7"], closes: true });
