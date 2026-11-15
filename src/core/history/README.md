@@ -8,8 +8,7 @@ does not depend on the bounded `recent`/`reports`/`assignments` caches. Assignme
 numbers come from the ticket's monotonic `nextAssignment` counter.
 
 Core owns a disposable projection (`history_projection*`) in the database the
-host passes as `OpenKaenoOptions.history` (`kaeno.sqlite`; in memory when
-omitted, rebuilt from the journal on open): SQL rows, an FTS5 index and a
+host must pass as `OpenKaenoOptions.history` (`kaeno.sqlite` in production): SQL rows, an FTS5 index and a
 checkpoint, plus every reference an event touches (`ticket:k1`, `trigger:t1`,
 `thread:KEY`, `work:123`, `assignment:k1:1`, `report:k1:KEY`). It reads the journal only through its range reader, never durable's private schema,
 conversation entries, tool transcripts, memory tool payloads or memory prompt

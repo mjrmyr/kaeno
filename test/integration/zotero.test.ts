@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,6 +79,7 @@ async function call(
     },
   ]);
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },

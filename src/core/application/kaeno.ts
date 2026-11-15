@@ -13,7 +13,7 @@ import {
   type ToolRegistration,
   type Tx,
 } from "@earendil-works/pi-durable";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { routerToolPolicy } from "../authority/index.ts";
 import {
@@ -123,7 +123,7 @@ export interface WorkOptions {
 
 export interface OpenKaenoOptions {
   storage: Storage;
-  history?: DatabaseSync;
+  history: DatabaseSync;
   models: HarnessOptions["models"];
   assistant: ConversationSetup;
   /** The programmatic gate per trigger source; unlisted sources are explicit. */
@@ -264,7 +264,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     onReport: options.onReport,
   });
   const history = new History(
-    new HistoryStore(options.history ?? new DatabaseSync(":memory:")),
+    new HistoryStore(options.history),
     journalSource(reference.getHarness),
   );
   const workEnvironment = workOptions.environment;

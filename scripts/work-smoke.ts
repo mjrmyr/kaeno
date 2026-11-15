@@ -168,6 +168,7 @@ faux.setResponses(
 );
 const core = await openKaeno({
   storage: await openNodeSqliteStorage(join(directory, "core.sqlite")),
+  history: new DatabaseSync(":memory:"),
   models,
   assistant: configuration.assistant,
   extensions: [...configuration.extensions, ...backend.extensions],

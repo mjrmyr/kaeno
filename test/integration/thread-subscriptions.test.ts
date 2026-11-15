@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -22,6 +23,7 @@ it("joins thread subscriptions to the caller's transaction without granting exte
   models.setProvider(provider.provider);
   const model = { provider: "faux", modelId: "faux-1" };
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "Router", tools: ["route", "reply"] },

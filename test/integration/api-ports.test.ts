@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { MemoryStorage } from "@earendil-works/pi-durable";
 import { expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import { openKaeno } from "../../src/core/application/index.ts";
 
 it("serves host-supplied capabilities without extension implementations", async () => {
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },

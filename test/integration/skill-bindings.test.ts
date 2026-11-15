@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -50,6 +51,7 @@ it("replays a pending router run with its original assigned skill without a cata
     const hanging = hangingResponse();
     faux.setResponses([hanging.response]);
     const first = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
@@ -108,6 +110,7 @@ it("replays a pending router run with its original assigned skill without a cata
     ]);
     // No agent factory, no skill catalog, no sources and no WORK. Only the catalog-free native reader.
     const core = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
@@ -162,6 +165,7 @@ it("keeps explicit tools empty and presents assigned guidance inline without gra
     },
   ]);
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },

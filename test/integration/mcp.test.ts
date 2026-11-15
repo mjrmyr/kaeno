@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -600,6 +601,7 @@ it("runs through the durable harness, recovers saved tools after restart and ref
     },
   };
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     ...options,
     storage: await openNodeSqliteStorage(path),
     extensions: [extension],
@@ -646,6 +648,7 @@ it("runs through the durable harness, recovers saved tools after restart and ref
   target.state.failInitialize = false;
   expect(restarted.diagnostics).toHaveLength(1);
   const reopened = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     ...options,
     storage: await openNodeSqliteStorage(path),
     extensions: restarted.extensions.map((extension) => extension.runtime),
@@ -668,6 +671,7 @@ it("runs through the durable harness, recovers saved tools after restart and ref
   const removed = await target.install();
   await expect(
     openKaeno({
+      history: new DatabaseSync(":memory:"),
       ...options,
       storage: await openNodeSqliteStorage(path),
       extensions: removed.extensions.map((extension) => extension.runtime),
@@ -688,6 +692,7 @@ it("harness close aborts an in-flight MCP invocation and reverse cleanup can fin
     }),
   ]);
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
@@ -883,6 +888,7 @@ it("failed harness startup closes the MCP lifecycle without starting any network
   const before = target.state.initialized;
   await expect(
     openKaeno({
+      history: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
