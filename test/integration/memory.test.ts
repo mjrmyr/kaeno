@@ -17,7 +17,6 @@ import { openKaeno } from "../../src/core/application/index.ts";
 import { ApiServer } from "../../src/channels/api/index.ts";
 import {
   memoryExtension,
-  saveEntry,
   Memory,
   MemoryStore,
   MEMORY_TOOLS,
@@ -40,6 +39,7 @@ it("another thread sees preferences in full and memories by title, and reads a b
         fauxToolCall("memory_save", {
           kind: "preference",
           text: "Prefers replies in German",
+          alwaysActive: true,
           basis: "t1",
         }),
         fauxToolCall("memory_save", {
@@ -54,11 +54,9 @@ it("another thread sees preferences in full and memories by title, and reads a b
     fauxAssistantMessage([fauxText("Noted")]),
     async (request) => {
       otherThreadPrompt = getCurrentSystemPrompt(request.messages);
-      const id = /- (m\d+) \(\d{4}-\d{2}-\d{2}\): Partner/.exec(
-        otherThreadPrompt,
-      )?.[1];
+      const id = memory.search("Partner").items[0]?.id;
       return fauxAssistantMessage(
-        [fauxToolCall("memory_read", { ids: [id ?? "missing"] })],
+        [fauxToolCall("memory_read", { id: id ?? "missing" })],
         { stopReason: "toolUse" },
       );
     },
@@ -90,10 +88,10 @@ it("another thread sees preferences in full and memories by title, and reads a b
     ).toBe("Noted");
     expect(await ask(core, "Hi", { thread: "second" })).toBe("Hallo");
     expect(otherThreadPrompt).toContain("Prefers replies in German");
-    expect(otherThreadPrompt).toContain("Partner");
+    expect(otherThreadPrompt).not.toContain("Partner");
     expect(otherThreadPrompt).not.toContain("birthday 12 May");
     expect(readResult).toContain("Partner is called Mia; birthday 12 May");
-    expect(Object.values(memory.read().entries)).toHaveLength(2);
+    expect(memory.list().items).toHaveLength(2);
   } finally {
     await core.close();
   }
@@ -167,7 +165,7 @@ it("a work report cannot plant a memory", async () => {
     expect(await ask(core, "Check example.com")).toBe("On it.");
     await until(() => results.length >= 2, "the refused save");
     expect(results.at(-1)).toContain("not one of the events in front of you");
-    expect(saved.read().entries).toEqual({});
+    expect(saved.list().items).toEqual([]);
   } finally {
     await core.close();
   }
@@ -193,50 +191,65 @@ it("the HTTP API lists the index, reads, edits and forgets entries", async () =>
   const headers = { authorization: `Bearer ${token}` };
   const api = new ApiServer(core, token, { memory: new Memory(memory) }).server;
   try {
-    memory.mutate((state) => {
-      saveEntry(state, {
+    {
+      memory.save({
         id: "m1",
         kind: "preference",
         text: "Answer in German",
         savedAt: 1,
       });
-      saveEntry(state, {
+      memory.save({
         id: "m2",
         kind: "memory",
         title: "Partner",
         text: "Mia",
         savedAt: 2,
       });
-    });
+    }
     await new Promise<void>((resolve) => api.listen(0, resolve));
     const address = api.address();
     const base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}/v1/memory`;
 
     expect((await fetch(base)).status).toBe(401);
-    expect(await (await fetch(base, { headers })).json()).toEqual({
-      preferences: [{ id: "m1", text: "Answer in German", savedAt: 1 }],
-      memories: [{ id: "m2", title: "Partner", savedAt: 2 }],
+    expect(await (await fetch(base, { headers })).json()).toMatchObject({
+      items: [
+        expect.objectContaining({ id: "m1" }),
+        expect.objectContaining({ id: "m2" }),
+      ],
     });
-    expect(await (await fetch(`${base}/m2`, { headers })).json()).toEqual({
-      id: "m2",
-      kind: "memory",
-      title: "Partner",
-      text: "Mia",
-      savedAt: 2,
-    });
+    expect(await (await fetch(`${base}/m2`, { headers })).json()).toMatchObject(
+      { id: "m2", text: "Mia", version: 2 },
+    );
     const put = await fetch(`${base}/m2`, {
       headers,
       method: "PUT",
-      body: JSON.stringify({ title: "Partner", text: "Mia, birthday 12 May" }),
+      body: JSON.stringify({
+        title: "Partner",
+        text: "Mia, birthday 12 May",
+        expectedVersion: 2,
+      }),
     });
     expect(put.status).toBe(200);
-    expect(memory.read().entries.m2).toEqual(
+    expect(memory.get("m2")).toEqual(
       expect.objectContaining({ text: "Mia, birthday 12 May" }),
     );
+    const stale = await fetch(`${base}/m2`, {
+      headers,
+      method: "PUT",
+      body: JSON.stringify({
+        title: "Partner",
+        text: "Mia",
+        expectedVersion: 2,
+      }),
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({
+      error: expect.stringContaining("Expected version"),
+    });
     const invalid = await fetch(`${base}/m1`, {
       headers,
       method: "PUT",
-      body: JSON.stringify({ title: "x", text: "y" }),
+      body: JSON.stringify({ title: "x", text: "y", expectedVersion: 1 }),
     });
     expect(invalid.status).toBe(400);
     expect(
@@ -248,7 +261,7 @@ it("the HTTP API lists the index, reads, edits and forgets entries", async () =>
         await fetch(`${base}/m1`, {
           headers,
           method: "PUT",
-          body: '{"text":"x"}',
+          body: '{"text":"x","expectedVersion":2}',
         })
       ).status,
     ).toBe(404);

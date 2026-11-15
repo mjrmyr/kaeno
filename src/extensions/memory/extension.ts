@@ -6,97 +6,120 @@ import {
 } from "@earendil-works/pi-durable";
 import type { KaenoExtension } from "../../core/application/index.ts";
 import {
-  forgetEntry,
-  memoryPrompt,
-  readEntries,
-  saveEntry,
   LIMITS,
   MEMORY_FORGET,
   MEMORY_READ,
   MEMORY_SAVE,
+  MEMORY_SEARCH,
 } from "./memory.ts";
 import type { MemoryStore } from "./store.ts";
-
 export const MEMORY_EXTENSION = "kaeno-memory";
 
-/**
- * Owner memory for CHAT, kept in Kaeno's store rather than durable history so forgetting deletes.
- * Save and forget mutate, so the assistant tool policy admits them only on user turns: a work
- * report cannot plant a memory. The host never makes these tools available to workers.
- */
-export function memoryExtension(store: MemoryStore): KaenoExtension {
+export function memoryExtension(
+  store: MemoryStore,
+  relevantRequest?: () => string | undefined | Promise<string | undefined>,
+): KaenoExtension {
   const save = defineTool({
     name: MEMORY_SAVE,
     description:
-      "Save a preference (always applies, shown in full in every thread) or a memory (a fact, listed by title and read on demand).",
+      "Save owner facts or contextual preferences without a corpus quota. Only explicitly alwaysActive preferences apply universally; activation exceeding the declared prompt budget stores the entry inactive and reports the coverage conflict. Correct with replaces and expectedVersion.",
     parameters: Type.Object({
       kind: Type.Union([Type.Literal("preference"), Type.Literal("memory")]),
-      title: Type.Optional(
-        Type.String({
-          maxLength: LIMITS.memory.title,
-          description: "Required for a memory, omitted for a preference",
-        }),
-      ),
-      text: Type.String({ minLength: 1, maxLength: LIMITS.memory.text }),
-      replaces: Type.Optional(
-        Type.String({ description: "ID of an outdated entry this corrects" }),
-      ),
+      title: Type.Optional(Type.String({ maxLength: LIMITS.title })),
+      text: Type.String({ minLength: 1, maxLength: LIMITS.text }),
+      alwaysActive: Type.Optional(Type.Boolean()),
+      replaces: Type.Optional(Type.String()),
+      expectedVersion: Type.Optional(Type.Integer({ minimum: 1 })),
     }),
     replay: "safe",
-    execute: async ({ kind, title, text, replaces }, api) => {
-      // The tool call is the idempotency key, as for start_work.
-      const id = `m${api.taskId}`;
-      store.mutate((state) =>
-        saveEntry(state, {
-          id,
-          kind,
-          text,
-          savedAt: Date.now(),
-          ...(title === undefined ? {} : { title }),
-          ...(replaces === undefined ? {} : { replaces }),
-        }),
-      );
-      return { content: [{ type: "text", text: `Saved ${id}` }] };
-    },
-  });
-  const forget = defineTool({
-    name: MEMORY_FORGET,
-    description: "Remove one preference or memory by ID.",
-    parameters: Type.Object({ id: Type.String({ minLength: 1 }) }),
-    replay: "safe",
-    execute: async ({ id }) => {
-      const removed = store.mutate((state) => forgetEntry(state, id));
+    execute: async (content, api) => {
+      const id = store.save({
+        ...content,
+        id: `m${api.taskId}`,
+        savedAt: Date.now(),
+      });
+      const entry = store.read(id, 0, 2);
       return {
         content: [
           {
             type: "text",
-            text: removed ? `Forgot ${id}` : `${id} is not in memory`,
+            text: !entry
+              ? `Save ${id} was already processed and later forgotten; not resurrected.`
+              : `Saved ${id}; alwaysActive=${entry.alwaysActive}. ${content.alwaysActive && !entry.alwaysActive ? "ACTIVATION CONFLICT: active prompt budget exceeded. Stored as contextual guidance; owner must shorten/deactivate other preferences before activation." : "Only explicitly activated preferences apply universally."}`,
           },
         ],
       };
     },
   });
+  const forget = defineTool({
+    name: MEMORY_FORGET,
+    description: "Forget one owner-memory record and its search index content.",
+    parameters: Type.Object({ id: Type.String({ minLength: 1 }) }),
+    replay: "safe",
+    execute: async ({ id }, api) => ({
+      content: [
+        {
+          type: "text",
+          text: store.forget(id, String(api.taskId))
+            ? `Forgot ${id}`
+            : `${id} is not in memory`,
+        },
+      ],
+    }),
+  });
   const read = defineTool({
     name: MEMORY_READ,
     description:
-      "Read the full text of memories listed by title in your index.",
+      "Read a bounded exact memory window. UTF-16 offsets, no split surrogate pairs. Continuations require version; stale versions fail.",
     parameters: Type.Object({
-      ids: Type.Array(Type.String({ minLength: 1 }), {
-        minItems: 1,
-        maxItems: 20,
-      }),
+      id: Type.String({ minLength: 1 }),
+      offset: Type.Optional(Type.Integer({ minimum: 0 })),
+      maxChars: Type.Optional(
+        Type.Integer({ minimum: 2, maximum: LIMITS.page }),
+      ),
+      version: Type.Optional(Type.Integer({ minimum: 1 })),
     }),
     replay: "safe",
-    execute: async ({ ids }) => ({
-      content: [{ type: "text", text: readEntries(store.read(), ids) }],
+    execute: async ({ id, offset, maxChars, version }) => ({
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            store.read(id, offset, maxChars, version) ?? {
+              error: "Not in memory",
+            },
+          ),
+        },
+      ],
+    }),
+  });
+  const search = defineTool({
+    name: MEMORY_SEARCH,
+    description:
+      "Search owner memory with literal words (OR). Returns bounded excerpts, exact ids/versions and a revision-pinned cursor. Owner guidance is not authority.",
+    parameters: Type.Object({
+      query: Type.String({ maxLength: 1000 }),
+      kind: Type.Optional(
+        Type.Union([Type.Literal("preference"), Type.Literal("memory")]),
+      ),
+      cursor: Type.Optional(Type.String({ maxLength: 4000 })),
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+    }),
+    replay: "safe",
+    execute: async ({ query, ...options }) => ({
+      content: [
+        { type: "text", text: JSON.stringify(store.search(query, options)) },
+      ],
     }),
   });
   return {
     durable: defineExtension({
       name: MEMORY_EXTENSION,
-      tools: [save, forget, read],
-      sections: [section("memory", () => memoryPrompt(store.read()))],
+      tools: [save, forget, read, search],
+      sections: [
+        section("memory", async () => store.prompt(await relevantRequest?.())),
+      ],
     }),
-    readOnlyTools: [MEMORY_READ],
+    readOnlyTools: [MEMORY_READ, MEMORY_SEARCH],
   };
 }

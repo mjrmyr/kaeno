@@ -27,7 +27,8 @@ it("serves host-supplied capabilities without extension implementations", async 
     extensions: [],
   });
   const memory: MemoryAccess = {
-    list: () => ({ preferences: [], memories: [] }),
+    list: () => ({ items: [], revision: 1 }),
+    search: () => ({ items: [], revision: 1 }),
     get: () => undefined,
     update: vi.fn<MemoryAccess["update"]>(() => true),
     remove: () => false,
@@ -58,8 +59,8 @@ it("serves host-supplied capabilities without extension implementations", async 
     }
     const base = `http://127.0.0.1:${address.port}/v1`;
     expect(await (await fetch(`${base}/memory`, { headers })).json()).toEqual({
-      preferences: [],
-      memories: [],
+      items: [],
+      revision: 1,
     });
     expect((await fetch(`${base}/memory/m1`, { headers })).status).toBe(404);
     expect(
@@ -67,11 +68,14 @@ it("serves host-supplied capabilities without extension implementations", async 
         await fetch(`${base}/memory/m1`, {
           headers,
           method: "PUT",
-          body: '{"text":"Hello"}',
+          body: '{"text":"Hello","expectedVersion":1}',
         })
       ).status,
     ).toBe(200);
-    expect(memory.update).toHaveBeenCalledWith("m1", { text: "Hello" });
+    expect(memory.update).toHaveBeenCalledWith("m1", {
+      text: "Hello",
+      expectedVersion: 1,
+    });
     expect(
       (
         await fetch(`${base}/memory/m1`, {

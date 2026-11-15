@@ -1,88 +1,209 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { afterEach, expect, it } from "vitest";
-import { forgetEntry, saveEntry, MemoryStore } from "./index.ts";
+import { expect, it } from "vitest";
+import { MemoryStore } from "./index.ts";
 
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) {
-    await rm(root, { recursive: true, force: true });
-  }
+it("records entry metadata and never resurrects a forgotten save", () => {
+  const db = new DatabaseSync(":memory:");
+  const store = new MemoryStore(db);
+  store.save({ id: "m7", kind: "preference", text: "Be brief", savedAt: 42 });
+  expect(store.get("m7")).toMatchObject({
+    createdAt: 42,
+    updatedAt: 42,
+    version: 1,
+    alwaysActive: false,
+  });
+  store.forget("m7");
+  store.save({
+    id: "m7",
+    kind: "preference",
+    text: "Must not resurrect",
+    savedAt: 55,
+  });
+  expect(store.get("m7")).toBeUndefined();
+  db.close();
 });
-async function file(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "kaeno-memory-"));
-  roots.push(root);
-  return join(root, "kaeno.sqlite");
-}
-
-it("persists across reopening and writes nothing when a change throws", async () => {
-  const path = await file();
-  const first = new DatabaseSync(path);
-  new MemoryStore(first).mutate((state) =>
-    saveEntry(state, {
-      id: "m1",
-      kind: "memory",
-      title: "Partner",
-      text: "Mia",
-      savedAt: 1,
-    }),
-  );
-  first.close();
-
-  const second = new DatabaseSync(path);
-  const store = new MemoryStore(second);
+it("refuses WAL journaling", () => {
+  const root = mkdtempSync(join(tmpdir(), "memory-wal-"));
   try {
-    expect(() =>
-      store.mutate((state) => {
-        forgetEntry(state, "m1");
-        throw new Error("change failed");
-      }),
-    ).toThrow("change failed");
-    expect(store.read().entries).toEqual({
-      m1: { kind: "memory", title: "Partner", text: "Mia", savedAt: 1 },
-    });
+    const db = new DatabaseSync(join(root, "kaeno.sqlite"));
+    db.exec("PRAGMA journal_mode = WAL");
+    expect(() => new MemoryStore(db)).toThrow("not WAL");
+    db.close();
   } finally {
-    second.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });
-
-it("forgetting erases the text from the database files, not just from the index", async () => {
-  const path = await file();
-  const marker = "UNIQUE-FORGET-MARKER-7f3a";
-  const database = new DatabaseSync(path);
-  const store = new MemoryStore(database);
-  store.mutate((state) =>
-    saveEntry(state, {
+it("persists targeted saves, edits, search and content-free receipts across reopen; erases real FTS files", () => {
+  const root = mkdtempSync(join(tmpdir(), "memory-"));
+  const file = join(root, "kaeno.sqlite");
+  const secret = "forgottenuniquesentinelqqzz";
+  try {
+    let db = new DatabaseSync(file);
+    let store = new MemoryStore(db);
+    store.save({
       id: "m1",
       kind: "memory",
-      title: "Secret",
-      text: marker,
+      title: "Orion",
+      text: secret,
       savedAt: 1,
-    }),
-  );
-  store.mutate((state) =>
-    saveEntry(state, {
-      id: "m2",
-      kind: "preference",
-      text: "keep me",
-      savedAt: 2,
-    }),
-  );
-  const before = await readFile(path);
-  expect(before.includes(marker)).toBe(true);
-
-  store.mutate((state) => forgetEntry(state, "m1"));
-  database.close();
-
-  const directory = join(path, "..");
-  for (const name of await readdir(directory)) {
-    expect((await readFile(join(directory, name))).includes(marker)).toBe(
-      false,
-    );
+    });
+    expect(store.search(secret).items.map((entry) => entry.id)).toEqual(["m1"]);
+    const version = store.get("m1")?.version ?? 0;
+    expect(() =>
+      store.update("m1", {
+        title: "Orion",
+        text: "wrong",
+        expectedVersion: version + 1,
+      }),
+    ).toThrow("version");
+    db.close();
+    db = new DatabaseSync(file);
+    store = new MemoryStore(db);
+    expect(store.search("Orion").items).toHaveLength(1);
+    expect(store.forget("m1", "delete1")).toBe(true);
+    expect(store.forget("m1", "delete1")).toBe(true);
+    store.save({
+      id: "m1",
+      kind: "memory",
+      title: "Orion",
+      text: secret,
+      savedAt: 1,
+    });
+    expect(store.get("m1")).toBeUndefined();
+    expect(store.search(secret).items).toEqual([]);
+    db.close();
+    for (const name of readdirSync(root)) {
+      expect(readFileSync(join(root, name)).includes(Buffer.from(secret))).toBe(
+        false,
+      );
+    }
+    db = new DatabaseSync(file);
+    store = new MemoryStore(db);
+    expect(store.search(secret).items).toEqual([]);
+    db.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
-  const reopened = new DatabaseSync(path);
-  expect(Object.keys(new MemoryStore(reopened).read().entries)).toEqual(["m2"]);
-  reopened.close();
+});
+it("stores more than 10000 memories and 30 preferences, bounds prompts and pages, invalidates stale cursors", () => {
+  const db = new DatabaseSync(":memory:");
+  const store = new MemoryStore(db);
+  for (let index = 0; index < 10050; index++) {
+    store.save({
+      id: `m${index}`,
+      kind: index < 40 ? "preference" : "memory",
+      ...(index < 40 ? {} : { title: `Orion ${index}` }),
+      text: `project constellation ${index}`,
+      savedAt: index,
+    });
+  }
+  expect(store.stats().total).toBe(10050);
+  const first = store.search("constellation", { limit: 100 });
+  expect(first.items).toHaveLength(100);
+  expect(first.nextCursor).toBeTruthy();
+  const second = store.search("constellation", {
+    limit: 100,
+    cursor: first.nextCursor,
+  });
+  expect(
+    new Set([...first.items, ...second.items].map((entry) => entry.id)).size,
+  ).toBe(200);
+  expect(store.list({ kind: "preference", limit: 100 }).items).toHaveLength(40);
+  expect(store.prompt()).not.toContain("Orion");
+  expect(store.prompt("constellation").length).toBeLessThan(7000);
+  expect(store.search('" OR * NOT ( NEAR : -').items).toBeDefined();
+  expect(store.search('😀"*()').items).toEqual([]);
+  store.forget("m0");
+  expect(() =>
+    store.search("constellation", { cursor: first.nextCursor }),
+  ).toThrow("restart pagination");
+  db.close();
+});
+it("enforces explicit activation budget atomically", () => {
+  const db = new DatabaseSync(":memory:");
+  const store = new MemoryStore(db);
+  store.save({
+    id: "m1",
+    kind: "preference",
+    text: "x".repeat(13000),
+    savedAt: 1,
+  });
+  const entry = store.get("m1");
+  if (!entry) {
+    throw new Error("Missing saved memory");
+  }
+  expect(entry.alwaysActive).toBe(false);
+  expect(() =>
+    store.update("m1", {
+      text: entry.text,
+      alwaysActive: true,
+      expectedVersion: entry.version,
+    }),
+  ).toThrow("budget");
+  expect(store.get("m1")?.alwaysActive).toBe(false);
+  db.close();
+});
+it("reads a large Unicode body in bounded exact version-pinned windows after reopening", () => {
+  const root = mkdtempSync(join(tmpdir(), "memory-large-"));
+  const file = join(root, "kaeno.sqlite");
+  try {
+    let db = new DatabaseSync(file);
+    let store = new MemoryStore(db);
+    const text = "a😀c𐐀d".repeat(50000);
+    store.save({
+      id: "m1",
+      kind: "memory",
+      title: "Unicode",
+      text,
+      savedAt: 1,
+    });
+    db.close();
+    db = new DatabaseSync(file);
+    store = new MemoryStore(db);
+    let page = store.read("m1", 0, 7999);
+    if (!page) {
+      throw new Error("Missing memory page");
+    }
+    let result = page.text;
+    const version = page.version;
+    while (page.nextOffset !== undefined) {
+      page = store.read("m1", page.nextOffset, 7999, version);
+      if (!page) {
+        throw new Error("Missing continuation");
+      }
+      expect(page.text.length).toBeLessThanOrEqual(7999);
+      result += page.text;
+    }
+    expect(result).toBe(text);
+    store.update("m1", {
+      title: "Unicode",
+      text: "changed",
+      expectedVersion: version,
+    });
+    expect(() => store.read("m1", 100, 8000, version)).toThrow("version");
+    expect(store.read("m1")).toMatchObject({ text: "changed", totalChars: 7 });
+    db.close();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+it("retains overflowing new active preferences as inactive with explicit coverage", () => {
+  const db = new DatabaseSync(":memory:");
+  const store = new MemoryStore(db);
+  store.save({
+    id: "m1",
+    kind: "preference",
+    text: "x".repeat(13000),
+    alwaysActive: true,
+    savedAt: 1,
+  });
+  expect(store.read("m1")).toMatchObject({
+    alwaysActive: false,
+    totalChars: 13000,
+  });
+  expect(store.prompt()).not.toContain("xxx");
+  db.close();
 });

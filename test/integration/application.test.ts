@@ -124,10 +124,7 @@ it("boots the actual host with zero agent definitions and shuts down cleanly", a
           headers: { authorization: `Bearer ${token}` },
         })
       ).json(),
-    ).toEqual({
-      preferences: [],
-      memories: [],
-    });
+    ).toEqual({ items: [], revision: 0 });
     child.kill("SIGTERM");
     const [code, signal] = await exited;
     expect({ code, signal }).toEqual({ code: 0, signal: null });
