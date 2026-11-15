@@ -239,3 +239,85 @@ Without App configuration, install `githubExtension()` (no arguments) in the sam
 `npm run verify` covers native read-tool schemas and execution, PR head metadata, pagination/filtering, scoped-token authorization, missing/mismatched assignments, API permission/not-found failures, bounded log streaming, unsafe redirects and credential-free downloads, as well as installation-wide discovery, contextual instructions, worker-only capability availability in root and nested workers, workflow skill loading, binary-safe local Git transfer, interrupted checkout adoption, immutable pending publish recovery across SQLite restart, PR response-loss reconciliation, dirty-workspace preservation, draft-only publishing, GitHub authorization failures, and unexpected remote-head rejection.
 
 These tests use a mocked GitHub HTTP API and real temporary Git repositories/execution environments. A live installation test remains necessary before claiming compatibility with your GitHub App configuration.
+
+## Opt-in GitHub-native conversation (local verification, not staged)
+
+The host can now compose a signed GitHub conversation channel with the existing
+App transport. Add `conversation` to `KAENO_GITHUB_CONFIG` (paths are relative to
+that configuration file):
+
+```json
+{
+  "appId": "123",
+  "privateKeyFile": "github-app.pem",
+  "installationId": 456,
+  "conversation": {
+    "ownerId": 123456,
+    "botId": 987654,
+    "botLogin": "kaeno-app[bot]",
+    "repositoryIds": [1410825200],
+    "webhookSecretFile": "github-webhook.secret",
+    "port": 8080
+  }
+}
+```
+
+The secret must contain at least 32 characters. Deliver signed GitHub events to
+`POST /hooks/github` on that port. Do not also configure a `github` source in
+`KAENO_WEBHOOKS_CONFIG`; other webhook sources can share the same listener/port.
+Numeric identities and repository IDs, not logins, define authority. A verified
+owner explicitly mentioning the configured bot can request work; a verified
+owner on a live subscribed thread can steer it without a mention. Unrelated owner
+activity and outsiders remain observations, not owner requests. Echoes from the
+numeric bot ID are ignored. Generic webhook payloads cannot set verified context.
+
+The complete webhook body text, signed identity metadata and available inline
+commit/diff context are retained in the Trigger. Existing bounded `recall` reads
+retrieve the complete text, including content beyond 4,000 characters. No generic
+URL/API tool or token is exposed. Versioned typed destinations distinguish issue
+comments from replies to the root inline-review comment. Reviews without an inline
+target use the PR conversation. A deleted/inaccessible destination fails visibly;
+there is no silent visibility-broadening fallback. Only created comments and
+submitted reviews are ingested in this initial adapter: edits/deletions are ignored
+rather than replayed as fresh commands. Nearby context hydration is not implemented.
+
+Repository aliases are pinned durably to numeric repository IDs on ingestion. A
+rename preserves the first observed thread name; reusing a pinned alias for a
+different allowed repository fails closed and requires explicit migration. This
+does not backfill aliases for conversations predating the channel's first event.
+
+### One voice and migration
+
+Conversation mode removes `github_comment` from the native worker registration;
+workers report to the router, which delivers via the ordinary durable outbox.
+Publishing and auto-follow remain unchanged. Before opting in, run the previous
+release to finish active WORK and reconcile every pending worker comment intent.
+Remove `github_comment` from worker profile tool selections and saved definitions
+using the normal recovery-compatibility process. Startup refuses discovered saved
+pending comment intents in conversation mode, and saved tool plans are still
+subject to recovery compatibility. Do not enable both worker posting and channel
+posting. Without the opt-in, existing worker-comment behavior remains unchanged
+for deliberate draining, not a second active posting path in conversation mode.
+
+Every outbox send carries a stable `(thread, requestId)` operation identity. The
+channel saves immutable body/target and marks an attempt uncertain **before**
+network I/O. Reopen/retry reconciles the exact body/marker/target against the numeric
+bot author. A missing receipt on an uncertain attempt does not authorize another
+POST: manual reconciliation is required. This intentionally fails closed even for
+a crash before the first POST. Failed delivery remains visible in the outbox and
+the channel's durable intent; there is no exactly-once claim. One process serializes
+same-operation sends; the durable uncertainty fence also prevents another host
+from independently creating on replay. Do not operate multiple active outbox hosts.
+
+### Permissions and rollout checklist
+
+An owner must separately approve installation permissions/events before staging:
+Issues **read/write** for issue conversations; Pull requests **read/write** for
+inline replies/publications; Metadata **read**; existing Checks/Actions/Contents
+permissions as required by selected read/publication tools. Subscribe to `issues`,
+`issue_comment`, `pull_request`, `pull_request_review`, and
+`pull_request_review_comment` (plus existing `workflow_run` if wanted). Nothing in
+this change grants permissions or deploys the App. Missing/revoked access fails
+without broadening tokens. A disposable installation exercise for new issues,
+inline replies, owner steering, response loss and rename/reuse is still required;
+local signed-payload/SQLite/mock-HTTP tests do not prove live GitHub compatibility.

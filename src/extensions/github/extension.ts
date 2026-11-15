@@ -119,6 +119,8 @@ export interface GitHubExtensionOptions {
   privateKey: string;
   installationId: number;
   fetch?: typeof globalThis.fetch;
+  /** Opt-in router-owned conversation: legacy worker comment surface must be drained first. */
+  conversationMode?: boolean;
   /** Host-side repository transport; default is authenticated Git over HTTPS. */
   transport?: RepositoryTransport;
 }
@@ -702,7 +704,7 @@ export function githubExtension(
         thread,
         following,
         draft: false,
-        note: "Published the saved snapshot, ready for review. Edits made after a failed publish require another publish call. Ticket workers automatically follow this PR; use github_comment to reply on GitHub.",
+        note: "Published the saved snapshot, ready for review. Edits made after a failed publish require another publish call. Ticket workers automatically follow this PR; report results to the router for human-facing replies.",
       });
     },
   });
@@ -729,7 +731,7 @@ export function githubExtension(
           checkout,
           publish,
           fetchWork,
-          comment,
+          ...(options.conversationMode ? [] : [comment]),
           ...githubReadTools(client, tokenFor),
         ],
         sections: [
@@ -771,6 +773,14 @@ export function githubExtension(
               continue;
             }
             const local = stateSchema.parse(legacy);
+            if (
+              options.conversationMode &&
+              Object.keys(local.pendingComments ?? {}).length
+            ) {
+              throw new Error(
+                "GitHub conversation migration blocked: drain/reconcile saved worker comment intents with the previous release before enabling conversation mode",
+              );
+            }
             await core.harness.commit(async (tx) => {
               const ticket = await core.ticketOf(tx, conversation.id);
               if (!ticket) {

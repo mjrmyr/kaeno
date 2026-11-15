@@ -406,8 +406,9 @@ export class GitHubClient {
       const pull = z
         .object({ number: id, state: z.literal("open") })
         .parse(await this.request(`${base}/pulls/${number}`, token, undefined));
-      if (pull.number !== number)
+      if (pull.number !== number) {
         throw new Error("GitHub returned a different pull request");
+      }
       const root = z
         .object({
           id,
@@ -451,22 +452,28 @@ export class GitHubClient {
           (target.kind === "issue-comment" ||
             comment.in_reply_to_id === target.rootCommentId),
       );
-      if (existing) return existing;
-      if (comments.length < 100) break;
+      if (existing) {
+        return existing;
+      }
+      if (comments.length < 100) {
+        break;
+      }
     }
-    if (reconcileOnly)
+    if (reconcileOnly) {
       throw new Error(
         "GitHub delivery uncertain: no verified receipt; manual reconciliation required before retry",
       );
+    }
     const created = schema.parse(
       await this.request(post, token, undefined, {
         body: `${body}\n\n${marker}`,
       }),
     );
-    if (created.user.id !== botId)
+    if (created.user.id !== botId) {
       throw new Error(
         "GitHub delivery author does not match configured bot identity",
       );
+    }
     return created;
   }
 

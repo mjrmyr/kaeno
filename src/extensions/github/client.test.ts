@@ -233,7 +233,7 @@ it("does not post an issue comment when the target is not an accessible pull req
 it("conversation reconciliation ignores outsider marker copies and never recreates an uncertain send", async () => {
   const marker = "<!-- test-operation -->";
   const { client, fetch } = setup((url) => {
-    if (url.pathname.endsWith("/comments"))
+    if (url.pathname.endsWith("/comments")) {
       return Response.json([
         {
           id: 91,
@@ -242,6 +242,7 @@ it("conversation reconciliation ignores outsider marker copies and never recreat
           user: { id: 999 },
         },
       ]);
+    }
     return Response.json({ number: 12 });
   });
   await expect(
@@ -263,12 +264,15 @@ it("conversation reconciliation ignores outsider marker copies and never recreat
 it("reconciles a bot-authored inline reply only in the verified root discussion", async () => {
   const marker = "<!-- test-operation -->";
   const { client, fetch } = setup((url) => {
-    if (url.pathname.endsWith("/pulls/12")) return Response.json(pull);
-    if (url.pathname.endsWith("/comments/5"))
+    if (url.pathname.endsWith("/pulls/12")) {
+      return Response.json(pull);
+    }
+    if (url.pathname.endsWith("/comments/5")) {
       return Response.json({
         id: 5,
         pull_request_url: "https://api.github.com/repos/owner/private/pulls/12",
       });
+    }
     return Response.json([
       {
         id: 90,
@@ -309,19 +313,23 @@ it("reconciles a bot-authored inline reply only in the verified root discussion"
 it("posts new inline replies through the root reply endpoint and refuses nested roots", async () => {
   let nested = false;
   const { client, fetch } = setup((url, init) => {
-    if (url.pathname.endsWith("/pulls/12")) return Response.json(pull);
-    if (url.pathname.endsWith("/comments/5"))
+    if (url.pathname.endsWith("/pulls/12")) {
+      return Response.json(pull);
+    }
+    if (url.pathname.endsWith("/comments/5")) {
       return Response.json({
         id: 5,
         ...(nested ? { in_reply_to_id: 4 } : {}),
         pull_request_url: "https://api.github.com/repos/owner/private/pulls/12",
       });
-    if (init?.method === "POST")
+    }
+    if (init?.method === "POST") {
       return Response.json({
         id: 91,
         html_url: "https://github.com/a/b/pull/12#91",
         user: { id: 42 },
       });
+    }
     return Response.json([]);
   });
   const target = {

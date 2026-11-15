@@ -16,3 +16,9 @@ export { GitHubClient } from "./client.ts";
 export type { GitHubRepository, GitHubPull } from "./client.ts";
 export { githubRepositoryReader } from "./definitions.ts";
 export type { GitHubRepositoryReaderOptions } from "./definitions.ts";
+
+export { githubConversationTransport } from "./conversation.ts";
+export type {
+  ConversationTarget,
+  ConversationRequest,
+} from "./conversation.ts";

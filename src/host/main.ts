@@ -13,10 +13,7 @@ import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import { loadEnvironment, loadExecution } from "./composition/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
 import { composeHistory } from "./composition/index.ts";
-import {
-  githubExtension,
-  loadGitHubConfiguration,
-} from "../extensions/github/index.ts";
+import { loadGitHub } from "./composition/index.ts";
 import { parseModelRef } from "./composition/index.ts";
 import { ApiServer } from "../channels/api/index.ts";
 import { loadTelegram } from "../channels/telegram/index.ts";
@@ -67,11 +64,8 @@ const browser = await browserExtension();
 for (const diagnostic of browser.diagnostics) {
   console.error(`mcp: ${diagnostic}`);
 }
-const githubExtensions = [
-  process.env.KAENO_GITHUB_CONFIG
-    ? await loadGitHubConfiguration(process.env.KAENO_GITHUB_CONFIG)
-    : githubExtension(),
-];
+const github = await loadGitHub(process.env.KAENO_GITHUB_CONFIG);
+const githubExtensions = [github.extension];
 const zoteroTools = process.env.KAENO_ZOTERO_CONFIG
   ? [
       {
@@ -175,9 +169,26 @@ models.setProvider(anthropicProvider());
 models.setProvider(openaiProvider());
 models.setProvider(openrouterProvider());
 const telegram = await loadTelegram(process.env);
-const webhooks = await loadWebhooks(process.env);
+let webhooks = await loadWebhooks(process.env);
+if (github.webhooks) {
+  if (webhooks?.sources.some((source) => source.name === "github")) {
+    throw new Error(
+      "Configure GitHub conversation webhooks only in KAENO_GITHUB_CONFIG, not both webhook configurations",
+    );
+  }
+  if (webhooks && webhooks.port !== github.webhooks.port) {
+    throw new Error("GitHub and generic webhook listener ports must match");
+  }
+  webhooks = {
+    port: github.webhooks.port,
+    sources: [...(webhooks?.sources ?? []), github.webhooks.source],
+  };
+}
 const core = await openKaeno({
-  channels: telegram ? [telegram] : [],
+  channels: [
+    ...(telegram ? [telegram] : []),
+    ...(github.channel ? [github.channel] : []),
+  ],
   storage: await openNodeSqliteStorage(data.durableFile),
   models,
   assistant: configuration.assistant,

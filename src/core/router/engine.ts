@@ -292,6 +292,14 @@ export class Engine {
    * following tickets and the router only sees a note (Fast Path); every other event goes to the router (Slow Path).
    * An event without authority never reaches a ticket: on a followed thread it is only recorded.
    */
+  /** Host adapters may elevate verified owner follow-ups only on a live subscribed thread. */
+  async hasLiveSubscribers(
+    tx: Tx,
+    threads: readonly string[],
+  ): Promise<boolean> {
+    return (await this.followers(tx, [...threads])).length > 0;
+  }
+
   async receive(
     tx: Tx,
     draft: TriggerDraft,

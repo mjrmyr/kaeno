@@ -8,7 +8,6 @@ import {
 
 /** GitHub's own CI reports as this actor, so trust can name it like any other account. */
 export const GITHUB_ACTIONS = "github-actions";
-const EXCERPT = 4000;
 
 type Reported = Omit<WebhookEvent, "id">;
 
@@ -45,8 +44,7 @@ const PULL_ACTIONS = new Map([
 ]);
 
 function excerpt(text: string | null | undefined): string {
-  const trimmed = (text ?? "").trim();
-  return trimmed.length > EXCERPT ? `${trimmed.slice(0, EXCERPT)}…` : trimmed;
+  return (text ?? "").trim();
 }
 
 function lines(...parts: string[]): string {

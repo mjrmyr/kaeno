@@ -39,8 +39,9 @@ export function githubConversationTransport(options: {
         .positive()
         .safe()
         .parse(request.target.repositoryId);
-      if (!allowed.has(id))
+      if (!allowed.has(id)) {
         throw new Error("GitHub conversation repository is not allowed");
+      }
       z.string().min(1).max(60_000).parse(request.text);
       const token = await options.client.token(options.installationId, id);
       const repository = await options.client.repository(token, id);

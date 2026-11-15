@@ -17,3 +17,4 @@ export type { EnvironmentConfiguration } from "./configuration.ts";
 export { DEFAULT_MODEL, KAENO_PERSONA, parseModelRef } from "./persona.ts";
 
 export { composeHistory } from "./history.ts";
+export { loadGitHub } from "./github.ts";

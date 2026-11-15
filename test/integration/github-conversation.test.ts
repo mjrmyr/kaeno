@@ -1,0 +1,368 @@
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { createModels } from "@earendil-works/pi-ai/models";
+import {
+  fauxProvider,
+  fauxAssistantMessage as answer,
+} from "@earendil-works/pi-ai/providers/faux";
+import { MemoryStorage } from "@earendil-works/pi-durable";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { createHmac, generateKeyPairSync } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it, vi } from "vitest";
+import {
+  openKaeno,
+  recall,
+  type Kaeno,
+  type Storage,
+} from "../../src/core/application/index.ts";
+import {
+  githubChannel,
+  githubConversationAdapter,
+  type GitHubConversationTransport,
+} from "../../src/channels/github/index.ts";
+import { loadGitHub } from "../../src/host/composition/index.ts";
+
+const secret = "a-secret-with-at-least-thirty-two-characters";
+const config = {
+  installationId: 10,
+  repositoryIds: [34, 35],
+  ownerId: 7,
+  botId: 42,
+  botLogin: "kaeno[bot]",
+};
+const user = { id: 7, login: "owner", type: "User" };
+function payload(text: string, sender = user, author = sender) {
+  return {
+    action: "created",
+    sender,
+    installation: { id: 10 },
+    repository: { id: 34, full_name: "owner/private" },
+    issue: {
+      number: 12,
+      title: "Help",
+      html_url: "https://github.com/owner/private/issues/12",
+      user,
+    },
+    comment: {
+      id: 55,
+      body: text,
+      html_url: "https://github.com/owner/private/issues/12#55",
+      user: author,
+      updated_at: "2026-04-01T12:00:00Z",
+    },
+  };
+}
+function decode(
+  adapter: ReturnType<typeof githubConversationAdapter>,
+  value: unknown,
+  kind = "issue_comment",
+  delivery = "delivery-1",
+) {
+  const body = Buffer.from(JSON.stringify(value));
+  return adapter.read(
+    {
+      "x-github-delivery": delivery,
+      "x-github-event": kind,
+      "x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+    },
+    body,
+  );
+}
+async function open(
+  channel: ReturnType<typeof githubChannel>,
+  storage: Storage = new MemoryStorage(),
+): Promise<Kaeno> {
+  const models = createModels();
+  const faux = fauxProvider();
+  models.setProvider(faux.provider);
+  faux.setResponses(Array.from({ length: 100 }, () => answer("Observed.")));
+  const setup = {
+    model: { provider: "faux", modelId: "faux-1" },
+    instructions: "Assist",
+    tools: [],
+  };
+  return openKaeno({
+    storage,
+    models,
+    assistant: setup,
+    channels: [channel],
+    work: { setup, tools: [] },
+  });
+}
+async function ingest(
+  core: Kaeno,
+  channel: ReturnType<typeof githubChannel>,
+  value: unknown,
+  delivery: string,
+  kind = "issue_comment",
+) {
+  const event = decode(channel.source.adapter, value, kind, delivery);
+  if (!event) {
+    throw new Error("Unexpected ignored event");
+  }
+  return core.harness.commit(async (tx) => {
+    const draft = await channel.source.prepare(tx, event, {
+      key: delivery,
+      source: "github",
+      threads: event.threads.map((thread) => `github:${thread}`),
+      actor: event.actor,
+      authority: "none",
+      content: event.text,
+    });
+    return core.router.receive(tx, draft);
+  }, context);
+}
+const noSend: GitHubConversationTransport = {
+  send: async () => ({ externalId: "1", url: "https://github.com/receipt" }),
+};
+
+it("requires signed numeric sender/content author, installation scope and bot identity", () => {
+  const adapter = githubConversationAdapter(secret, config);
+  const spoof = payload("@kaeno[bot] please", { ...user, id: 99 }, user);
+  expect(decode(adapter, spoof)?.context).toMatchObject({
+    owner: false,
+    addressed: true,
+  });
+  const editor = payload("@kaeno[bot] please", user, { ...user, id: 99 });
+  expect(decode(adapter, editor)?.context).toMatchObject({ owner: false });
+  expect(
+    decode(
+      adapter,
+      payload("echo", { id: 42, login: "renamed-bot", type: "Bot" }),
+    ),
+  ).toBeNull();
+  expect(() =>
+    decode(adapter, { ...payload("hello"), installation: { id: 999 } }),
+  ).toThrow("not allowed");
+  expect(() => adapter.read({}, Buffer.from("{}"))).toThrow("signature");
+});
+
+it("keeps unrelated owner activity observational; stores complete body for bounded exact recall and routes addressed input", async () => {
+  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const core = await open(channel);
+  try {
+    const observed = await ingest(
+      core,
+      channel,
+      payload("unrelated"),
+      "observation",
+    );
+    expect((await core.router.trigger(observed.id, context)).authority).toBe(
+      "none",
+    );
+    const body = `@kaeno[bot] ${"x".repeat(6000)} EXACT-TAIL`;
+    const admitted = await ingest(core, channel, payload(body), "request");
+    const trigger = await core.router.trigger(admitted.id, context);
+    expect(trigger.authority).toBe("owner");
+    expect(trigger.route).toEqual({
+      channel: "github",
+      address: JSON.stringify({
+        version: 1,
+        repositoryId: 34,
+        kind: "issue-comment",
+        issue: 12,
+      }),
+    });
+    expect(
+      await recall(core.router, admitted.id, 5900, 1000, context),
+    ).toContain("EXACT-TAIL");
+    expect(await ingest(core, channel, payload(body), "request")).toMatchObject(
+      { duplicate: true },
+    );
+  } finally {
+    await core.close();
+  }
+});
+
+it("resolves nested inline review comments to their signed root and pins repository aliases through rename/reuse", async () => {
+  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const core = await open(channel);
+  try {
+    const original = payload("@kaeno[bot] change here");
+    const review = {
+      ...original,
+      issue: undefined,
+      pull_request: {
+        number: 12,
+        title: "Help",
+        html_url: "https://github.com/owner/private/pull/12",
+        user,
+        head: { ref: "work", sha: "a".repeat(40) },
+      },
+      comment: {
+        ...original.comment,
+        path: "src/a.ts",
+        line: 3,
+        in_reply_to_id: 44,
+      },
+    };
+    const result = await ingest(
+      core,
+      channel,
+      review,
+      "review",
+      "pull_request_review_comment",
+    );
+    expect(
+      JSON.parse(
+        (await core.router.trigger(result.id, context)).route?.address ??
+          "null",
+      ),
+    ).toMatchObject({ kind: "review-reply", rootCommentId: 44 });
+    const renamed = await ingest(
+      core,
+      channel,
+      { ...original, repository: { id: 34, full_name: "owner/renamed" } },
+      "rename",
+    );
+    expect((await core.router.trigger(renamed.id, context)).threads).toEqual([
+      "github:owner/private#12",
+    ]);
+    await expect(
+      ingest(
+        core,
+        channel,
+        { ...original, repository: { id: 35, full_name: "owner/private" } },
+        "reuse",
+      ),
+    ).rejects.toThrow("alias was reused");
+  } finally {
+    await core.close();
+  }
+});
+
+it("durably reconciles response loss after SQLite reopen without changing intent or creating again", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "kaeno-github-channel-"));
+  const path = join(directory, "core.sqlite");
+  const send = vi.fn<GitHubConversationTransport["send"]>();
+  send.mockImplementationOnce(async (request) => {
+    expect(request.reconcileOnly).toBe(false);
+    throw new Error("response lost after POST");
+  });
+  send.mockImplementation(async (request) => {
+    expect(request.reconcileOnly).toBe(true);
+    return { externalId: "91", url: "https://github.com/receipt/91" };
+  });
+  const route = {
+    channel: "github",
+    address: JSON.stringify({
+      version: 1,
+      repositoryId: 34,
+      kind: "issue-comment",
+      issue: 12,
+    }),
+  };
+  try {
+    let channel = githubChannel({ ...config, secret, transport: { send } });
+    let core = await open(channel, await openNodeSqliteStorage(path));
+    await expect(
+      channel.delivery.send(route, "Reply", "thread", "stable-id"),
+    ).rejects.toThrow("response lost");
+    await core.close();
+    channel = githubChannel({ ...config, secret, transport: { send } });
+    core = await open(channel, await openNodeSqliteStorage(path));
+    try {
+      await channel.delivery.send(route, "Reply", "thread", "stable-id");
+      await channel.delivery.send(route, "Reply", "thread", "stable-id");
+      expect(send).toHaveBeenCalledTimes(2);
+      await expect(
+        channel.delivery.send(route, "Changed", "thread", "stable-id"),
+      ).rejects.toThrow("cannot change");
+    } finally {
+      await core.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("host loadGitHub returns the real injected channel and removes direct worker comment registration in conversation mode", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "kaeno-github-composition-"));
+  try {
+    const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
+      .privateKey.export({ format: "pem", type: "pkcs8" })
+      .toString();
+    await writeFile(join(directory, "app.pem"), privateKey);
+    await writeFile(join(directory, "hook.secret"), secret);
+    await writeFile(
+      join(directory, "config.json"),
+      JSON.stringify({
+        appId: "123",
+        privateKeyFile: "app.pem",
+        installationId: 10,
+        conversation: {
+          ownerId: 7,
+          botId: 42,
+          botLogin: "kaeno[bot]",
+          repositoryIds: [34],
+          webhookSecretFile: "hook.secret",
+          port: 8080,
+        },
+      }),
+    );
+    const composed = await loadGitHub(join(directory, "config.json"));
+    expect(composed.channel?.delivery?.channel).toBe("github");
+    expect(composed.webhooks?.source.name).toBe("github");
+    expect(
+      composed.extension.runtime?.durable.tools?.map((tool) => tool.name),
+    ).not.toContain("github_comment");
+    expect(
+      composed.extension.runtime?.durable.tools?.map((tool) => tool.name),
+    ).toContain("github_publish");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("delivers router replies through the durable outbox to the exact issue/review target once", async () => {
+  const send = vi.fn<GitHubConversationTransport["send"]>(async () => ({
+    externalId: "91",
+    url: "https://github.com/receipt/91",
+  }));
+  const channel = githubChannel({ ...config, secret, transport: { send } });
+  const core = await open(channel);
+  try {
+    const result = await ingest(
+      core,
+      channel,
+      payload("@kaeno[bot] help"),
+      "request-1",
+    );
+    await core.harness.commit(
+      (tx) =>
+        core.router.reply(tx, {
+          to: result.id,
+          text: "I can help",
+          key: "reply-1",
+        }),
+      context,
+    );
+    const deadline = Date.now() + 5000;
+    while (send.mock.calls.length === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      text: "I can help",
+      target: { kind: "issue-comment", repositoryId: 34, issue: 12 },
+      reconcileOnly: false,
+    });
+    expect(send.mock.calls[0]?.[0].operationId).toBe(
+      JSON.stringify(["github:owner/private#12", "reply:reply-1"]),
+    );
+    await core.harness.commit(
+      (tx) =>
+        core.router.reply(tx, {
+          to: result.id,
+          text: "I can help",
+          key: "reply-1",
+        }),
+      context,
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    await core.close();
+  }
+});
