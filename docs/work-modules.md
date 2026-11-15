@@ -1,6 +1,6 @@
 # WORK module boundaries
 
-WORK is one durable task supervising one conversation, with parent/child communication and a plan frozen at root admission. A root WORK is one **Assignment** of a router ticket ([routing](routing.md)): it runs on the ticket's own conversation, which outlives it, and reports to the router's Engine. Child WORK owns a conversation of its own and reports to its parent.
+WORK is one durable task supervising one conversation, with parent/child communication and a single generic setup saved at admission. A root WORK is one **Assignment** of a router ticket ([routing](routing.md)): it runs on the ticket's own conversation, which outlives it, and reports to the router's Engine. Child WORK owns a conversation of its own and reports to its parent.
 
 ## Where changes belong
 
@@ -12,7 +12,7 @@ WORK is one durable task supervising one conversation, with parent/child communi
 | `commands.ts`           | Seven tool registrations (`report` for ticket roots), caller authority, replay-safe admission and slots, steering intents               |
 | `directory.ts`          | Task scans, status/text projections, list/inspect, descendant authorization and direct-child eligibility                                |
 | `recovery.ts`           | Saved-plan fit, saved-binding validation, environment reconciliation                                                                    |
-| `plan.ts`               | Agent resolution, frozen plans, their storage codec and environment contract (unchanged)                                                |
+| `plan.ts`               | Single-setup plans, their storage codec and environment contract                                                                        |
 | `tools.ts`              | Protocol names and ordered tool groups (unchanged)                                                                                      |
 | `index.ts`              | Explicit public feature API (same exports as before)                                                                                    |
 
@@ -24,7 +24,7 @@ Text projection in directory is not a completion decision: inspection can show o
 
 - **Task checkpoints:** written by task only; no parallel in-memory state machine.
 - **WorkIndex:** commands writes launch IDs and steering intents; directory reads them.
-- **WorkScope tree metadata:** initialized by task from the frozen plan.
+- **WorkScope tree metadata:** initialized by task from the admitted setup.
 - **WorkScope.message:** intentional producer/consumer mailbox. `message_parent` (`kind: "question"`, the default) in commands writes it; supervision atomically clears it while recording the message checkpoint. It is not a correlated question/reply ledger.
 - **WorkScope.question / progress:** read-side records, not lifecycle state. A question keeps its text after supervision consumes the mailbox, and `message_work` marks it answered once per steering invocation, so inspection shows it only while it is pending. `kind: "progress"` records the latest note and notifies the parent without a checkpoint change: a ticket root's progress goes to the Engine as a `progress` report (a passive note for the router), a child's to its parent WORK as a follow-up submission with a stable request ID. A ticket root's `report` with `state=waiting|blocked` uses the same mailbox as a question; `state=dropped` marks the run so its final answer ends the ticket. Listing reports a waiting WORK as `running` while its conversation has a live run, and as `resuming` once its question is answered.
 - **Tickets:** owned by the router's Engine, reached through the consumer-owned `WorkReports` contract (`report`, `ended`, `retainedConversations`).

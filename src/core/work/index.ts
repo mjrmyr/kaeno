@@ -1,14 +1,6 @@
 export { listWork } from "./directory.ts";
-export {
-  assertPlanFits,
-  describeAgents,
-  planFor,
-  readPlan,
-  resolveAgentId,
-  storedPlan,
-} from "./plan.ts";
+export { assertPlanFits, readPlan, storedPlan, WORKER_ID } from "./plan.ts";
 export type {
-  AgentProfile,
   WorkEnvironment,
   WorkEnvironmentRuntime,
   WorkInstance,

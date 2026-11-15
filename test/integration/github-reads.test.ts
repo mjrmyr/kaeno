@@ -152,6 +152,14 @@ function setup(
       },
     ]);
     const core = await openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: new MemoryStorage(),
       models,
       extensions: [extension],

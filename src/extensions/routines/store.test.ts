@@ -4,7 +4,6 @@ import { routineInputSchema, RoutineStore } from "./index.ts";
 
 const input = routineInputSchema.parse({
   name: "PR check",
-  agent: "local:worker",
   instructions: "Check PRs",
   schedule: { every: 60 },
 });
@@ -102,4 +101,20 @@ it("rolls back everything a failed transaction wrote, including nested calls", (
   ).toThrow("apply failed");
   expect(store.list()).toEqual([]);
   expect(store.changes()).toEqual([]);
+});
+
+it("stores generic routines without an agent column and rejects agent selection", () => {
+  const database = new DatabaseSync(":memory:");
+  const store = new RoutineStore(database);
+  const routine = store.create(input, 1);
+  expect(store.get(routine.id)).toEqual(routine);
+  expect(
+    database
+      .prepare("PRAGMA table_info(routines)")
+      .all()
+      .map((row) => row.name),
+  ).not.toContain("agent");
+  expect(() =>
+    routineInputSchema.parse({ ...input, agent: "persona" }),
+  ).toThrow();
 });

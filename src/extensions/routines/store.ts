@@ -6,8 +6,6 @@ import { scheduleSchema } from "./schedule.ts";
 export const routineInputSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
-    /** Worker agent that runs it, for example `mjrmyr/myriad:swe`. */
-    agent: z.string().min(1),
     /** The brief each run starts with. */
     instructions: z.string().trim().min(1).max(64_000),
     schedule: scheduleSchema,
@@ -22,7 +20,7 @@ export const routineInputSchema = z
   })
   .strict();
 export type RoutineInput = z.input<typeof routineInputSchema>;
-/** Validated routine fields, with defaults applied and the agent resolved. */
+/** Validated routine fields, with defaults applied. */
 export type RoutineFields = z.output<typeof routineInputSchema>;
 export interface Routine extends RoutineFields {
   id: number;
@@ -86,7 +84,6 @@ function changeOf(row: unknown): RoutineChange {
 const routineRow = z.object({
   id: z.number(),
   name: z.string(),
-  agent: z.string(),
   instructions: z.string(),
   schedule: z.string(),
   thread: z.string(),
@@ -106,7 +103,6 @@ function routineOf(row: unknown): Routine {
   return {
     id: parsed.id,
     name: parsed.name,
-    agent: parsed.agent,
     instructions: parsed.instructions,
     schedule: scheduleSchema.parse(JSON.parse(parsed.schedule)),
     thread: parsed.thread,
@@ -133,7 +129,6 @@ export class RoutineStore {
     database.exec(`CREATE TABLE IF NOT EXISTS routines (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
-      agent TEXT NOT NULL,
       instructions TEXT NOT NULL,
       schedule TEXT NOT NULL,
       thread TEXT NOT NULL,
@@ -196,7 +191,7 @@ export class RoutineStore {
   create(input: RoutineFields, now: number): Routine {
     const { lastInsertRowid } = this.database
       .prepare(
-        "INSERT INTO routines (name, agent, instructions, schedule, thread, timeout_minutes, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO routines (name, instructions, schedule, thread, timeout_minutes, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       )
       .run(...this.values(input), now);
     return { ...input, id: Number(lastInsertRowid), updatedAt: now };
@@ -205,7 +200,7 @@ export class RoutineStore {
   replace(id: number, input: RoutineFields, now: number): boolean {
     const { changes } = this.database
       .prepare(
-        "UPDATE routines SET name = ?, agent = ?, instructions = ?, schedule = ?, thread = ?, timeout_minutes = ?, enabled = ?, updated_at = ? WHERE id = ?",
+        "UPDATE routines SET name = ?, instructions = ?, schedule = ?, thread = ?, timeout_minutes = ?, enabled = ?, updated_at = ? WHERE id = ?",
       )
       .run(...this.values(input), now, id);
     return changes > 0;
@@ -302,7 +297,6 @@ export class RoutineStore {
   private values(input: RoutineFields) {
     return [
       input.name,
-      input.agent,
       input.instructions,
       JSON.stringify(input.schedule),
       input.thread,

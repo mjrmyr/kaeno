@@ -50,6 +50,14 @@ it("replays a pending router run with its original assigned skill without a cata
     const hanging = hangingResponse();
     faux.setResponses([hanging.response]);
     const first = await openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(path),
       models,
       assistant: {
@@ -100,6 +108,14 @@ it("replays a pending router run with its original assigned skill without a cata
     ]);
     // No agent factory, no skill catalog, no sources and no WORK. Only the catalog-free native reader.
     const core = await openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(path),
       models,
       assistant: { model, instructions: "Future conversations", tools: [] },
@@ -146,6 +162,14 @@ it("keeps explicit tools empty and presents assigned guidance inline without gra
     },
   ]);
   const core = await openKaeno({
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     storage: new MemoryStorage(),
     models,
     assistant: {
