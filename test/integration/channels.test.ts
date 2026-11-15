@@ -35,6 +35,14 @@ it("starts channels before scheduling resumes and aborts before reverse cleanup"
     };
   }
   const core = await openKaeno({
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     storage: new MemoryStorage(),
     models: createModels(),
     assistant,
@@ -56,6 +64,14 @@ it("cleans up started channels and extensions when a later channel fails to star
   const events: string[] = [];
   await expect(
     openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: new MemoryStorage(),
       models: createModels(),
       assistant,
@@ -108,6 +124,14 @@ it("recovers Telegram state after removing its empty durable extension registrat
   const path = join(directory, "core.sqlite");
   try {
     const original = await openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(path),
       models: createModels(),
       assistant,
@@ -124,6 +148,14 @@ it("recovers Telegram state after removing its empty durable extension registrat
       await original.close();
     }
     const recovered = await openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(path),
       models: createModels(),
       assistant,

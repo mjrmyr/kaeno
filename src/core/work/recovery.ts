@@ -23,14 +23,9 @@ export async function assertSavedWorkFits(
       const saved = z
         .object({
           plan: z.unknown(),
-          environment: z.string().nullable().optional(),
+          environment: z.string().nullable(),
         })
         .parse(record.input);
-      if (saved.environment === undefined) {
-        throw new Error(
-          "Saved WORK has no execution environment identity; drain it with the previous release before upgrading",
-        );
-      }
       if (saved.environment !== (settings.environment?.identity ?? null)) {
         throw new Error(
           "Execution environment changed; restore the previous backend/target and finish or cancel this work before switching",
@@ -66,10 +61,8 @@ export async function validateSavedBindings(
     const plan = readPlan(
       z.object({ plan: z.unknown() }).parse(record.input).plan,
     );
-    for (const agent of Object.values(plan.agents)) {
-      for (const binding of agent.setup.bindings ?? []) {
-        validate(binding);
-      }
+    for (const binding of plan.setup.bindings ?? []) {
+      validate(binding);
     }
   }
 }

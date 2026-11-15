@@ -71,6 +71,14 @@ it("another thread sees preferences in full and memories by title, and reads a b
   ]);
   const memory = store();
   const core = await openKaeno({
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "Assist", tools: [...MEMORY_TOOLS] },
@@ -131,7 +139,6 @@ it("a work report cannot plant a memory", async () => {
               {
                 trigger: "t1",
                 kind: "accept",
-                agent: "worker",
                 title: "Check",
                 ack: "On it.",
               },
@@ -152,13 +159,7 @@ it("a work report cannot plant a memory", async () => {
     },
     extensions: [memoryExtension(saved)],
     work: {
-      agents: [
-        {
-          id: "worker",
-          description: "Checks things",
-          setup: { model, instructions: "WORKER", tools: ["report"] },
-        },
-      ],
+      setup: { model, instructions: "WORKER", tools: ["report"] },
       tools: ["report"],
     },
   });
@@ -174,6 +175,14 @@ it("a work report cannot plant a memory", async () => {
 
 it("the HTTP API lists the index, reads, edits and forgets entries", async () => {
   const core = await openKaeno({
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     storage: new MemoryStorage(),
     models: createModels(),
     assistant: { model, instructions: "Assist" },

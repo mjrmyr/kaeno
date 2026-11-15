@@ -30,9 +30,8 @@ import {
 } from "./model.ts";
 import {
   assertPlanFits,
-  planFor,
   readPlan,
-  resolveAgentId,
+  WORKER_ID,
   storedPlan,
   type WorkPlan,
 } from "./plan.ts";
@@ -66,7 +65,6 @@ interface WorkCommands {
       owner: ConversationId;
       key: string;
       ticket: string;
-      agent: string;
       title: string;
       content: UserInput;
       conversation: ConversationId;
@@ -82,22 +80,6 @@ export function createWorkCommands(
   task: WorkTask,
 ): WorkCommands {
   const maxActive = settings.maxActive ?? 32;
-  /** Pure: the root plan for a requested agent, from the agents loaded at startup. */
-  function prepareRootPlan(requested: string): WorkPlan {
-    const agents = settings.agents;
-    if (agents.length === 0) {
-      throw new Error(
-        "No worker agents are configured. Configure at least one available agent before starting work.",
-      );
-    }
-    return planFor(
-      resolveAgentId(
-        requested,
-        agents.map((agent) => agent.id),
-      ),
-      agents,
-    );
-  }
   /**
    * Admit one WORK started by `conversationId`. `key` is the idempotency key: a replayed admission
    * finds its work; separate keys start separate work.
@@ -109,7 +91,6 @@ export function createWorkCommands(
       parent: WorkParent;
       caller: Readonly<WorkScopeState> | undefined;
       key: string;
-      agent: string;
       title: string;
       brief: UserInput;
       conversation: WorkConversation;
@@ -117,16 +98,11 @@ export function createWorkCommands(
     },
     context: Context,
   ): Promise<TaskId<WorkResult>> {
-    const { conversationId, parent, caller, key, agent, title, brief } =
-      request;
+    const { conversationId, parent, caller, key, title, brief } = request;
     const isRoot = parent.kind === "ticket";
-    // A replayed call that already launched its work keeps it; a new root plan is prepared outside
-    // the admission transaction from the agents loaded at startup, then saved inside it.
     const launched = (
       await runtime.snapshot(WorkIndex, conversationId, context)
     )?.launches[key];
-    const rootPlan =
-      launched === undefined && isRoot ? prepareRootPlan(agent) : undefined;
     const capacity =
       launched === undefined
         ? await settings.environment?.capacity?.(context)
@@ -141,14 +117,9 @@ export function createWorkCommands(
         return existing;
       }
       let plan: WorkPlan;
-      let agentId: string;
       let depth: number;
       if (isRoot) {
-        if (!rootPlan) {
-          throw new Error("Work launch changed during admission; retry");
-        }
-        plan = rootPlan;
-        agentId = rootPlan.root;
+        plan = { setup: settings.setup };
         depth = 1;
       } else {
         if (!caller) {
@@ -160,7 +131,6 @@ export function createWorkCommands(
             "This WORK is at the maximum nesting depth and cannot start child work",
           );
         }
-        agentId = resolveAgentId(agent, Object.keys(plan.agents));
         depth = caller.depth + 1;
       }
       assertPlanFits(plan, settings.surface());
@@ -197,7 +167,7 @@ export function createWorkCommands(
           brief: workBriefSchema.parse(
             copyJson(brief, { omitUndefinedProperties: true }),
           ),
-          agent: agentId,
+          agent: WORKER_ID,
           depth,
           maxDepth: caller?.maxDepth ?? settings.maxDepth,
           parent: jsonValueSchema.parse(
@@ -230,14 +200,13 @@ export function createWorkCommands(
   const start = defineTool({
     name: START_WORK,
     description:
-      "Start a child WORK agent. Returns immediately; its messages and final report arrive later as messages. Pick an agent listed in your instructions and give a complete, self-contained brief.",
+      "Start a generic child worker. Returns immediately; its messages and final report arrive later as messages. Give a complete, self-contained brief and specify any skills the task needs.",
     parameters: Type.Object({
-      agent: Type.String({ description: "Agent ID from your instructions" }),
       title: Type.String({ minLength: 1, maxLength: 160 }),
       brief: Type.String({ minLength: 1, maxLength: 64000 }),
     }),
     replay: "safe",
-    execute: async ({ agent, title, brief }, api, context) => {
+    execute: async ({ title, brief }, api, context) => {
       const caller = await requireWorkCaller(api, context);
       // The tool call is the idempotency key: a replayed call finds its work.
       const id = await launchWork(
@@ -247,7 +216,6 @@ export function createWorkCommands(
           parent: { kind: "work", conversationId: api.conversationId },
           caller,
           key: String(api.taskId),
-          agent,
           title,
           brief,
           conversation: { kind: "owned" },
@@ -259,10 +227,10 @@ export function createWorkCommands(
         content: [
           {
             type: "text",
-            text: `Started work #${id}: ${title} (agent ${agent}). Its messages and report arrive later as messages. End your turn when you have nothing else to do.`,
+            text: `Started work #${id}: ${title}. Its messages and report arrive later as messages. End your turn when you have nothing else to do.`,
           },
         ],
-        details: { workId: id, agent },
+        details: { workId: id },
       };
     },
   });
@@ -540,7 +508,6 @@ export function createWorkCommands(
           parent: { kind: "ticket", ticket: request.ticket },
           caller: undefined,
           key: `ticket:${request.key}`,
-          agent: request.agent,
           title: request.title,
           brief: request.content,
           conversation: { kind: "ticket", id: request.conversation },

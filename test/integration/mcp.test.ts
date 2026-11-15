@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
@@ -584,6 +584,14 @@ it("runs through the durable harness, recovers saved tools after restart and ref
   const path = join(target.directory, "saved.sqlite");
   const extension = installed.extensions[0].runtime;
   const options = {
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     models,
     assistant: {
       model: { provider: "faux", modelId: "faux-1" },
@@ -680,6 +688,14 @@ it("harness close aborts an in-flight MCP invocation and reverse cleanup can fin
     }),
   ]);
   const core = await openKaeno({
+    work: {
+      setup: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "WORKER",
+        tools: [],
+      },
+      tools: [],
+    },
     storage: await openNodeSqliteStorage(
       join(target.directory, "close.sqlite"),
     ),
@@ -867,6 +883,14 @@ it("failed harness startup closes the MCP lifecycle without starting any network
   const before = target.state.initialized;
   await expect(
     openKaeno({
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
       storage: await openNodeSqliteStorage(
         join(target.directory, "failed.sqlite"),
       ),
@@ -894,21 +918,11 @@ it("failed harness startup closes the MCP lifecycle without starting any network
 it("composes actual assistant/worker policy; tools removed from the config leave the WORK ceiling", async () => {
   const target = await fixture();
   let installed = await target.install();
-  await mkdir(join(target.directory, "agents"), { recursive: true });
-  for (const name of ["assistant", "worker"]) {
-    await writeFile(
-      join(target.directory, "agents", `${name}.md`),
-      `---\nname: ${name}\ndescription: fixture\nmodel: faux/faux-1\n${name === "assistant" ? "tools: [demo_read]\n" : ""}---\nFixture instructions`,
-    );
-  }
   const configFile = join(target.directory, "environment.json");
   await writeFile(
     configFile,
     JSON.stringify({
       sourceDirectory: "sources",
-      localDefinitions: { agents: [{ alias: "local", directory: "agents" }] },
-      kaeno: "local:assistant",
-      workers: ["local:worker"],
     }),
   );
   async function compose() {
@@ -924,6 +938,7 @@ it("composes actual assistant/worker policy; tools removed from the config leave
           defaults: [
             ...base.assistant.defaults,
             ...installed.policy.assistant.defaults,
+            ...installed.policy.assistant.available,
           ],
         },
         worker: {
@@ -942,15 +957,11 @@ it("composes actual assistant/worker policy; tools removed from the config leave
   let configuration = await compose();
   expect(configuration.assistant.tools).toContain("demo_read");
   expect(configuration.assistant.tools).not.toContain("demo_write");
-  expect(configuration.work.agents[0].setup.tools).toContain("demo_write");
+  expect(configuration.work.setup.tools).toContain("demo_write");
   await target.configure([{ upstream: "read", readOnly: true }]);
   installed = await target.install();
   configuration = await compose();
   expect(configuration.work.tools).not.toContain("demo_write");
-  expect(configuration.work.agents[0].setup.tools).not.toContain("demo_write");
-  await writeFile(
-    join(target.directory, "agents", "assistant.md"),
-    "---\nname: assistant\ndescription: fixture\nmodel: faux/faux-1\ntools: [demo_write]\n---\nFixture",
-  );
-  await expect(compose()).rejects.toThrow(/demo_write/);
+  expect(configuration.work.setup.tools).not.toContain("demo_write");
+  expect(configuration.assistant.tools).not.toContain("demo_write");
 });
