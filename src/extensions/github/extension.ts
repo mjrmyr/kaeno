@@ -755,6 +755,12 @@ export function githubExtension(
       },
     ],
     runtime: {
+      proactiveTools: [
+        "github_checkout",
+        "github_publish",
+        "github_fetch",
+        ...GITHUB_READ_TOOLS,
+      ],
       durable: defineExtension({
         name: GITHUB_EXTENSION,
         tools: [

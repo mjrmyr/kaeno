@@ -22,7 +22,10 @@ import {
   githubConversationAdapter,
   type GitHubConversationTransport,
 } from "../../src/channels/github/index.ts";
-import { parseTaskId } from "../../src/core/durable/index.ts";
+import {
+  parseTaskId,
+  parseConversationId,
+} from "../../src/core/durable/index.ts";
 import { loadGitHub } from "../../src/host/composition/index.ts";
 
 const secret = "a-secret-with-at-least-thirty-two-characters";
@@ -74,6 +77,7 @@ function decode(
 async function open(
   channel: ReturnType<typeof githubChannel>,
   storage: Storage = new MemoryStorage(),
+  proactive = false,
 ): Promise<Kaeno> {
   const models = createModels();
   const faux = fauxProvider();
@@ -89,6 +93,9 @@ async function open(
     models,
     assistant: setup,
     channels: [channel],
+    ...(proactive
+      ? { proactive: { tools: [] }, sources: { github: "candidate" as const } }
+      : {}),
     work: { setup, tools: [] },
   });
 }
@@ -153,6 +160,11 @@ it("keeps unrelated owner activity observational; stores complete body for bound
     expect((await core.router.trigger(observed.id, context)).authority).toBe(
       "none",
     );
+    // A validated destination is evidence, not owner authority; approved rules
+    // can use it without manufacturing a channel route from event prose.
+    expect(
+      (await core.router.trigger(observed.id, context)).route?.channel,
+    ).toBe("github");
     const body = `@kaeno[bot] ${"x".repeat(6000)} EXACT-TAIL`;
     const admitted = await ingest(core, channel, payload(body), "request");
     const trigger = await core.router.trigger(admitted.id, context);
@@ -312,6 +324,18 @@ it("host loadGitHub returns the real injected channel and removes direct worker 
     expect(
       composed.extension.runtime?.durable.tools?.map((tool) => tool.name),
     ).toContain("github_publish");
+    expect(composed.extension.runtime?.proactiveTools).toContain(
+      "github_get_pull_request",
+    );
+    expect(composed.extension.runtime?.proactiveTools).toContain(
+      "github_publish",
+    );
+    expect(composed.extension.runtime?.proactiveTools).not.toContain(
+      "github_list_repositories",
+    );
+    expect(composed.extension.runtime?.proactiveTools).not.toContain(
+      "github_comment",
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -540,6 +564,118 @@ it("retains signed canonical EventFacts and deliberately ignores comment edits/d
         ),
       ).toBeNull();
     }
+  } finally {
+    await core.close();
+  }
+});
+
+it("admits a signed non-owner observation only under an approved numeric rule and pins its original destination", async () => {
+  const send = vi.fn<GitHubConversationTransport["send"]>(async () => ({
+    externalId: "91",
+    url: "https://github.com/receipt/91",
+  }));
+  const channel = githubChannel({ ...config, secret, transport: { send } });
+  const core = await open(channel, new MemoryStorage(), true);
+  try {
+    await core.harness.commit(async (tx) => {
+      await core.router.proposePolicy(tx, {
+        id: "github-rule-change",
+        rule: "github-observation",
+        expectedRevision: 0,
+        input: {
+          scope: {
+            sources: ["github"],
+            kinds: ["issue_comment.created"],
+            resources: [{ namespace: "github.repository", id: "34" }],
+            allowNone: true,
+          },
+          instructions: "Inspect this issue only",
+          agent: "kaeno:worker",
+          effects: { publishProposal: false, notify: "result" },
+          budget: {
+            maxConcurrent: 1,
+            maxRunsPerHour: 1,
+            maxRuntimeMs: 10000,
+            maxEventAgeMs: 10000,
+          },
+        },
+      });
+      await core.router.approvePolicy(tx, "github-rule-change");
+      await core.router.setPolicyMode(tx, {
+        rule: "github-observation",
+        expectedRevision: 1,
+        mode: "auto",
+      });
+    }, context);
+    const value = payload("Please inspect", { ...user, id: 99 });
+    value.comment.updated_at = new Date().toISOString();
+    const received = await ingest(core, channel, value, "rule-observation");
+    const decision = await core.harness.commit(
+      (tx) =>
+        core.router.assessCandidate(tx, {
+          trigger: received.id,
+          rule: "github-observation",
+          revision: 1,
+          kind: "accept",
+          reason: "Approved scope",
+        }),
+      context,
+    );
+    expect(decision.kind).toBe("accept");
+    expect((await core.router.trigger(received.id, context)).authority).toBe(
+      "none",
+    );
+    if (!decision.ticket) {
+      throw new Error("Expected admitted ticket");
+    }
+    const ticket = await core.router.ticket(decision.ticket, context);
+    expect(
+      await core.router.effectiveAuthorization(
+        parseConversationId(ticket.conversation),
+        context,
+      ),
+    ).toMatchObject({
+      active: true,
+      resources: [{ namespace: "github.repository", id: "34" }],
+      effects: { publishProposal: false },
+    });
+    await core.harness.commit(
+      (tx) =>
+        core.router.receive(tx, {
+          key: "later-system-route",
+          source: "github",
+          threads: ["github:owner/private#12"],
+          actor: "ci",
+          authority: "system",
+          content: "Observation",
+          route: {
+            channel: "github",
+            address: JSON.stringify({
+              version: 1,
+              repositoryId: 34,
+              kind: "review-reply",
+              pullRequest: 12,
+              rootCommentId: 99,
+            }),
+          },
+        }),
+      context,
+    );
+    await core.harness.commit(
+      (tx) =>
+        core.router.reply(tx, {
+          to: ticket.id,
+          text: "Scoped result",
+          key: "rule-result",
+        }),
+      context,
+    );
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0]?.[0].target).toMatchObject({
+      kind: "issue-comment",
+      repositoryId: 34,
+      issue: 12,
+    });
   } finally {
     await core.close();
   }

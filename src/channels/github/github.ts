@@ -101,7 +101,7 @@ export function githubChannel(
           ...draft,
           threads,
           authority: owner ? "owner" : "none",
-          ...(verified.target && owner
+          ...(verified.target
             ? {
                 route: {
                   channel: "github",

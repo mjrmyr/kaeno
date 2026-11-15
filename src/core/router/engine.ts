@@ -1122,6 +1122,12 @@ export class Engine {
       ) {
         thread = human.threads[0];
         route = human.route; // Preserve the exact inline destination, not the thread cache.
+      } else if (ticket.mandate && !human) {
+        // A rule-authorized observation has a validated causal destination too;
+        // later observations must not redirect it through a mutable thread cache.
+        const origin = await tx.doc(TriggerDoc, ticket.origin, null);
+        thread = origin.threads[0];
+        route = origin.route;
       } else {
         thread = own?.route ? own.key : ticket.replyThread;
         route = (await tx.doc(ThreadDoc, thread, thread)).route;
