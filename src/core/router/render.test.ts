@@ -30,6 +30,7 @@ const ticket = {
   conversation: 9,
   ownThread: "telegram:1/topic:5",
   followed: [],
+  owed: [],
   systemWakes: 0,
   replyThread: "telegram:1",
   status: "running" as const,
@@ -78,7 +79,7 @@ it("keeps images of a trigger as image blocks", () => {
 
 it("renders a report with its ticket's thread, and recalls a thread newest first", () => {
   expect(renderReport(ticket, ticket.reports[0])).toBe(
-    '<report ticket="k2" title="Flights" state="waiting" thread="telegram:1/topic:5">\nWhich date?\n</report>',
+    '<report ticket="k2" title="Flights" state="waiting" thread="telegram:1/topic:5" at="1970-01-01T00:00:00.000Z">\nWhich date?\n</report>',
   );
   const recalled = recallThread(
     {
@@ -115,8 +116,10 @@ it("continues a long report from the ticket's recall pointer", () => {
       },
     ],
   };
-  expect(recallTicket(long, undefined, [], 0, 10)).toContain(
+  expect(recallTicket(long, undefined, [], 0, 0, 10)).toContain(
     `${"a".repeat(10)}… [5 more characters: recall k2 offset=10]`,
   );
-  expect(recallTicket(long, undefined, [], 10, 10)).toContain("- ready: bbbbb");
+  expect(recallTicket(long, undefined, [], 0, 10, 10)).toContain(
+    "- ready (just now): bbbbb",
+  );
 });
