@@ -433,6 +433,7 @@ export function createWorkCommands(
     api: ToolExecutionApi,
     text: string,
     context: Context,
+    internal?: true,
   ): Promise<ToolReply> {
     const toParentWork = await api.commit(async (tx) => {
       const { scope, workId, title, parent } = await liveCaller(api, tx);
@@ -444,6 +445,7 @@ export function createWorkCommands(
           key: `${workId}:progress:${api.taskId}`,
           state: "progress",
           text,
+          internal,
         });
         return undefined;
       }
@@ -505,7 +507,7 @@ export function createWorkCommands(
   const report = defineTool({
     name: REPORT,
     description:
-      "Report on your ticket to Kaeno's router, which tells the owner. state=progress is an internal nonblocking update. state=answer with answerTo=the forwarded owner message ID delivers an answer to the owner without ending your work. state=waiting asks the owner a question and state=blocked names an obstacle you cannot remove: both end your turn, and the answer arrives as a message. state=dropped means the request needs nothing and ends the ticket; then give a one-line final answer. state=quiet means a system event that woke you needs no action: nobody is told and the ticket stays open; then give a one-line final answer.",
+      "Report on your ticket to Kaeno's router, which tells the owner. state=progress is an internal nonblocking update; while owner input is unanswered, explicitly set internal=true for unrelated progress or send state=answer instead. state=answer with answerTo=the forwarded owner message ID delivers your text verbatim to the owner without ending your work (respect channel length limits). state=waiting asks the owner a question and state=blocked names an obstacle you cannot remove: both end your turn, and the answer arrives as a message. state=dropped means the request needs nothing and ends the ticket; then give a one-line final answer. state=quiet means a system event that woke you needs no action: nobody is told and the ticket stays open; then give a one-line final answer.",
     parameters: Type.Object({
       state: Type.Union([
         Type.Literal("answer"),
@@ -516,6 +518,12 @@ export function createWorkCommands(
         Type.Literal("quiet"),
       ]),
       text: Type.String({ minLength: 1, maxLength: 16000 }),
+      internal: Type.Optional(
+        Type.Literal(true, {
+          description:
+            "Explicitly keep unrelated progress silent despite unanswered owner input. Only for state=progress.",
+        }),
+      ),
       answerTo: Type.Optional(
         Type.String({
           description: "Forwarded owner message ID, required for state=answer",
@@ -523,7 +531,10 @@ export function createWorkCommands(
       ),
     }),
     replay: "safe",
-    execute: ({ state, text, answerTo }, api, context) => {
+    execute: ({ state, text, answerTo, internal }, api, context) => {
+      if (state !== "progress" && internal !== undefined) {
+        throw new Error("Only progress may be explicitly internal");
+      }
       if (state !== "answer" && answerTo !== undefined) {
         throw new Error("Only an answer report may specify answerTo");
       }
@@ -545,7 +556,7 @@ export function createWorkCommands(
             return reply("Answer sent to the owner. Keep working.");
           }, context);
         case "progress":
-          return sendProgress(api, text, context);
+          return sendProgress(api, text, context, internal);
         case "dropped":
         case "quiet":
           return finishWithout(state, api, context);

@@ -140,6 +140,7 @@ export interface Reported {
   text: string;
   handedOff?: boolean;
   answerTo?: string;
+  internal?: true;
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -546,11 +547,22 @@ export class Engine {
       const trigger = await tx.doc(TriggerDoc, request.to, null);
       thread = trigger.threads[0];
       route = trigger.route;
-      if (trigger.requestId !== undefined && !trigger.disposition) {
+      if (
+        trigger.requestId !== undefined &&
+        (!trigger.disposition ||
+          trigger.disposition.kind === "attach" ||
+          trigger.disposition.kind === "passed")
+      ) {
         requestId = trigger.requestId;
       }
       trigger.disposition ??= { kind: "reply", at: this.now() };
       ticketId = trigger.disposition.tickets?.[0] ?? null;
+      for (const id of trigger.disposition.tickets ?? []) {
+        const ticket = await tx.doc(TicketDoc, id, null);
+        ticket.unanswered = ticket.unanswered?.filter(
+          (id) => id !== trigger.id,
+        );
+      }
     } else if (/^k[0-9]+$/.test(request.to)) {
       const ticket = await tx.doc(TicketDoc, request.to, null);
       ticketId = ticket.id;
@@ -606,6 +618,10 @@ export class Engine {
       if (!ticket.answerable.includes(basis)) {
         ticket.answerable.push(basis);
         trim(ticket.answerable, LIMITS.recentRouter);
+      }
+      ticket.unanswered ??= [];
+      if (!ticket.unanswered.includes(basis)) {
+        ticket.unanswered.push(basis);
       }
       trigger.disposition ??= {
         kind: "attach",
@@ -743,7 +759,8 @@ export class Engine {
     if (reported.state === "answer") {
       if (
         !reported.answerTo ||
-        !ticket.answerable?.includes(reported.answerTo)
+        (!ticket.answerable?.includes(reported.answerTo) &&
+          !ticket.unanswered?.includes(reported.answerTo))
       ) {
         throw new Error(
           "An answer must reference an owner message forwarded to this ticket",
@@ -751,6 +768,20 @@ export class Engine {
       }
     } else if (reported.answerTo !== undefined) {
       throw new Error("Only an answer report may specify answerTo");
+    }
+    if (reported.internal !== undefined && reported.state !== "progress") {
+      throw new Error("Only progress may be explicitly internal");
+    }
+    if (
+      reported.state === "progress" &&
+      ticket.unanswered?.length &&
+      !reported.internal
+    ) {
+      throw new Error(
+        `Owner input awaiting an answer: ${ticket.unanswered.join(", ")}. ` +
+          "Answer with state=answer and answerTo=<owner message ID>. " +
+          "If this is genuinely unrelated progress, retry with internal=true; it will not answer the owner.",
+      );
     }
     const now = this.now();
     const quiet =
@@ -784,6 +815,31 @@ export class Engine {
         await this.idleOrWake(tx, ticket);
       }
       await this.pumpAfterCommit(tx);
+    }
+    if (state === "answer" && reported.answerTo) {
+      // Resolving an old pending input makes it recent history again, including
+      // for a fresh tool call retry after the answer's delivery was admitted.
+      ticket.answerable ??= [];
+      if (!ticket.answerable.includes(reported.answerTo)) {
+        ticket.answerable.push(reported.answerTo);
+        trim(ticket.answerable, LIMITS.recentRouter);
+      }
+      // The correlated answer is already owner-facing. Persist delivery in the
+      // same transaction instead of relying on another model turn to relay it.
+      await this.reply(tx, {
+        to: reported.answerTo,
+        text: reported.text,
+        key: `answer:${ticket.id}:${reported.answerTo}`,
+      });
+      ticket.unanswered = ticket.unanswered?.filter(
+        (id) => id !== reported.answerTo,
+      );
+      await this.note(
+        tx,
+        `report:${reported.key}`,
+        renderReport(ticket, report),
+      );
+      return;
     }
     if (state === "progress" || state === "dropped" || quiet) {
       await this.note(
@@ -1179,6 +1235,10 @@ export class Engine {
         if (!ticket.answerable.includes(trigger.id)) {
           ticket.answerable.push(trigger.id);
           trim(ticket.answerable, LIMITS.recentRouter);
+        }
+        ticket.unanswered ??= [];
+        if (!ticket.unanswered.includes(trigger.id)) {
+          ticket.unanswered.push(trigger.id);
         }
       }
     }

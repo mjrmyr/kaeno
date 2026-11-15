@@ -210,6 +210,7 @@ export interface WorkReports {
       text: string;
       handedOff?: boolean;
       answerTo?: string;
+      internal?: true;
     },
   ): Promise<void>;
   ended(tx: Tx, ticket: string, workId: TaskId): Promise<void>;

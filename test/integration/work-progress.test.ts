@@ -18,7 +18,9 @@ import { expect, it, vi } from "vitest";
 import {
   openKaeno,
   type WorkEnvironment,
+  type ChannelRoute,
 } from "../../src/core/application/index.ts";
+import { LIMITS, TicketDoc } from "../../src/core/router/index.ts";
 import { listWork, WorkScope } from "../../src/core/work/index.ts";
 import {
   assignment,
@@ -65,6 +67,7 @@ async function fixture(options: {
   const release = vi.fn<WorkEnvironment["release"]>();
   const routerBatches: string[] = [];
   const routerResults: string[] = [];
+  const sent: { route: ChannelRoute; text: string; thread: string }[] = [];
   const hold = defineTool({
     name: "hold",
     description: "Keep WORK executing while it is inspected",
@@ -111,6 +114,17 @@ async function fixture(options: {
       tools: [...ROUTER_ASSISTANT_TOOLS],
     },
     extensions: [{ durable: defineExtension({ name: "hold", tools: [hold] }) }],
+    channels: [
+      {
+        delivery: {
+          channel: "test",
+          maxWords: 100,
+          send: async (route, text, thread) => {
+            sent.push({ route, text, thread });
+          },
+        },
+      },
+    ],
     work: {
       agents: [
         {
@@ -171,6 +185,7 @@ async function fixture(options: {
     release,
     routerBatches,
     routerResults,
+    sent,
   };
 }
 
@@ -471,7 +486,7 @@ it("routes child progress to its WORK parent without stopping the child", async 
   }
 });
 
-it.each(["router-forwarded", "direct-thread"])(
+it.each(["router-forwarded", "router-attached", "direct-thread"])(
   "delivers a %s owner-requested answer while ordinary progress stays internal and WORK keeps running",
   async (path) => {
     let turn = 0;
@@ -483,22 +498,20 @@ it.each(["router-forwarded", "direct-thread"])(
     const lifecycle = await fixture({
       hold: () =>
         ++holds === 1 ? initialStep.promise : continuingStep.promise,
+      // Deliberately never relay reports: delivery must not depend on a model turn.
       router: (batch) => {
-        if (
-          batch.includes("How many workers?") &&
-          !batch.includes('state=\\"answer\\"')
-        ) {
-          return call("message_ticket", {
-            ticket: "k1",
-            text: "How many workers?",
-            basis: ownerTrigger,
-          });
-        }
-        if (batch.includes('state=\\"answer\\"')) {
-          return call("reply", {
-            to: ownerTrigger,
-            text: "Three workers, one testing and two implementing.",
-          });
+        if (batch.includes("How many workers?")) {
+          return path === "router-attached"
+            ? call("route", {
+                items: [
+                  { trigger: ownerTrigger, kind: "attach", ticket: "k1" },
+                ],
+              })
+            : call("message_ticket", {
+                ticket: "k1",
+                text: "How many workers?",
+                basis: ownerTrigger,
+              });
         }
         return answer("ACK");
       },
@@ -511,17 +524,27 @@ it.each(["router-forwarded", "direct-thread"])(
           delivered.push(JSON.stringify(request.messages));
           return call("report", {
             state: "progress",
-            text: "Still implementing",
+            text: "Three workers, one testing and two implementing.",
           });
         }
         if (turn === 3) {
+          expect(JSON.stringify(request.messages.at(-1))).toContain(
+            "Owner input awaiting an answer: t2",
+          );
+          return call("report", {
+            state: "progress",
+            internal: true,
+            text: "Still implementing",
+          });
+        }
+        if (turn === 4) {
           return call("report", {
             state: "answer",
             answerTo: ownerTrigger,
             text: "Three workers, one testing and two implementing.",
           });
         }
-        if (turn === 4) {
+        if (turn === 5) {
           return call("hold", {});
         }
         return answer("Done");
@@ -533,10 +556,27 @@ it.each(["router-forwarded", "direct-thread"])(
       expect(await lifecycle.inspect()).toMatchObject({ status: "running" });
       // receive enqueues dispatch after commit; hold the expected next ID before it runs.
       ownerTrigger = "t2";
-      const received = await receive(lifecycle.core, "How many workers?", {
-        key: "owner-question",
-        ...(path === "direct-thread" ? { thread: "test:ticket:progress" } : {}),
-      });
+      const thread =
+        path === "direct-thread" ? "test:ticket:progress" : "test:chat";
+      const ownerRoute = {
+        channel: "test",
+        address: "owner-chat",
+        replyTo: "question-message",
+      };
+      const received = await lifecycle.core.harness.commit(
+        (tx) =>
+          lifecycle.core.router.receive(tx, {
+            key: "owner-question",
+            source: "test",
+            threads: [thread],
+            actor: "owner",
+            authority: "owner",
+            content: "How many workers?",
+            requestId: "owner-question",
+            route: ownerRoute,
+          }),
+        context,
+      );
       expect(received.id).toBe(ownerTrigger);
       await vi.waitFor(async () =>
         expect(
@@ -548,10 +588,20 @@ it.each(["router-forwarded", "direct-thread"])(
         expect(lifecycle.entered).toHaveBeenCalledTimes(2),
       );
       await vi.waitFor(async () =>
-        expect(await replies(lifecycle.core, received.thread)).toEqual([
+        expect(await replies(lifecycle.core, thread)).toEqual([
           expect.objectContaining({
             text: "Three workers, one testing and two implementing.",
+            requestId: "owner-question",
           }),
+        ]),
+      );
+      await vi.waitFor(() =>
+        expect(lifecycle.sent).toEqual([
+          {
+            route: ownerRoute,
+            text: "Three workers, one testing and two implementing.",
+            thread,
+          },
         ]),
       );
       expect(delivered[0]).toContain(`answerTo=${ownerTrigger}`);
@@ -565,8 +615,8 @@ it.each(["router-forwarded", "direct-thread"])(
       const answerBatches = lifecycle.routerBatches.filter((batch) =>
         batch.includes('state=\\"answer\\"'),
       );
-      expect(answerBatches).toHaveLength(1);
-      expect(answerBatches[0]).toContain('answerTo=\\"t2\\"');
+      expect(answerBatches).toHaveLength(0);
+      expect(ticket.unanswered).toEqual([]);
     } finally {
       initialStep.release();
       continuingStep.release();
@@ -580,6 +630,7 @@ it.each<JsonObject>([
   { state: "answer" },
   { state: "answer", answerTo: "t999" },
   { state: "progress", answerTo: "t1" },
+  { state: "answer", answerTo: "t1", internal: true },
 ])(
   "rejects an uncorrelated or misclassified owner answer (%j)",
   async (report) => {
@@ -612,3 +663,118 @@ it.each<JsonObject>([
     }
   },
 );
+
+it("keeps concurrent owner inputs separate, enforces channel limits, and admits each answer once", async () => {
+  const lifecycle = await fixture({ worker: async () => call("hold", {}) });
+  try {
+    await lifecycle.launch();
+    await vi.waitFor(() => expect(lifecycle.entered).toHaveBeenCalledOnce());
+    const workId = await assignment(lifecycle.core, "k1");
+    const thread = "test:ticket:progress";
+    const ownerRoute = {
+      channel: "test",
+      address: "owner-chat",
+      replyTo: "message-one",
+    };
+    const first = await lifecycle.core.harness.commit(
+      (tx) =>
+        lifecycle.core.router.receive(tx, {
+          key: "first-question",
+          source: "test",
+          threads: [thread],
+          actor: "owner",
+          authority: "owner",
+          content: "First question",
+          route: ownerRoute,
+        }),
+      context,
+    );
+    // Simulate a full resolved history, then drive the real delivery path that
+    // trims it. An outstanding owner input must survive that history eviction.
+    await lifecycle.core.harness.commit(async (tx) => {
+      const ticket = await tx.doc(TicketDoc, "k1", null);
+      ticket.answerable = [
+        first.id,
+        ...Array.from(
+          { length: LIMITS.recentRouter - 1 },
+          (_value, index) => `t${1000 + index}`,
+        ),
+      ];
+    }, context);
+    const second = await receive(lifecycle.core, "Second question", { thread });
+    const afterTrim = await lifecycle.core.router.ticket("k1", context);
+    expect(afterTrim.answerable).not.toContain(first.id);
+    expect(afterTrim.unanswered).toEqual([first.id, second.id]);
+    function report(text: string, answerTo: string, key: string) {
+      return lifecycle.core.harness.commit(
+        (tx) =>
+          lifecycle.core.router.report(tx, {
+            ticket: "k1",
+            workId,
+            key,
+            state: "answer",
+            text,
+            answerTo,
+          }),
+        context,
+      );
+    }
+    await expect(
+      report(Array(101).fill("word").join(" "), first.id, "long"),
+    ).rejects.toThrow("limited to 100 words");
+    expect((await lifecycle.core.router.ticket("k1", context)).reports).toEqual(
+      [],
+    );
+    expect(
+      (await lifecycle.core.router.ticket("k1", context)).unanswered,
+    ).toEqual([first.id, second.id]);
+    await report("First answer", first.id, "first-attempt");
+    await report("First answer", first.id, "fresh-tool-call");
+    await vi.waitFor(() =>
+      expect(lifecycle.sent).toEqual([
+        { route: ownerRoute, text: "First answer", thread },
+      ]),
+    );
+    expect(
+      (await lifecycle.core.router.ticket("k1", context)).unanswered,
+    ).toEqual([second.id]);
+    await expect(
+      lifecycle.core.harness.commit(
+        (tx) =>
+          lifecycle.core.router.report(tx, {
+            ticket: "k1",
+            workId,
+            key: "still-unanswered",
+            state: "progress",
+            text: "Second answer mislabeled as progress",
+          }),
+        context,
+      ),
+    ).rejects.toThrow(second.id);
+    await report("Second answer", second.id, "second-answer");
+    expect(
+      (await lifecycle.core.router.ticket("k1", context)).unanswered,
+    ).toEqual([]);
+    // Normal progress no longer needs an explicit internal marker once answers are sent.
+    await lifecycle.core.harness.commit(
+      (tx) =>
+        lifecycle.core.router.report(tx, {
+          ticket: "k1",
+          workId,
+          key: "normal-progress",
+          state: "progress",
+          text: "Still working",
+        }),
+      context,
+    );
+    await settle(lifecycle.core);
+    expect(
+      (await replies(lifecycle.core, thread)).map((reply) => reply.text),
+    ).toEqual(["First answer", "Second answer"]);
+    expect(lifecycle.sent).toHaveLength(1);
+    expect(await lifecycle.inspect()).toMatchObject({ status: "running" });
+  } finally {
+    lifecycle.busy.release();
+    await lifecycle.core.close();
+  }
+});
