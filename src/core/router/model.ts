@@ -95,7 +95,11 @@ export interface TicketRecord {
   followed: string[];
   replyThread: string;
   status: TicketStatus;
+  /** Monotonic execution identity, independent of bounded display caches. */
+  nextAssignment?: number;
+  executionRevision?: number;
   assignments: {
+    number?: number;
     workId: number;
     startedAt: number;
     endedAt?: number;

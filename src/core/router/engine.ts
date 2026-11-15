@@ -57,6 +57,8 @@ import {
   renderTrigger,
 } from "./render.ts";
 
+import { appendHistory, readHistory } from "./history.ts";
+
 type Ticket = Stored<TicketRecord>;
 type Trigger = Stored<TriggerRecord>;
 
@@ -156,6 +158,13 @@ export class Engine {
     this.delivery = options.delivery;
     this.work = options.work;
     this.dispatchTask = this.defineDispatch();
+  }
+  history(
+    after: number,
+    limit: number,
+    context: Context,
+  ): ReturnType<typeof readHistory> {
+    return readHistory(this.harness(), after, limit, context);
   }
   private now(): number {
     return Date.now();
@@ -263,6 +272,7 @@ export class Engine {
       at: now,
       mode,
     } satisfies Trigger);
+    await appendHistory(tx, { kind: "trigger", trigger: record }, now);
     router.recent.push(id);
     trim(router.recent, LIMITS.recentRouter);
     for (const [index, threadKey] of draft.threads.entries()) {
@@ -354,6 +364,7 @@ export class Engine {
       at: now,
       mode: "explicit",
     } satisfies Trigger);
+    await appendHistory(tx, { kind: "trigger", trigger }, now);
     const thread = await tx.doc(ThreadDoc, request.thread, request.thread);
     thread.createdAt ||= now;
     thread.lastAt = now;
@@ -757,6 +768,18 @@ export class Engine {
       at: now,
       ...(reported.answerTo ? { answerTo: reported.answerTo } : {}),
     };
+    await appendHistory(
+      tx,
+      {
+        kind: "ticket-report",
+        ticket: ticket.id,
+        key: reported.key,
+        workId: reported.workId,
+        report,
+      },
+      now,
+    );
+    ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
     if (!quiet) {
       ticket.reports.push(report);
       trim(ticket.reports, LIMITS.reports);
@@ -935,11 +958,10 @@ export class Engine {
         }, context);
         continue;
       }
-      const number = ticket.assignments.length + 1;
-      const included = ticket.pending.map((input) => input.id);
-      const system =
-        ticket.pending.length > 0 &&
-        ticket.pending.every((input) => input.system);
+      const number = nextAssignment(ticket);
+      const batch = ticket.pending.slice(0, LIMITS.pending);
+      const included = batch.map((input) => input.id);
+      const system = batch.length > 0 && batch.every((input) => input.system);
       let workId: TaskId;
       try {
         workId = await work.launch(
@@ -982,13 +1004,20 @@ export class Engine {
         const current = await tx.doc(TicketDoc, id, null);
         const routerDoc = await tx.doc(RouterDoc);
         routerDoc.queue = routerDoc.queue.filter((value) => value !== id);
-        if (
-          current.status !== "queued" ||
-          current.assignments.length !== number - 1
-        ) {
+        if (current.status !== "queued" || nextAssignment(current) !== number) {
           return;
         }
+        current.nextAssignment = number + 1;
+        current.executionRevision = (current.executionRevision ?? 0) + 1;
+        await appendHistory(tx, {
+          kind: "assignment",
+          ticket: id,
+          number,
+          workId,
+          startedAt: this.now(),
+        });
         current.assignments.push({
+          number,
           workId,
           startedAt: this.now(),
           ...(system ? { system: true } : {}),
@@ -1030,7 +1059,7 @@ export class Engine {
   ): Promise<UserInput> {
     const blocks: Exclude<UserInput, string> = [];
     const first = ticket.assignments.length === 0;
-    for (const input of ticket.pending) {
+    for (const input of ticket.pending.slice(0, LIMITS.pending)) {
       const trigger = input.trigger
         ? await this.harness().snapshot(TriggerDoc, input.trigger, context)
         : undefined;
@@ -1099,6 +1128,8 @@ export class Engine {
       followed: [],
       replyThread: request.replyThread,
       status: "queued",
+      nextAssignment: 1,
+      executionRevision: 1,
       assignments: [],
       pending: [
         {
@@ -1121,6 +1152,17 @@ export class Engine {
         thread.subscribers.push(id);
       }
     }
+    await appendHistory(
+      tx,
+      {
+        kind: "ticket-created",
+        ticket: id,
+        title: ticket.title,
+        origin: ticket.origin,
+        conversation: ticket.conversation,
+      },
+      now,
+    );
     router.open.push(id);
     router.queue.push(id);
     return ticket;
@@ -1152,6 +1194,8 @@ export class Engine {
     if (ticket.status === "ended") {
       return;
     }
+    await appendHistory(tx, { kind: "input", ticket: ticket.id, input });
+    ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
     if (input.trigger) {
       const trigger = await tx.doc(TriggerDoc, input.trigger, null);
       if (trigger.authority === "owner") {
@@ -1203,7 +1247,7 @@ export class Engine {
     }
     if (!ticket.pending.some((value) => value.id === input.id)) {
       ticket.pending.push(input);
-      trim(ticket.pending, LIMITS.pending);
+      // Unconsumed inputs are obligations, not a display cache.
     }
     if (ticket.status === "idle") {
       if (input.system && !(await this.admitSystemWake(tx, ticket))) {
@@ -1265,6 +1309,13 @@ export class Engine {
     by: "owner" | "worker" | "host",
     reason: string,
   ): Promise<void> {
+    await appendHistory(tx, {
+      kind: "transition",
+      ticket: ticket.id,
+      status: "ended",
+      reason,
+    });
+    ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
     ticket.status = "ended";
     ticket.ended = { at: this.now(), by, reason };
     ticket.updatedAt = this.now();
@@ -1667,3 +1718,14 @@ function inputBlocks(
   ];
 }
 export type { Authority };
+
+/** Old records predate counters. Task IDs bound the number of prior Assignments, even after cache trimming. */
+function nextAssignment(ticket: Readonly<Ticket>): number {
+  return (
+    ticket.nextAssignment ??
+    Math.max(
+      ticket.assignments.length,
+      ...ticket.assignments.map((item) => item.workId),
+    ) + 1
+  );
+}
