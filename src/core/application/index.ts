@@ -42,3 +42,6 @@ export type {
   Storage,
   ModelRef,
 } from "@earendil-works/pi-durable";
+
+export { readHistory } from "../router/index.ts";
+export type { HistoryEvent } from "../router/index.ts";
