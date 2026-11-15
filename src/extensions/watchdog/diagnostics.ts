@@ -25,9 +25,9 @@ export const capabilities = {
     description: "main exact managed-job cancellation intent only",
   },
   interruptAssignment: {
-    kind: "unavailable",
-    reason:
-      "No native WORK interruption receipt that proves descendant/job quiescence while retaining ticket and workspace holder fence. stopTicket is not a substitute.",
+    kind: "opt-in",
+    description:
+      "Main native exact Assignment/revision/run interruption intent, disabled by default. Descendant/job and strict root suspend witnesses gate owner-only explicit resume; ticket and root workspace are retained. Watchdog does not automatically invoke it.",
   },
   restartHost: {
     kind: "unavailable",

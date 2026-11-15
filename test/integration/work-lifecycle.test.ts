@@ -23,6 +23,7 @@ import {
   openKaeno,
   type WorkEnvironment,
 } from "../../src/core/application/index.ts";
+import { ApiServer } from "../../src/channels/api/index.ts";
 import { parseConversationId } from "../../src/core/durable/index.ts";
 import { WorkScope, type WorkActivity } from "../../src/core/work/index.ts";
 import {
@@ -58,6 +59,9 @@ async function fixture(
       await cleanupGate;
       throw new Error("DELETE forbidden");
     });
+  const reconcile = vi
+    .fn<WorkEnvironment["reconcile"]>()
+    .mockResolvedValue(undefined);
   const check = vi
     .fn<NonNullable<WorkEnvironment["check"]>>()
     .mockImplementation(async (work) => {
@@ -186,7 +190,7 @@ async function fixture(
         check,
         suspend,
         release,
-        reconcile: async () => {},
+        reconcile,
         executionEnvironment: async () => undefined,
       },
     },
@@ -218,6 +222,7 @@ async function fixture(
     delivered: async () =>
       (await replies(core)).filter((reply) => reply.text === "FINAL DELIVERED"),
     release,
+    reconcile,
     check,
     errors,
     id,
@@ -669,5 +674,215 @@ it("requires child backend cleanup and managed-job stop witnesses before suspend
     jobsPending = false;
     rig.release.mockResolvedValue(undefined);
     await rig.core.close();
+  }
+});
+
+it("reopens a failed-abort pause without replay and accepts resume only with the owner bearer after quiescence", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "kaeno-interruption-"));
+  const database = join(directory, "db.sqlite");
+  const suspend = vi
+    .fn<NonNullable<WorkEnvironment["suspend"]>>()
+    .mockRejectedValue(new Error("backend not stopped"));
+  const first = await fixture(
+    "busy",
+    false,
+    undefined,
+    await openNodeSqliteStorage(database),
+    suspend,
+  );
+  let request: import("../../src/core/supervision/index.ts").NudgeRequest;
+  let receipt: import("../../src/core/supervision/index.ts").ControlReceipt;
+  try {
+    const id = await first.id();
+    await vi.waitFor(() => expect(first.toolStarted()).toBe(true));
+    const ticket = await first.core.router.ticket("k1", context);
+    const conversation = parseConversationId(ticket.conversation);
+    const live = await first.core.harness.snapshot(
+      LiveDoc,
+      conversation,
+      context,
+    );
+    const assignment = ticket.assignments.at(-1)?.number;
+    if (assignment === undefined || !live?.run) {
+      throw new Error("Missing live Assignment");
+    }
+    request = {
+      operationId: "interrupt:reopen",
+      incident: "incident:reopen",
+      ticket: "k1",
+      assignment,
+      expectedRevision: ticket.executionRevision ?? 0,
+      expectedRun: live.run.taskId,
+    };
+    expect(
+      (
+        await first.core.router.supervisionInterrupt(
+          {
+            ...request,
+            operationId: "wrong-run",
+            expectedRun: request.expectedRun + 1,
+          },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    expect(
+      (
+        await first.core.router.supervisionInterrupt(
+          {
+            ...request,
+            operationId: "wrong-assignment",
+            assignment: assignment + 1,
+          },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    const receipts = await Promise.all([
+      first.core.router.supervisionInterrupt(request, true, context),
+      first.core.router.supervisionInterrupt(request, true, context),
+    ]);
+    receipt = receipts[0];
+    expect(receipts[1]).toEqual(receipt);
+    expect(receipt.status).toBe("accepted");
+    await vi.waitFor(async () =>
+      expect(
+        (await first.core.harness.getTask(id, context))?.state.status,
+      ).toBe("terminal"),
+    );
+    await first.work.reconcileEnvironment(context);
+    expect(first.reconcile.mock.calls.at(-1)?.[0]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ workId: id })]),
+    );
+    await first.core.harness.commit(
+      (tx) =>
+        first.core.router.messageTicket(
+          tx,
+          "k1",
+          "retained owner input",
+          "while-paused",
+        ),
+      context,
+    );
+    expect(
+      (await first.core.router.ticket("k1", context)).pending,
+    ).toHaveLength(1);
+    expect(first.release).not.toHaveBeenCalled();
+  } finally {
+    await first.core.close();
+  }
+  const gate = Promise.withResolvers<void>();
+  suspend.mockImplementation(async () => {
+    await gate.promise;
+  });
+  const reopened = await fixture(
+    "busy",
+    false,
+    undefined,
+    await openNodeSqliteStorage(database),
+    suspend,
+  );
+  const api = new ApiServer(reopened.core, "owner-secret").server;
+  await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
+  const address = api.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Missing address");
+  }
+  const url = `http://127.0.0.1:${address.port}/v1/tickets/k1/resume`;
+  try {
+    expect(
+      await reopened.core.router.supervisionInterrupt(request, false, context),
+    ).toEqual(receipt);
+    expect(reopened.workIds).toHaveLength(0);
+    expect(
+      (await reopened.core.router.ticket("k1", context)).pending,
+    ).toHaveLength(1);
+    expect(
+      (
+        await fetch(url, {
+          method: "POST",
+          headers: { authorization: "Bearer supervision-secret" },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(url, {
+          method: "POST",
+          headers: { authorization: "Bearer owner-secret" },
+        })
+      ).status,
+    ).toBe(409);
+    const ticket = await reopened.core.router.ticket("k1", context);
+    const conversation = parseConversationId(ticket.conversation);
+    gate.resolve();
+    await vi.waitFor(
+      async () =>
+        expect(
+          (
+            await reopened.core.harness.snapshot(
+              WorkScope,
+              conversation,
+              context,
+            )
+          )?.interruption?.quiesced,
+        ).toBe(true),
+      { timeout: 5000 },
+    );
+    expect(reopened.workIds).toHaveLength(0);
+    expect(
+      (
+        await fetch(url, {
+          method: "POST",
+          headers: { authorization: "Bearer owner-secret" },
+        })
+      ).status,
+    ).toBe(202);
+    await vi.waitFor(() => expect(reopened.workIds).toHaveLength(1));
+    expect(
+      (
+        await reopened.core.router.supervisionInterrupt(
+          { ...request, operationId: "old-after-resume" },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    const works = await reopened.core.harness.commit(
+      (tx) =>
+        reopened.core.router.stopTicket(tx, "k1", "owner", "owner stop wins"),
+      context,
+    );
+    await reopened.core.router.abortWorks(works, context);
+    expect(
+      (
+        await fetch(url, {
+          method: "POST",
+          headers: { authorization: "Bearer owner-secret" },
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await reopened.core.router.supervisionInterrupt(
+          { ...request, operationId: "after-stop" },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    expect(
+      await reopened.core.router.supervisionInterrupt(request, true, context),
+    ).toEqual(receipt);
+    expect(reopened.release).not.toHaveBeenCalled();
+  } finally {
+    gate.resolve();
+    await new Promise<void>((resolve, reject) =>
+      api.close((error) => (error ? reject(error) : resolve())),
+    );
+    await reopened.core.close();
+    await rm(directory, { recursive: true, force: true });
   }
 });

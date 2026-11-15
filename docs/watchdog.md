@@ -137,6 +137,30 @@ cancellation intent, not a PID kill or uncertain-effect replay. Accepted means
 intent admitted, **not confirmed cancellation**; normal job evidence remains
 authoritative. Missing jobs produce stale receipts, not broader cancellation.
 
+`POST /v1/interrupt-assignment` accepts the same checked identity fields as nudge.
+It is disabled unless `KAENO_SUPERVISION_INTERRUPT_ASSIGNMENT=true` and the WORK
+backend supplies strict `suspend`. Admission atomically records the receipt,
+Ticket pause intent and WORK latch behind the exact Assignment/revision/live-run
+fence. Accepted means **pause intent**, not confirmed quiescence. Engine's durable
+pump aborts only the saved old WORK ID, including after a crash between admission
+and abort; it never substitutes `stopTicket`, ends the ticket or releases its root.
+
+Interruption cancels managed jobs and descendants. Strict bottom-up child backend
+cleanup and job stop witnesses precede strict root suspension. Kubernetes waits
+for Pod termination while retaining its PVC; sandbox stop retains its root.
+A failed strict stop can leave an SDK-terminal task, so independent confirmation
+retries from durable task history and retains its reservation. SDK terminality
+alone is not a stop witness. A root/ancestor latch blocks replacement/nested WORK
+launches until confirmed stopped. New inputs are retained while paused; they do
+not wake or automatically resume the ticket.
+
+Only the main **owner bearer credential** can `POST /v1/tickets/kN/resume` (202
+when quiesced, otherwise 409). The supervision credential cannot use that route.
+Resume clears the confirmed latch and queues a new Assignment on the same retained
+workspace; it is not transparent replay. Owner stop wins over later stale requests.
+The watchdog does not automatically call native interruption; operator enablement
+and any higher-level policy remain separate from the backend safety mechanism.
+
 Duplicate operation IDs return the original main receipt even after target changes,
 restart or disabling authority. IDs are globally unique and must never be reused
 for another action. A nudge is a status/checkpoint request, not a new goal or
@@ -151,7 +175,7 @@ bounded to 128 KB and return `nextOffset`. Assessment receipts include the exact
 windows, citations, uncertainty and action recommendation for incident explanation.
 All POSTs are rejected. `/v1/capabilities` describes the source-dependent native evidence coverage and
 explicitly identifies unsupported infrastructure repair. Main controls are
-independently opt-in; diagnostic capability descriptions never grant permission. Unavailable is not permission for arbitrary
+independently opt-in; native interruption is never automatically invoked, and diagnostic capability descriptions never grant permission. Unavailable is not permission for arbitrary
 model repair. This is a read-only API, not a natural-language maintenance channel.
 
 ## Verification and remaining phases
@@ -170,7 +194,7 @@ Remaining wider-target/staging work includes exhaustive workspace/test evidence,
 interactive maintenance, infrastructure corroboration/restart, approved maintenance
 proposals, retention tooling and labeled staging game-day measurements. Source
 projections are deliberately limited to their real native acknowledgments.
-**Interruption and restart remain disabled**; `stopTicket` is never used as a
+**Interruption is disabled by default; infrastructure restart remains unavailable**; `stopTicket` is never used as a
 preserve-workspace substitute. Main's existing recovery/job/workspace owners remain
 authoritative. This is not completed plan 09 and does not claim safe transparent
 restart or model diagnostic accuracy. Use independent platform probes for both

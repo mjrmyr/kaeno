@@ -22,7 +22,7 @@ it("serves independent authenticated read-only receipts and explicit unavailable
     expect(
       await (await fetch(`${origin}/v1/capabilities`, { headers })).json(),
     ).toMatchObject({
-      interruptAssignment: { kind: "unavailable" },
+      interruptAssignment: { kind: "opt-in" },
       restartHost: { kind: "unavailable" },
     });
     expect(
