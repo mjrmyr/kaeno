@@ -7,10 +7,39 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
   SemanticAssessor,
+  NudgeExecutor,
   Watchdog,
   WatchdogStore,
   type SemanticModel,
 } from "../extensions/watchdog/index.ts";
+
+async function boundedText(
+  response: Response,
+  maxBytes: number,
+): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return "";
+  }
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    while (true) {
+      const result = await reader.read();
+      if (result.done) {
+        break;
+      }
+      bytes += result.value.byteLength;
+      if (bytes > maxBytes) {
+        throw new Error("Supervision body too large");
+      }
+      chunks.push(result.value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  } finally {
+    await reader.cancel();
+  }
+}
 
 // No imports of main host, main store, WORK, owner credentials or native extensions.
 const token = z.string().min(32).parse(process.env.KAENO_SUPERVISION_TOKEN);
@@ -86,7 +115,9 @@ if (process.env.KAENO_WATCHDOG_MODEL) {
     },
   };
 }
+const allowNudge = process.env.KAENO_WATCHDOG_NUDGE === "true";
 const assessor = new SemanticAssessor(store, model, {
+  allowNudge,
   callsPerHour: model
     ? z.coerce
         .number()
@@ -98,6 +129,27 @@ const assessor = new SemanticAssessor(store, model, {
 });
 const watchdog = new Watchdog({
   assessor,
+  nudges: allowNudge
+    ? new NudgeExecutor(store, async (request) => {
+        const response = await fetch(new URL("/v1/nudge", endpoint), {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(request),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) {
+          throw new Error("Nudge unavailable");
+        }
+        const text = await boundedText(response, 4096);
+        if (text.length > 4096) {
+          throw new Error("Receipt too large");
+        }
+        return JSON.parse(text);
+      })
+    : undefined,
   store,
   read: async () => {
     const response = await fetch(new URL("/v1/snapshot", endpoint), {
@@ -107,7 +159,7 @@ const watchdog = new Watchdog({
     if (!response.ok) {
       throw new Error("Main unavailable");
     }
-    const text = await response.text();
+    const text = await boundedText(response, 128_000);
     if (text.length > 128_000) {
       throw new Error("Snapshot too large");
     }

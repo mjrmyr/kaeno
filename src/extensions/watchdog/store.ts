@@ -1,3 +1,8 @@
+import {
+  actionSchema,
+  type PendingNudge,
+  type NudgeReceipt,
+} from "./actions.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
   windowSchema,
@@ -120,6 +125,7 @@ export class WatchdogStore {
     generation: number,
     now: number,
     assessment: Assessment,
+    allowNudge = false,
   ): boolean {
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -147,6 +153,131 @@ export class WatchdogStore {
       this.db
         .prepare("INSERT INTO watchdog_assessment_receipts VALUES (?,?)")
         .run(`${key}:${generation}`, JSON.stringify(session));
+      if (
+        allowNudge &&
+        assessment.verdict === "stalled" &&
+        assessment.suggestedAction === "nudge"
+      ) {
+        const target = session.windows.at(-1);
+        if (target) {
+          this.db.exec(
+            "CREATE TABLE IF NOT EXISTS watchdog_actions (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+          );
+          const operationId = `progress:${key}:nudge`;
+          const action: PendingNudge = {
+            operationId,
+            session: key,
+            assessmentGeneration: generation,
+            incident: `progress:${key}`,
+            ticket: target.ticket,
+            assignment: target.assignment,
+            expectedRevision: target.executionRevision,
+            generation: 0,
+            leaseUntil: 0,
+            nextAttempt: now,
+            failures: 0,
+            status: "pending",
+            receipt: null,
+          };
+          this.db
+            .prepare("INSERT OR IGNORE INTO watchdog_actions VALUES (?,?)")
+            .run(operationId, JSON.stringify(action));
+        }
+      }
+      this.db.exec("COMMIT");
+      return true;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  actions(): PendingNudge[] {
+    this.db.exec(
+      "CREATE TABLE IF NOT EXISTS watchdog_actions (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+    );
+    return this.db
+      .prepare("SELECT value FROM watchdog_actions ORDER BY key")
+      .all()
+      .map((row) => actionSchema.parse(JSON.parse(String(row.value))));
+  }
+  claimNudge(now: number, leaseMs: number): PendingNudge | undefined {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      let claimed: PendingNudge | undefined;
+      for (const action of this.actions()) {
+        if (
+          action.status !== "pending" ||
+          action.nextAttempt > now ||
+          action.leaseUntil > now
+        ) {
+          continue;
+        }
+        const row = this.db
+          .prepare("SELECT value FROM watchdog_assessments WHERE key=?")
+          .get(action.session);
+        const session =
+          row && sessionSchema.parse(JSON.parse(String(row.value)));
+        if (
+          !session ||
+          session.generation !== action.assessmentGeneration ||
+          session.assessment?.verdict !== "stalled"
+        ) {
+          action.status = "stale";
+        } else {
+          action.generation++;
+          action.leaseUntil = now + leaseMs;
+          claimed = action;
+        }
+        this.db
+          .prepare("UPDATE watchdog_actions SET value=? WHERE key=?")
+          .run(JSON.stringify(action), action.operationId);
+        if (claimed) {
+          break;
+        }
+      }
+      this.db.exec("COMMIT");
+      return claimed;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  finishNudge(
+    operationId: string,
+    generation: number,
+    now: number,
+    receipt: NudgeReceipt | undefined,
+  ): boolean {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = this.db
+        .prepare("SELECT value FROM watchdog_actions WHERE key=?")
+        .get(operationId);
+      const action = row && actionSchema.parse(JSON.parse(String(row.value)));
+      if (
+        !action ||
+        action.generation !== generation ||
+        action.leaseUntil <= now ||
+        action.status !== "pending"
+      ) {
+        this.db.exec("COMMIT");
+        return false;
+      }
+      action.leaseUntil = 0;
+      if (receipt) {
+        action.receipt = receipt;
+        action.status = receipt.status;
+      } else {
+        action.failures++;
+        action.nextAttempt =
+          now + Math.min(300_000, 1000 * 2 ** action.failures);
+        if (action.failures >= 6) {
+          action.status = "circuit-open";
+        }
+      }
+      this.db
+        .prepare("UPDATE watchdog_actions SET value=? WHERE key=?")
+        .run(JSON.stringify(action), operationId);
       this.db.exec("COMMIT");
       return true;
     } catch (error) {

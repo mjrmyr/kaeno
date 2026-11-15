@@ -1,86 +1,122 @@
-# Independent watchdog (observe-only initial slice)
+# Independent watchdog — conservative, partially implemented plan 09
 
-`node src/host/watchdog.ts` is a separate process with a separate SQLite file. It
-never opens main state, consumes worker slots, uses `KAENO_TOKEN`, or executes
-repairs. Main optionally starts a separate read-only listener **after recovery**:
+`node src/host/watchdog.ts` is a separate executable with its own SQLite file,
+model configuration and durable call budget. It does not open main state, use
+worker slots, load native extensions or use the owner API credential. Main starts
+a dedicated listener **after recovery** when configured:
 
 - `KAENO_SUPERVISION_TOKEN`: dedicated secret, at least 32 characters, different
-  from owner token; do not expose it to models.
+  from `KAENO_TOKEN`; never expose it to models.
 - `KAENO_SUPERVISION_PORT`: default 8082. Protect with private networking/TLS.
+- `KAENO_SUPERVISION_NUDGE=true`: explicitly enable only fixed diagnostic nudges.
+- `KAENO_SUPERVISION_STOP_JOB=true`: explicitly enable only exact managed-job stop
+  intent. Both controls are **off by default**.
 
-Supervisor configuration:
+## Independent service configuration
 
 - `KAENO_WATCHDOG_MAIN_URL`: main supervision origin.
-- `KAENO_SUPERVISION_TOKEN`: same dedicated read credential.
-- `KAENO_WATCHDOG_DB`: **separate persistent file**, not main databases.
-- `KAENO_WATCHDOG_INTERVAL_MS`: default 30000.
+- `KAENO_SUPERVISION_TOKEN`: dedicated supervision credential.
+- `KAENO_WATCHDOG_DB`: **separate persistent file**, not a main database.
+- `KAENO_WATCHDOG_INTERVAL_MS`: default 30000 (100–300000).
 - `KAENO_WATCHDOG_SINK_URL`: optional independent operations webhook. Without it,
   structured notices go to stderr for independent log collection.
+- `KAENO_WATCHDOG_NUDGE=true`: opt into sending durable nudge intents, in addition
+  to main's independent permission. Default observation and alerts only.
+- Optional `KAENO_WATCHDOG_PROVIDER` (`anthropic`, `openai`, `openrouter`),
+  `KAENO_WATCHDOG_MODEL`, `KAENO_WATCHDOG_AUTH_FILE` (explicit independent credential
+  file, never main's default), `KAENO_WATCHDOG_MODEL_CALLS_PER_HOUR` (0–60, default
+  6 when a model is configured). No model credential file is loaded by default.
 
-`GET /v1/snapshot?cursor=0&limit=100` returns bounded metadata, current Assignment
-and execution revision plus a journal watermark in one transaction. Times are
-real state timestamps, **not evidence of useful progress**. Coverage begins at
-journal cutover; missing inference/tool/artifact/dependency data is unknown. The
-API deliberately excludes raw goals, transcripts, output, credentials and memory.
-Pages are coherent individually; concurrent mutations may change pagination.
+Provision a separate deployment/PVC, provider quota/account and minimal environment.
+Configuration of separate credentials cannot itself enforce separate provider-side
+accounts or node placement. No code here deploys or mutates a live cluster.
 
-Two consecutive failed/stale endpoint windows open one `main-unreachable`
-incident. The cause remains unknown (no infrastructure corroboration adapter yet).
-SQLite incident/receipt state survives restarts. Generation-fenced leases prevent
-old scan receipts from replacing newer ones. A stable delivery key permits a sink
-to deduplicate response-loss retries; delivery itself is at-least-once, not an
-exactly-once external transaction. Notification retry uses bounded exponential
-backoff, opening a circuit after six failures. A healthy observation resolves the
-incident; a later episode has a new delivery identity. Operators can inspect the
-separate incident database; a read-only diagnostic HTTP interface is still pending.
+## Read contract and limits of semantic evidence
 
-This is useful independent outage observation, **not completed plan 09**. Semantic
-assessment, progress evidence windows, configurable model session/budget, checked
-nudge/job-stop, preserve-workspace Assignment interruption and infrastructure
-restart remain deferred. There is no arbitrary repair or hidden owner authority.
-Use platform probes for both processes. Separate deployment/storage/RBAC,
-credential rotation, real provider outages and staging game-day false-positive
-measurement require separately authorized rollout; nothing here deploys or mutates
-a live cluster.
+`GET /v1/snapshot?cursor=0&limit=100` returns bounded metadata, current Assignment,
+monotonic execution revision and journal watermark coherently in one transaction.
+Times are real state timestamps, **not evidence of useful progress**. Coverage
+begins at journal cutover. Pages are coherent individually, not across concurrent
+mutations. Watchdog observes the first bounded page per poll; it does not claim
+complete coverage beyond that page.
 
-## Reconstructed control and assessment slice
+The main snapshot deliberately excludes raw goals, transcripts, tool output,
+credentials and memory. Thus **live semantic verdicts currently remain unknown**:
+there is no bounded goal/artifact/test/dependency evidence API yet. Live scans
+persist explicit unknown outcomes without spending model budget. Missing evidence
+is not a diagnosis of stalling. No automatic intervention occurs on those snapshots.
 
-Main may opt into `KAENO_SUPERVISION_NUDGE=true`. `POST /v1/nudge` accepts only
-`{operationId,incident,ticket,assignment,expectedRevision}` (no diagnostic text).
-It atomically records a durable receipt and queues a fixed diagnostic into an
-**already live** run after checking the Assignment, execution revision and abort
-marks. It never dispatches deferred work or starts a run. Owner stop withdraws
-unconsumed diagnostics in the same transaction. Duplicate operation IDs return
-the original receipt even after restart/target change. Operation IDs are globally
-unique in main state and must never be reused for another action. This narrow
-capability does not authorize goal expansion. All controls remain disabled by
-default; watchdog does not yet automatically invoke this endpoint.
+The semantic engine accepts two strict typed evidence windows, retains them and
+immutable assessment receipts in independent SQLite, and reserves hourly calls
+**before** network access. Crashes/failures consume the reservation. A global
+30-second generation lease limits active calls; an expired assessor cannot commit
+or admit a nudge after takeover. Each call has at most two 40-item windows, bounded
+goal/summary strings, 1024 output tokens and a 30-second timeout. This is a bounded
+call/output allowance, not a dollar-cost guarantee. Older hung provider requests
+may still consume provider resources after local timeout.
 
-The separate watchdog SQLite store now retains two-window assessment sessions,
-immutable assessment receipts, a global model-call lease with generation fencing,
-and hourly call reservations made before network effects. Provider failures/crashes
-consume their reservation. Optional model configuration is separate:
-`KAENO_WATCHDOG_PROVIDER` (`anthropic`, `openai`, `openrouter`),
-`KAENO_WATCHDOG_MODEL`, `KAENO_WATCHDOG_AUTH_FILE` (explicit independent credential
-file; never main's default), and `KAENO_WATCHDOG_MODEL_CALLS_PER_HOUR` (0–60,
-default 6). Each request is bounded to two 40-item evidence windows, 1024 output
-tokens and a 30-second lease/timeout. This is an independent bounded call budget,
-not a dollar-cost guarantee or a separate provider account enforced by code.
-Provision the watchdog with its own provider account/quota and minimal environment.
+Strict typed model JSON must cite actual references from **both** comparable
+windows. Missing substantive artifact/test/dependency evidence, unknown citations,
+changed goal/Assignment, unchanged watermark, legitimate waits or invalid output
+abstain unknown. Activity and worker claims alone are insufficient. Extra fields
+are rejected. Model text is never used as diagnostic input or repair authority.
+Recorded substantive-window tests exercise validation and policy, not diagnostic
+accuracy against real workloads. A labeled corpus/staging review is still needed.
 
-Strict model JSON must cite actual references from **both** comparable windows.
-Missing goal/substantive artifact/test/dependency evidence, unknown citations,
-changing goals/Assignment, unchanged watermark, legitimate waits or invalid output
-abstain `unknown`; arbitrary extra fields are rejected. No model text enters the
-nudge. **Current main snapshots contain activity metadata only**, so live scans
-persist `unknown` without spending model budget. Recorded substantive-window tests
-exercise the semantic validator, not real diagnostic accuracy. Needed next: a
-sanitized bounded evidence/goal source with stable artifact/test/dependency refs;
-current timestamps and worker claims are intentionally not promoted to proof.
+## Incidents, notifications and durable actions
 
-A standalone process smoke test starts the actual watchdog entry point against a
-healthy mock main, switches main to HTTP 503, receives an independent sink notice,
-and reopens the watchdog SQLite receipt. This proves local process independence,
-not production node/storage/provider isolation. Native checked job cancellation,
-preserve-workspace Assignment interruption, deterministic restart, semantic action
-policy and a diagnostic HTTP interface remain pending. No live deployment occurs.
+Two consecutive failed/stale endpoint windows coalesce into one
+`main-unreachable` incident. Cause remains unknown: there is no independent
+infrastructure corroboration adapter. Generation-fenced incident leases protect
+receipt updates. The independent sink receives a stable delivery key; it must
+reconcile response-loss duplicates. Delivery is at-least-once, not an exactly-once
+external transaction. Retries use bounded exponential backoff and open a circuit
+after six failures. Healthy observation resolves the outage; a later episode has
+a new notification identity. Deterministic alerts continue without a model.
+
+An explicitly enabled, validated stalled assessment can persist one fixed nudge
+intent **per Assignment**, before network effects. The action outbox retains target,
+assessment generation, stable operation ID, lease and receipt. Superseded
+assessments cannot claim pending actions; expired action leases cannot overwrite
+new receipts. Response loss retries the same operation ID across reopen. Failed
+requests back off and open a circuit after six failures. There is no model-directed
+job cancellation or arbitrary HTTP/shell execution.
+
+`POST /v1/nudge` takes only
+`{operationId,incident,ticket,assignment,expectedRevision}`. Main resolves durable
+idempotency first, then fences Assignment/revision/WORK and run abort state in the
+**same Engine transaction** as enqueueing a fixed diagnostic to an already-live
+run and recording its receipt. It never defers a dispatch, wakes stopped work or
+starts a replacement. Owner stop withdraws unconsumed diagnostics atomically.
+
+`POST /v1/stop-job` takes those fields plus `jobId`. A consumer-owned callback
+injected by host composition invokes `cancelCommand(tx,{workId,jobId})` only after
+same-transaction target fencing. The job owner records exact managed-job
+cancellation intent, not a PID kill or uncertain-effect replay. Accepted means
+intent admitted, **not confirmed cancellation**; normal job evidence remains
+authoritative. Missing jobs produce stale receipts, not broader cancellation.
+
+Duplicate operation IDs return the original main receipt even after target changes,
+restart or disabling authority. IDs are globally unique and must never be reused
+for another action. A nudge is a status/checkpoint request, not a new goal or
+permission. Main API receipt retention is independent of watchdog-store retention.
+
+## Verification and remaining phases
+
+Tests cover strict two-window/citation rejection, legitimate wait abstention,
+durable model budget, assessor/action takeover, response-loss nudge reconciliation,
+main nudge/job-command races and SQLite reopen, plus sink retries/circuit behavior.
+A real standalone-process smoke starts this entry point against healthy mock main,
+switches main to HTTP 503, receives a separate sink notice, then reopens SQLite.
+This proves local process independence, not production failure-domain isolation.
+
+Still missing: sanitized substantive evidence source, semantic incident lifecycle
+and independently delivered semantic alerts, diagnostic incident HTTP/conversation
+surface, native preserve-workspace Assignment interruption with descendant/job
+quiescence and holder fencing, infrastructure corroboration/restart, approved
+maintenance proposals, retention tooling and staging game-day measurements.
+**Interruption and restart remain disabled**; `stopTicket` is never used as a
+preserve-workspace substitute. Main's existing recovery/job/workspace owners remain
+authoritative. This is not completed plan 09 and does not claim safe transparent
+restart or model diagnostic accuracy. Use independent platform probes for both
+processes; authorize deployment/rotation/RBAC changes separately.

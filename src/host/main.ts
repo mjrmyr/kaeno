@@ -23,7 +23,7 @@ import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
 import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
 import { loadZoteroConfiguration } from "../extensions/zotero/index.ts";
-import { jobsExtension } from "../extensions/jobs/index.ts";
+import { jobsExtension, cancelCommand } from "../extensions/jobs/index.ts";
 import { browserExtension } from "../extensions/browser/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
@@ -293,6 +293,15 @@ try {
     await listen(
       supervisionServer(
         {
+          stopJob:
+            process.env.KAENO_SUPERVISION_STOP_JOB === "true"
+              ? (request) =>
+                  core.router.supervisionStopJob(
+                    request,
+                    cancelCommand,
+                    BACKGROUND_CONTEXT,
+                  )
+              : undefined,
           nudge:
             process.env.KAENO_SUPERVISION_NUDGE === "true"
               ? (request) =>

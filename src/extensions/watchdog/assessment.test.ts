@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { expect, it } from "vitest";
 import {
   SemanticAssessor,
+  NudgeExecutor,
   WatchdogStore,
   validateAssessment,
   type Assessment,
@@ -134,6 +135,103 @@ it("fences an expired assessor and limits global concurrency", () => {
         replacement.generation,
         300_003,
         stalled,
+      ),
+    ).toBe(true);
+  } finally {
+    db.close();
+  }
+});
+
+it("persists a single fixed nudge intent before sending and reconciles response-loss receipt after reopen", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "watchdog-action-"));
+  const path = join(directory, "watchdog.sqlite");
+  let db = new DatabaseSync(path);
+  let now = 1;
+  const requests: string[] = [];
+  async function send(request: { operationId: string }) {
+    requests.push(request.operationId);
+    if (requests.length === 1) {
+      throw new Error("response lost after admission");
+    }
+    return {
+      operationId: request.operationId,
+      status: "accepted",
+      at: 300_003,
+      submission: 42,
+    };
+  }
+  try {
+    let store = new WatchdogStore(db);
+    const assessor = new SemanticAssessor(
+      store,
+      { assess: async () => stalled },
+      { callsPerHour: 2, allowNudge: true, now: () => now },
+    );
+    await assessor.observe(before);
+    now = 300_002;
+    await assessor.observe(after);
+    expect(store.actions()).toHaveLength(1);
+    await new NudgeExecutor(store, send, () => now).flush();
+    expect(store.actions()[0].failures).toBe(1);
+    db.close();
+    db = new DatabaseSync(path);
+    store = new WatchdogStore(db);
+    now += 2001;
+    await new NudgeExecutor(store, send, () => now).flush();
+    expect(requests).toEqual(["progress:k1:1:nudge", "progress:k1:1:nudge"]);
+    expect(store.actions()[0]).toMatchObject({
+      status: "accepted",
+      receipt: { submission: 42 },
+    });
+    await new NudgeExecutor(store, send, () => now).flush();
+    expect(requests).toHaveLength(2);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true });
+  }
+});
+it("old assessment generations cannot admit a nudge after takeover; old action lease cannot finish", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const store = new WatchdogStore(db);
+    const first = store.beginAssessment(before, 1, 10, 1);
+    const replacement = store.beginAssessment(after, 300_002, 10, 1);
+    if (!first || !replacement) {
+      throw new Error("Expected sessions");
+    }
+    expect(
+      store.finishAssessment(
+        first.key,
+        first.generation,
+        300_003,
+        stalled,
+        true,
+      ),
+    ).toBe(false);
+    expect(store.actions()).toHaveLength(0);
+    expect(
+      store.finishAssessment(
+        replacement.key,
+        replacement.generation,
+        300_003,
+        stalled,
+        true,
+      ),
+    ).toBe(true);
+    const old = store.claimNudge(300_004, 10);
+    const current = store.claimNudge(300_015, 10);
+    if (!old || !current) {
+      throw new Error("Expected action leases");
+    }
+    expect(
+      store.finishNudge(old.operationId, old.generation, 300_016, undefined),
+    ).toBe(false);
+    expect(
+      store.finishNudge(
+        current.operationId,
+        current.generation,
+        300_016,
+        undefined,
       ),
     ).toBe(true);
   } finally {

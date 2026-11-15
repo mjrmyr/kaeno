@@ -9,3 +9,5 @@ export type {
   EvidenceWindow,
   SemanticModel,
 } from "./assessment.ts";
+
+export { NudgeExecutor } from "./actions.ts";

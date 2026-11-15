@@ -90,7 +90,11 @@ export function validateAssessment(
     windows.some(
       (window) =>
         !value.evidence.some((citation) =>
-          window.evidence.some((evidence) => evidence.ref === citation.ref),
+          window.evidence.some(
+            (evidence) =>
+              evidence.ref === citation.ref &&
+              ["artifact", "test", "dependency"].includes(evidence.kind),
+          ),
         ),
     )
   ) {
@@ -133,6 +137,7 @@ export class SemanticAssessor {
   private readonly model: SemanticModel | undefined;
   private readonly options: {
     callsPerHour: number;
+    allowNudge?: boolean;
     leaseMs?: number;
     now?: () => number;
   };
@@ -141,6 +146,7 @@ export class SemanticAssessor {
     model: SemanticModel | undefined,
     options: {
       callsPerHour: number;
+      allowNudge?: boolean;
       leaseMs?: number;
       now?: () => number;
     },
@@ -186,6 +192,7 @@ export class SemanticAssessor {
       session.generation,
       now(),
       assessment,
+      this.options.allowNudge ?? false,
     )
       ? assessment
       : undefined;

@@ -1,3 +1,4 @@
+import type { NudgeExecutor } from "./actions.ts";
 import { z } from "zod";
 import type { SemanticAssessor } from "./assessment.ts";
 import type { Incident, WatchdogStore } from "./store.ts";
@@ -30,6 +31,7 @@ export interface WatchdogOptions {
   notify(incident: Incident, deliveryKey: string): Promise<void>;
   now?: () => number;
   assessor?: SemanticAssessor;
+  nudges?: NudgeExecutor;
 }
 /** Read-only loop. No inactivity threshold is treated as proof of a semantic stall. */
 export class Watchdog {
@@ -49,6 +51,7 @@ export class Watchdog {
       }
       store.resolve("main-unreachable", now());
     } catch {
+      snapshot = undefined;
       const incident = store.observe("main-unreachable", now());
       // Require two scan windows; endpoint failure alone does not authorize restart.
       if (incident.observations >= 2) {
@@ -84,6 +87,7 @@ export class Watchdog {
         });
       }
     }
+    await this.options.nudges?.flush();
     return snapshot;
   }
 }

@@ -1,6 +1,6 @@
 # Assessment 9 — independent infrastructure and progress Watchdog
 
-Status: implementation handoff, not implemented. Baseline: `d4043e8`. Read [README.md](README.md). This design is inferred from article section 6, not copied from an implemented public prototype watchdog.
+Status: partially implemented, conservative observation and fenced opt-in controls. See [implementation status](../../watchdog.md) for verified coverage and missing mechanisms. Baseline: `d4043e8`. Read [README.md](README.md). This design is inferred from article section 6, not copied from an implemented public prototype watchdog.
 
 ## Article-derived requirements
 
