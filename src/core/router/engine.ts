@@ -852,6 +852,7 @@ export class Engine {
     return (
       scope.workId === assignment.workId &&
       !!scope.question &&
+      scope.question.workId === assignment.workId &&
       !scope.question.answered &&
       scope.question.askedAt >= assignment.startedAt &&
       report.at >= assignment.startedAt

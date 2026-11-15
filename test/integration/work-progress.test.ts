@@ -273,6 +273,15 @@ it.each([
         question: "Which branch should I publish?",
       });
       const asked = await lifecycle.core.router.ticket("k1", context);
+      const questionScope = await lifecycle.core.harness.snapshot(
+        WorkScope,
+        await ticketConversation(lifecycle.core, "k1"),
+        context,
+      );
+      expect(questionScope?.question?.workId).toBeTypeOf("number");
+      expect(questionScope?.question?.workId).toBe(
+        asked.assignments.at(-1)?.workId,
+      );
       expect(asked.reports.at(-1)).toMatchObject({
         state: "waiting",
         summary: "Which branch should I publish?",

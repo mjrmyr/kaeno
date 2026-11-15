@@ -139,6 +139,8 @@ interface ParentMessage extends JsonObject {
   state: "waiting" | "blocked";
 }
 interface WorkQuestion extends JsonObject {
+  /** Exact Assignment that asked; absent legacy provenance is unknown to supervision. */
+  workId: number | null;
   /** The message_parent invocation that asked it; replays keep the same question. */
   id: number;
   text: string;

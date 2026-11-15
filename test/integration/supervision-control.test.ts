@@ -403,9 +403,10 @@ it("supervision counts only the current unresolved owner question, not an old wa
       const scope = await tx.doc(WorkScope, conversation.id);
       scope.workId = work;
       scope.question = {
+        workId: work,
         id: work,
         text: "Which option?",
-        askedAt: 19,
+        askedAt: 20,
         answered: false,
       };
       return conversation.id;
@@ -419,6 +420,23 @@ it("supervision counts only the current unresolved owner question, not an old wa
       );
     }
     await waiting("owner");
+    // Legacy question records without exact Assignment provenance remain unknown.
+    await harness.commit(async (tx) => {
+      const question = (await tx.doc(WorkScope, conversation)).question;
+      if (!question) {
+        throw new Error("Expected question");
+      }
+      Reflect.deleteProperty(question, "workId");
+    }, context);
+    await waiting("unknown");
+    await harness.commit(async (tx) => {
+      const scope = await tx.doc(WorkScope, conversation);
+      if (!scope.question || scope.workId === null) {
+        throw new Error("Expected current work/question");
+      }
+      scope.question.workId = scope.workId;
+    }, context);
+    await waiting("owner");
     // Real input admission marks a question answered, even while the same Assignment remains current.
     await harness.commit(
       (tx) => engine.messageTicket(tx, "k1", "Use option A", "owner-answer"),
@@ -428,16 +446,17 @@ it("supervision counts only the current unresolved owner question, not an old wa
     // Replacement is busy but has not reported yet: the old report must not suppress assessment.
     await harness.commit(async (tx) => {
       const ticket = await tx.doc(TicketDoc, "k1", null);
-      ticket.assignments[0].endedAt = 30;
+      ticket.assignments[0].endedAt = 20;
       const work = await tx.createTask(Hold, null, {
         conversationId: conversation,
         ownership: { kind: "conversation" },
       });
-      ticket.assignments.push({ number: 2, workId: work, startedAt: 40 });
+      ticket.assignments.push({ number: 2, workId: work, startedAt: 20 });
       (await tx.doc(WorkScope, conversation)).workId = work;
     }, context);
     await waiting("unknown");
-    // Even an unanswered question retained in the conversation belongs to the old Assignment.
+    // Equal timestamps are not identity: the retained unanswered question/report
+    // coincide with replacement start, but still belong to the old Assignment.
     await harness.commit(async (tx) => {
       const scope = await tx.doc(WorkScope, conversation);
       if (!scope.question) {
@@ -454,6 +473,7 @@ it("supervision counts only the current unresolved owner question, not an old wa
         at: 50,
       });
       (await tx.doc(WorkScope, conversation)).question = {
+        workId: ticket.assignments[1].workId,
         id: ticket.assignments[1].workId,
         text: "Confirm next step?",
         askedAt: 49,

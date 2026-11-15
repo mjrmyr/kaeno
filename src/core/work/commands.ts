@@ -431,10 +431,11 @@ export function createWorkCommands(
     context: Context,
   ): Promise<ToolReply> {
     await api.commit(async (tx) => {
-      const { scope } = await liveCaller(api, tx);
+      const { scope, workId } = await liveCaller(api, tx);
       scope.mailbox = { text: question.text, state: question.state };
       if (scope.question?.id !== api.taskId) {
         scope.question = {
+          workId,
           id: api.taskId,
           text: question.text,
           askedAt: Date.now(),
