@@ -887,10 +887,29 @@ it.each(["success", "failure"])(
       expect((await post({ ...run, installation: { id: 999 } })).status).toBe(
         401,
       );
+      const botRun = workflowPayload(conclusion);
+      botRun.workflow_run.id = 802;
+      const botResult = await post({
+        ...botRun,
+        sender: { id: 42, login: "renamed", type: "Bot" },
+      });
+      const botTrigger = await core.router.trigger(
+        requireTrigger(botResult.value),
+        context,
+      );
+      expect(botTrigger).toMatchObject({
+        authority: "system",
+        disposition: { kind: "passed", tickets: [ticket] },
+      });
+      expect(botTrigger.route).toBeUndefined();
+      expect(botTrigger.candidateRoute).toBeUndefined();
+      expect((await core.router.ticket(ticket, context)).lastHumanTrigger).toBe(
+        human,
+      );
       expect(
         (
           await post({
-            ...run,
+            ...botRun,
             sender: { id: 42, login: "renamed", type: "Bot" },
           })
         ).value,

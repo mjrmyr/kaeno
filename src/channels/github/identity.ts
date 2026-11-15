@@ -128,9 +128,6 @@ export function githubConversationAdapter(
       ) {
         rejectWebhook("GitHub installation or repository is not allowed");
       }
-      if (payload.sender.id === config.botId) {
-        return null;
-      }
       const kind = String(headers["x-github-event"]);
       // Authority derives from the signed event kind and numeric provenance, never
       // sender login, comment prose, a branch label, or the initiating actor.
@@ -178,6 +175,11 @@ export function githubConversationAdapter(
           workflow: run,
         });
         return event;
+      }
+      // Self-authored conversation echoes are ignored, but the initiating actor
+      // of a verified workflow does not turn its CI result into a comment echo.
+      if (payload.sender.id === config.botId) {
+        return null;
       }
       const subject =
         payload.comment ??
