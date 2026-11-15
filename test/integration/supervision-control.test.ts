@@ -1,0 +1,164 @@
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { createModels } from "@earendil-works/pi-ai/models";
+import {
+  createRegistry,
+  defineExtension,
+  defineTask,
+  Harness,
+  InboxDoc,
+  LiveDoc,
+} from "@earendil-works/pi-durable";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { Engine, TicketDoc, RouterDoc } from "../../src/core/router/index.ts";
+import { defineDelivery } from "../../src/core/outbox/index.ts";
+
+const Hold = defineTask<null, { phase: "hold" }, null>({
+  name: "supervision.hold",
+  version: 1,
+  initial: () => ({ phase: "hold" }),
+  phases: {
+    hold: async (_task, runtime, ctx) => {
+      await runtime.sleep(Date.now() + 60_000, ctx);
+    },
+  },
+  abort: async (_task, runtime, ctx) => {
+    await runtime.commit(
+      () => ({ status: "terminal", outcome: { status: "aborted" } }),
+      ctx,
+    );
+  },
+});
+it("admits one live-run nudge atomically, rejects races and returns original receipts after reopen", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "supervision-control-"));
+  const delivery = defineDelivery(() => ({
+    send: async () => {},
+    typing: async () => {},
+  }));
+  async function open() {
+    const registry = createRegistry();
+    registry.install(
+      defineExtension({ name: "supervision-test", tasks: [Hold, delivery] }),
+    );
+    const harness = await Harness.open(
+      await openNodeSqliteStorage(join(directory, "main.sqlite")),
+      { registry, models: createModels() },
+      context,
+    );
+    const engine = new Engine({
+      harness: () => harness,
+      channel: () => undefined,
+      notifier: () => ({ send: async () => {}, typing: async () => {} }),
+      delivery,
+      work: {
+        launch: async () => {
+          throw new Error("must not launch");
+        },
+        isNoSlot: () => false,
+      },
+    });
+    return { harness, engine };
+  }
+  let current = await open();
+  try {
+    const target = await current.harness.commit(async (tx) => {
+      const conversation = await tx.createConversation({
+        ownership: { kind: "ownerless" },
+      });
+      const work = await tx.createTask(Hold, null, {
+        conversationId: conversation.id,
+        ownership: { kind: "conversation" },
+      });
+      const run = await tx.createTask(Hold, null, {
+        conversationId: conversation.id,
+        ownership: { kind: "conversation" },
+      });
+      (await tx.doc(LiveDoc, conversation.id)).run = {
+        taskId: run,
+        inputs: [],
+      };
+      (await tx.doc(RouterDoc)).open.push("k1");
+      await tx.doc(TicketDoc, "k1", {
+        id: "k1",
+        title: "test",
+        agent: "worker",
+        createdAt: 1,
+        updatedAt: 1,
+        origin: "test",
+        conversation: conversation.id,
+        ownThread: null,
+        followed: [],
+        replyThread: "test:1",
+        status: "running",
+        executionRevision: 7,
+        assignments: [{ number: 1, workId: work, startedAt: 1 }],
+        pending: [],
+        reports: [],
+        systemWakes: 0,
+      });
+      return conversation.id;
+    }, context);
+    const request = {
+      operationId: "incident:1:nudge",
+      incident: "incident:1",
+      ticket: "k1",
+      assignment: 1,
+      expectedRevision: 7,
+    };
+    const receipts = await Promise.all([
+      current.engine.supervisionNudge(request, true, context),
+      current.engine.supervisionNudge(request, true, context),
+    ]);
+    expect(receipts[0]).toEqual(receipts[1]);
+    expect(receipts[0].status).toBe("accepted");
+    expect(
+      (await current.harness.snapshot(InboxDoc, target, context))?.items,
+    ).toHaveLength(1);
+    expect(
+      (
+        await current.engine.supervisionNudge(
+          { ...request, operationId: "old-revision" },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    // Owner stop wins over any later assessment, even if run cleanup is still pending.
+    await current.harness.commit(
+      (tx) => current.engine.stopTicket(tx, "k1", "owner", "stop"),
+      context,
+    );
+    expect(
+      (
+        await current.engine.supervisionNudge(
+          { ...request, operationId: "after-stop", expectedRevision: 8 },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    expect(
+      (await current.harness.snapshot(InboxDoc, target, context))?.items,
+    ).toHaveLength(0);
+    await current.harness.close(context);
+    current = await open();
+    expect(
+      await current.engine.supervisionNudge(request, false, context),
+    ).toEqual(receipts[0]);
+    expect(
+      (
+        await current.engine.supervisionNudge(
+          { ...request, operationId: "disabled" },
+          false,
+          context,
+        )
+      ).status,
+    ).toBe("not-authorized");
+  } finally {
+    await current.harness.close(context);
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -17,5 +17,21 @@ export interface SupervisionSnapshot {
   nextCursor: number | null;
 }
 export interface SupervisionReader {
+  nudge?(request: NudgeRequest): Promise<ControlReceipt>;
   snapshot(cursor: number, limit: number): Promise<SupervisionSnapshot>;
+}
+
+/** Exact execution identity; no free-form model text crosses this command. */
+export interface NudgeRequest {
+  operationId: string;
+  incident: string;
+  ticket: string;
+  assignment: number;
+  expectedRevision: number;
+}
+export interface ControlReceipt {
+  operationId: string;
+  status: "accepted" | "stale" | "not-authorized";
+  at: number;
+  submission: number | null;
 }

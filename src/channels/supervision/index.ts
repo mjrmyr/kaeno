@@ -1,8 +1,16 @@
+import { z } from "zod";
 import { createServer, type Server } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import type { SupervisionReader } from "../../core/application/index.ts";
 
-/** Separate listener and credential; deliberately has no owner/control routes. */
+const nudgeSchema = z.strictObject({
+  operationId: z.string().regex(/^[a-zA-Z0-9:_-]{1,160}$/),
+  incident: z.string().min(1).max(160),
+  ticket: z.string().regex(/^k[0-9]+$/),
+  assignment: z.number().int().positive(),
+  expectedRevision: z.number().int().nonnegative(),
+});
+/** Dedicated listener: read plus individually enabled narrow controls only. */
 export function supervisionServer(
   reader: SupervisionReader,
   token: string,
@@ -23,6 +31,35 @@ export function supervisionServer(
       return;
     }
     const url = new URL(request.url ?? "/", "http://localhost");
+    if (request.method === "POST" && url.pathname === "/v1/nudge") {
+      if (!reader.nudge) {
+        response.writeHead(403).end("{}");
+        return;
+      }
+      try {
+        const chunks: Buffer[] = [];
+        let bytes = 0;
+        for await (const chunk of request) {
+          bytes += chunk.length;
+          if (bytes > 4096) {
+            response.writeHead(413).end("{}");
+            return;
+          }
+          chunks.push(Buffer.from(chunk));
+        }
+        const parsed = nudgeSchema.safeParse(
+          JSON.parse(Buffer.concat(chunks).toString("utf8")),
+        );
+        if (!parsed.success) {
+          response.writeHead(400).end("{}");
+          return;
+        }
+        response.end(JSON.stringify(await reader.nudge(parsed.data)));
+      } catch {
+        response.writeHead(503).end('{"error":"unavailable"}');
+      }
+      return;
+    }
     if (request.method !== "GET" || url.pathname !== "/v1/snapshot") {
       response.writeHead(404).end("{}");
       return;

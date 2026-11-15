@@ -297,6 +297,15 @@ try {
     await listen(
       supervisionServer(
         {
+          nudge:
+            process.env.KAENO_SUPERVISION_NUDGE === "true"
+              ? (request) =>
+                  core.router.supervisionNudge(
+                    request,
+                    true,
+                    BACKGROUND_CONTEXT,
+                  )
+              : undefined,
           snapshot: (cursor, limit) =>
             core.router.supervisionSnapshot(cursor, limit, BACKGROUND_CONTEXT),
         },

@@ -14,11 +14,13 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   AssistantEntry,
   defineDoc,
+  defineDocFamily,
   defineTask,
   InboxDoc,
   LiveDoc,
   type ConversationId,
   type EntryId,
+  type SubmissionId,
   type EntryRecord,
   type SettledSubmissionRecord,
   type Harness,
@@ -69,7 +71,36 @@ import {
 } from "./render.ts";
 
 import { appendHistory, readHistory, HistoryHead } from "./history.ts";
-import type { SupervisionSnapshot } from "../supervision/index.ts";
+import type {
+  NudgeRequest,
+  ControlReceipt,
+  SupervisionSnapshot,
+} from "../supervision/index.ts";
+
+const NudgeInboxDoc = defineDoc<{ ids: SubmissionId[] }>({
+  kind: "kaeno.supervision-inbox",
+  version: 1,
+  scope: "conversation",
+  history: "latest",
+  fork: "initial",
+  initial: () => ({ ids: [] }),
+});
+const ControlReceiptDoc = defineDocFamily<
+  {
+    receipt:
+      | (ControlReceipt & {
+          [key: string]: import("@earendil-works/chord").JsonValue;
+        })
+      | null;
+  },
+  null
+>({
+  kind: "kaeno.supervision-receipt",
+  version: 1,
+  scope: "session",
+  family: true,
+  initial: () => ({ receipt: null }),
+});
 
 type Ticket = Stored<TicketRecord>;
 type Trigger = Stored<TriggerRecord>;
@@ -522,6 +553,79 @@ export class Engine {
         works,
         nextCursor: cursor + limit < router.open.length ? cursor + limit : null,
       };
+    }, context);
+  }
+  /** Receipt, target fence and live-run inbox admission are one transaction.
+   * Never dispatch later: that could steer a replacement or wake stopped work. */
+  async supervisionNudge(
+    request: NudgeRequest,
+    enabled: boolean,
+    context: Context,
+  ): Promise<ControlReceipt> {
+    return this.harness().commit(async (tx) => {
+      const record = await tx.doc(ControlReceiptDoc, request.operationId, null);
+      if (record.receipt) {
+        return { ...record.receipt };
+      }
+      const result: ControlReceipt = {
+        operationId: request.operationId,
+        status: "not-authorized",
+        at: this.now(),
+        submission: null,
+      };
+      if (!enabled) {
+        record.receipt = { ...result };
+        return result;
+      }
+      const router = await tx.doc(RouterDoc);
+      if (!router.open.includes(request.ticket)) {
+        result.status = "stale";
+      } else {
+        const ticket = await tx.doc(TicketDoc, request.ticket, null);
+        const assignment = ticket.assignments.at(-1);
+        const conversation = parseConversationId(ticket.conversation);
+        const live = await tx.doc(LiveDoc, conversation);
+        const inbox = await tx.doc(InboxDoc, conversation);
+        const nudges = await tx.doc(NudgeInboxDoc, conversation);
+        const run = live.run && (await tx.task(live.run.taskId));
+        const work =
+          assignment && (await tx.task(parseTaskId(assignment.workId)));
+        result.status = "stale";
+        if (
+          ticket.status === "running" &&
+          assignment?.endedAt === undefined &&
+          assignment?.number === request.assignment &&
+          (ticket.executionRevision ?? 0) === request.expectedRevision &&
+          run &&
+          !run.abortRequested &&
+          run.state.status !== "terminal" &&
+          work &&
+          !work.abortRequested &&
+          work.state.status !== "terminal"
+        ) {
+          const submission = await tx.createSubmission({
+            conversationId: conversation,
+            type: "input",
+            status: "queued",
+            requestId: `watchdog:${request.operationId}`,
+          });
+          nudges.ids = nudges.ids.filter((id) =>
+            inbox.items.some((item) => item.id === id),
+          );
+          nudges.ids.push(submission.id);
+          inbox.items.push({
+            id: submission.id,
+            mode: "steer",
+            content:
+              "Watchdog diagnostic: report the current checkpoint, evidence of useful progress, and any blocker. This is not a new goal or additional permission.",
+          });
+          ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
+          result.status = "accepted";
+          result.submission = submission.id;
+        }
+      }
+      record.receipt = { ...result };
+      return result;
     }, context);
   }
   private now(): number {
@@ -1744,6 +1848,22 @@ export class Engine {
     ticket.ended = { at: this.now(), by, reason };
     ticket.updatedAt = this.now();
     ticket.pending = [];
+    // Withdraw unconsumed diagnostics synchronously: owner stop must not leave
+    // a queued watchdog input for any subsequent run on this conversation.
+    const conversation = parseConversationId(ticket.conversation);
+    const inbox = await tx.doc(InboxDoc, conversation);
+    const nudges = await tx.doc(NudgeInboxDoc, conversation);
+    const withdrawn = new Set(nudges.ids);
+    for (const item of inbox.items) {
+      if (withdrawn.has(item.id)) {
+        tx.settleSubmission(item.id, {
+          status: "unanswered",
+          reason: "ticket-ended",
+        });
+      }
+    }
+    inbox.items = inbox.items.filter((item) => !withdrawn.has(item.id));
+    nudges.ids = [];
     for (const key of ticketThreads(ticket)) {
       const thread = await tx.doc(ThreadDoc, key, key);
       thread.subscribers = thread.subscribers.filter((id) => id !== ticket.id);

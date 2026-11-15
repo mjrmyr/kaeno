@@ -52,6 +52,8 @@ export type { WorkActivity } from "../work/index.ts";
 export { readHistory } from "../router/index.ts";
 export type { HistoryEvent } from "../router/index.ts";
 export type {
+  NudgeRequest,
+  ControlReceipt,
   SupervisionSnapshot,
   SupervisionReader,
 } from "../supervision/index.ts";
