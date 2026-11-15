@@ -111,6 +111,7 @@ it("preserves the durable task and document identities behind the public API", (
   });
   expect(WorkScope.definition.initial()).toEqual({
     workId: null,
+    interruption: null,
     depth: 0,
     maxDepth: null,
     agent: null,

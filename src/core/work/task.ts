@@ -710,13 +710,28 @@ export function createWorkTask(
           await runtime.conversation(conversation, context)
         )?.abort(context);
       }
+      const interrupted =
+        conversation !== undefined &&
+        (await harness().snapshot(WorkScope, conversation, context))
+          ?.interruption?.workId === task.id;
+      if (interrupted && conversation !== undefined) {
+        // Fail closed: no terminal/quiescence acknowledgement until the backend
+        // confirms the old writer is stopped. Root storage is retained.
+        if (!settings.environment?.suspend) {
+          throw new Error("Interruption requires strict suspend");
+        }
+        await settings.environment.suspend(
+          { workId: task.id, conversationId: conversation },
+          harness(),
+        );
+      }
       await runtime.commit(async (tx) => {
         if (parent.kind === "ticket") {
           await reports.ended(tx, parent.ticket, task.id);
         }
         return { status: "terminal", outcome: { status: "aborted" } };
       }, context);
-      if (conversation !== undefined) {
+      if (conversation !== undefined && !interrupted) {
         await freeEnvironment(
           { workId: task.id, conversationId: conversation },
           parent,

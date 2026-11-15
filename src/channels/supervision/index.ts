@@ -51,10 +51,16 @@ export function supervisionServer(
     }
     if (
       request.method === "POST" &&
-      ["/v1/nudge", "/v1/stop-job"].includes(url.pathname)
+      ["/v1/nudge", "/v1/stop-job", "/v1/interrupt-assignment"].includes(
+        url.pathname,
+      )
     ) {
       const stopJob = url.pathname === "/v1/stop-job";
-      if (stopJob ? !reader.stopJob : !reader.nudge) {
+      const control =
+        url.pathname === "/v1/interrupt-assignment"
+          ? reader.interrupt
+          : reader.nudge;
+      if (stopJob ? !reader.stopJob : !control) {
         response.writeHead(403).end("{}");
         return;
       }
@@ -83,11 +89,11 @@ export function supervisionServer(
           response.end(JSON.stringify(await reader.stopJob(parsed.data)));
         } else {
           const parsed = nudgeSchema.safeParse(body);
-          if (!parsed.success || !reader.nudge) {
+          if (!parsed.success || !control) {
             response.writeHead(400).end("{}");
             return;
           }
-          response.end(JSON.stringify(await reader.nudge(parsed.data)));
+          response.end(JSON.stringify(await control(parsed.data)));
         }
       } catch {
         response.writeHead(503).end('{"error":"unavailable"}');

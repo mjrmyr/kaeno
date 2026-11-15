@@ -299,6 +299,12 @@ try {
         {
           evidence: (ticket) =>
             core.router.supervisionEvidence(ticket, BACKGROUND_CONTEXT),
+          interrupt: (request) =>
+            core.router.supervisionInterrupt(
+              request,
+              process.env.KAENO_SUPERVISION_INTERRUPT_ASSIGNMENT === "true",
+              BACKGROUND_CONTEXT,
+            ),
           stopJob:
             process.env.KAENO_SUPERVISION_STOP_JOB === "true"
               ? (request) =>

@@ -122,7 +122,7 @@ const ControlReceiptDoc = defineDocFamily<
         })
       | null;
     audit?: {
-      action: "nudge" | "stop-job";
+      action: "nudge" | "stop-job" | "interrupt-assignment";
       incident: string;
       ticket: string;
       assignment: number;
@@ -171,6 +171,26 @@ export const TicketRef = defineDoc<{ ticket: string | null }>({
 });
 
 export interface TicketWork {
+  confirmInterruption?(
+    conversation: ConversationId,
+    workId: TaskId,
+    context: Context,
+  ): Promise<void>;
+  admitInterruption?(
+    tx: Tx,
+    conversation: ConversationId,
+    workId: TaskId,
+  ): Promise<boolean>;
+  interruptionQuiesced?(
+    tx: Tx,
+    conversation: ConversationId,
+    workId: TaskId,
+  ): Promise<boolean>;
+  resumeInterruption?(
+    tx: Tx,
+    conversation: ConversationId,
+    workId: TaskId,
+  ): Promise<boolean>;
   /**
    * Admit one Assignment; the same key always finds the same work. Throws `NoWorkSlot` when every slot is
    * taken; `reserve` lets a wake for an owner's message use slots beyond the limit.
@@ -865,6 +885,101 @@ export class Engine {
       record.receipt = { ...result };
       return result;
     }, context);
+  }
+  async supervisionInterrupt(
+    request: NudgeRequest,
+    enabled: boolean,
+    context: Context,
+  ): Promise<ControlReceipt> {
+    return this.harness().commit(async (tx) => {
+      const record = await tx.doc(ControlReceiptDoc, request.operationId, null);
+      if (record.receipt) {
+        return { ...record.receipt };
+      }
+      record.audit = { ...request, action: "interrupt-assignment" };
+      const result: ControlReceipt = {
+        operationId: request.operationId,
+        status: "not-authorized",
+        at: this.now(),
+        submission: null,
+      };
+      if (enabled && this.work.admitInterruption) {
+        result.status = "stale";
+        const router = await tx.doc(RouterDoc);
+        if (router.open.includes(request.ticket)) {
+          const ticket = await tx.doc(TicketDoc, request.ticket, null);
+          const assignment = ticket.assignments.at(-1);
+          const work =
+            assignment && (await tx.task(parseTaskId(assignment.workId)));
+          const live = await tx.doc(
+            LiveDoc,
+            parseConversationId(ticket.conversation),
+          );
+          const run = live.run && (await tx.task(live.run.taskId));
+          if (
+            ticket.status === "running" &&
+            assignment?.endedAt === undefined &&
+            assignment?.number === request.assignment &&
+            (ticket.executionRevision ?? 0) === request.expectedRevision &&
+            work &&
+            !work.abortRequested &&
+            work.state.status !== "terminal" &&
+            live.run?.taskId === request.expectedRun &&
+            run &&
+            !run.abortRequested &&
+            run.state.status !== "terminal"
+          ) {
+            if (
+              await this.work.admitInterruption(
+                tx,
+                parseConversationId(ticket.conversation),
+                parseTaskId(assignment.workId),
+              )
+            ) {
+              ticket.interruption = {
+                workId: assignment.workId,
+                operationId: request.operationId,
+              };
+              ticket.status = "idle";
+              const router = await tx.doc(RouterDoc);
+              router.queue = router.queue.filter((id) => id !== ticket.id);
+              result.status = "accepted";
+              ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
+              await this.pumpAfterCommit(tx);
+            } else {
+              result.status = "unavailable";
+            }
+          }
+        }
+      }
+      record.receipt = { ...result };
+      return result;
+    }, context);
+  }
+  /** Owner-authenticated adapter only. Never replay automatically. */
+  async resumeTicket(tx: Tx, id: string): Promise<boolean> {
+    const ticket = await tx.doc(TicketDoc, id, null);
+    if (ticket.status === "ended" || !ticket.interruption) {
+      return false;
+    }
+    if (
+      !(await this.work.resumeInterruption?.(
+        tx,
+        parseConversationId(ticket.conversation),
+        parseTaskId(ticket.interruption.workId),
+      ))
+    ) {
+      return false;
+    }
+    ticket.interruption = null;
+    ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
+    ticket.status = "queued";
+    const router = await tx.doc(RouterDoc);
+    if (!router.queue.includes(id)) {
+      router.queue.push(id);
+    }
+    await this.pumpAfterCommit(tx);
+    return true;
   }
   private now(): number {
     return Date.now();
@@ -1609,6 +1724,9 @@ export class Engine {
     if (ticket.status === "ended") {
       return;
     }
+    if (ticket.interruption) {
+      return;
+    }
     if (reported.state === "answer") {
       if (
         !reported.answerTo ||
@@ -1873,6 +1991,31 @@ export class Engine {
     await this.endIdleTickets(router.open, context);
     for (const id of router.open) {
       const ticket = await this.ticket(id, context);
+      if (ticket.interruption) {
+        const workId = parseTaskId(ticket.interruption.workId);
+        if (
+          !(await this.harness().commit(
+            (tx) =>
+              work.interruptionQuiesced?.(
+                tx,
+                parseConversationId(ticket.conversation),
+                workId,
+              ) ?? Promise.resolve(false),
+            context,
+          ))
+        ) {
+          try {
+            await this.harness().abortTask(workId, context);
+          } finally {
+            await work.confirmInterruption?.(
+              parseConversationId(ticket.conversation),
+              workId,
+              context,
+            );
+          }
+        }
+        continue;
+      }
       if (!ticket.mandate) {
         continue;
       }
@@ -1891,7 +2034,7 @@ export class Engine {
     }
     for (const id of router.queue) {
       const ticket = await this.harness().snapshot(TicketDoc, id, context);
-      if (!ticket || ticket.status !== "queued") {
+      if (!ticket || ticket.interruption || ticket.status !== "queued") {
         await this.harness().commit(async (tx) => {
           const current = await tx.doc(RouterDoc);
           current.queue = current.queue.filter((value) => value !== id);
@@ -1982,7 +2125,11 @@ export class Engine {
     const cutoff = this.now() - LIMITS.idleTicketEndMs;
     for (const id of open) {
       const ticket = await this.harness().snapshot(TicketDoc, id, context);
-      if (ticket?.status === "idle" && ticket.updatedAt < cutoff) {
+      if (
+        !ticket?.interruption &&
+        ticket?.status === "idle" &&
+        ticket.updatedAt < cutoff
+      ) {
         await this.harness().commit(async (tx) => {
           const current = await tx.doc(TicketDoc, id, null);
           if (current.status === "idle" && current.updatedAt < cutoff) {
@@ -2220,6 +2367,13 @@ export class Engine {
         scope.question.answered = true;
       }
     }
+    if (ticket.interruption) {
+      if (!ticket.pending.some((value) => value.id === input.id)) {
+        ticket.pending.push(input);
+      }
+      ticket.updatedAt = this.now();
+      return;
+    }
     if (ticket.status === "running") {
       ticket.updatedAt = this.now();
       const trigger = input.trigger
@@ -2289,6 +2443,10 @@ export class Engine {
     return false;
   }
   private async idleOrWake(tx: Tx, ticket: Ticket): Promise<void> {
+    if (ticket.interruption) {
+      ticket.status = "idle";
+      return;
+    }
     const conversation = parseConversationId(ticket.conversation);
     const busy =
       Boolean((await tx.doc(LiveDoc, conversation)).run) ||
@@ -2596,6 +2754,20 @@ export class Engine {
                 runtime,
                 context,
               );
+            }
+            if (
+              input.kind === "steer" &&
+              (await runtime.snapshot(WorkScope, conversation.id, context))
+                ?.interruption
+            ) {
+              await runtime.commit(
+                () => ({
+                  status: "terminal",
+                  outcome: { status: "completed", result: null },
+                }),
+                context,
+              );
+              return;
             }
             await conversation.submit(
               {

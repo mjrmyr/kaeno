@@ -2,7 +2,12 @@
 import type { Context } from "@earendil-works/chord";
 import { z } from "zod";
 import type { Binding } from "../conversation/index.ts";
-import type { WorkReports, WorkRuntime, WorkSettings } from "./model.ts";
+import {
+  WorkScope,
+  type WorkReports,
+  type WorkRuntime,
+  type WorkSettings,
+} from "./model.ts";
 import { assertPlanFits, readPlan, type WorkInstance } from "./plan.ts";
 import { workConversation } from "./directory.ts";
 /**
@@ -55,7 +60,7 @@ export async function validateSavedBindings(
   context: Context,
 ): Promise<void> {
   for (const { record } of (await harness().inspect(context)).tasks) {
-    if (record.kind !== "kaeno.work" || record.state.status === "terminal") {
+    if (record.kind !== "kaeno.work") {
       continue;
     }
     const plan = readPlan(
@@ -79,7 +84,7 @@ export async function reconcileEnvironment(
   }
   const live: WorkInstance[] = [];
   for (const { record } of (await harness().inspect(context)).tasks) {
-    if (record.kind !== "kaeno.work" || record.state.status === "terminal") {
+    if (record.kind !== "kaeno.work") {
       continue;
     }
     const conversation = await harness().commit(
@@ -87,6 +92,14 @@ export async function reconcileEnvironment(
       context,
     );
     if (conversation !== undefined) {
+      const latch = (await harness().snapshot(WorkScope, conversation, context))
+        ?.interruption;
+      if (
+        record.state.status === "terminal" &&
+        !(latch?.workId === record.id && !latch.quiesced)
+      ) {
+        continue;
+      }
       live.push({ workId: record.id, conversationId: conversation });
     }
   }

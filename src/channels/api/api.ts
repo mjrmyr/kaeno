@@ -150,9 +150,10 @@ export class ApiServer {
             await core.router.listTickets(BACKGROUND_CONTEXT, all),
           );
         }
-        const ticket = /^\/v1\/tickets\/(k[0-9]{1,15})(\/stop)?$/.exec(
-          url.pathname,
-        );
+        const ticket =
+          /^\/v1\/tickets\/(k[0-9]{1,15})(\/(?:stop|resume))?$/.exec(
+            url.pathname,
+          );
         if (ticket && req.method === "GET" && !ticket[2]) {
           return json(200, {
             ticket: await core.router.ticket(ticket[1], BACKGROUND_CONTEXT),
@@ -164,6 +165,13 @@ export class ApiServer {
               BACKGROUND_CONTEXT,
             ),
           });
+        }
+        if (ticket && req.method === "POST" && ticket[2] === "/resume") {
+          const resumed = await core.harness.commit(
+            (tx) => core.router.resumeTicket(tx, ticket[1]),
+            BACKGROUND_CONTEXT,
+          );
+          return json(resumed ? 202 : 409, { resumed });
         }
         if (ticket && req.method === "POST" && ticket[2]) {
           const works = await core.harness.commit(

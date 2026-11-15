@@ -118,6 +118,7 @@ export const WorkIndex = defineDoc<{
 });
 export interface WorkScopeState extends JsonObject {
   workId: TaskId | null;
+  interruption: { workId: TaskId; quiesced: boolean } | null;
   depth: number;
   maxDepth: number | null;
   agent: string | null;
@@ -153,6 +154,7 @@ export const WorkScope = defineDoc<WorkScopeState>({
   fork: "initial",
   initial: () => ({
     workId: null,
+    interruption: null,
     depth: 0,
     maxDepth: null,
     agent: null,

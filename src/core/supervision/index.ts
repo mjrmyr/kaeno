@@ -20,6 +20,7 @@ export interface SupervisionSnapshot {
 }
 export interface SupervisionReader {
   evidence?(ticket: string): Promise<SupervisionEvidence | null>;
+  interrupt?(request: NudgeRequest): Promise<ControlReceipt>;
   stopJob?(request: StopJobRequest): Promise<ControlReceipt>;
   nudge?(request: NudgeRequest): Promise<ControlReceipt>;
   snapshot(cursor: number, limit: number): Promise<SupervisionSnapshot>;
@@ -36,7 +37,7 @@ export interface NudgeRequest {
 }
 export interface ControlReceipt {
   operationId: string;
-  status: "accepted" | "stale" | "not-authorized";
+  status: "accepted" | "stale" | "not-authorized" | "unavailable";
   at: number;
   submission: number | null;
   jobOutcome?: "not-found" | "settled" | "stopping";

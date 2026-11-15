@@ -120,6 +120,11 @@ export function createWorkCommands(
         request.conversation.kind === "ticket"
           ? parseConversationId(request.conversation.id)
           : conversationId;
+      if ((await tx.doc(WorkScope, target)).interruption) {
+        throw new NoWorkSlot(
+          "WORK is interrupted; explicit owner resume required",
+        );
+      }
       const grant = await settings.authorize?.(tx, target);
       if (grant?.deadline !== undefined && grant.deadline <= Date.now()) {
         throw new Error("WORK authorization expired");

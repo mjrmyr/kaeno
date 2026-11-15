@@ -109,6 +109,7 @@ export interface TicketRecord {
   /** Monotonic execution identity, independent of bounded display caches. */
   nextAssignment?: number;
   executionRevision?: number;
+  interruption?: { workId: number; operationId: string } | null;
   assignments: {
     number?: number;
     workId: number;
