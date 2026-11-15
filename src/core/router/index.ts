@@ -52,3 +52,11 @@ export {
   ticketLine,
 } from "./render.ts";
 export { recall, routerTools, ticketTools } from "./tools.ts";
+export {
+  appendHistory,
+  HistoryDoc,
+  HistoryHead,
+  readHistory,
+  readHistoryGraph,
+} from "./history.ts";
+export type { HistoryEvent, HistoryPage, HistoryPayload } from "./history.ts";

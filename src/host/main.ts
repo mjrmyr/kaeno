@@ -10,6 +10,7 @@ import { z } from "zod";
 import { openKaeno } from "../core/application/index.ts";
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import {
+  composeHistory,
   composeMemory,
   loadEnvironment,
   loadExecution,
@@ -43,6 +44,8 @@ const data = await openDataDirectory(process.env.KAENO_DATA_DIR ?? "/data");
 const memory = new MemoryStore(data.kaeno);
 // Owner memory belongs to the assistant only: workers get the facts they need in their brief.
 const memoryTools = composeMemory(memory);
+const history = composeHistory(data.kaeno);
+const historyTools = history.contribution;
 const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
   console.error("routines:", error),
 );
@@ -75,14 +78,25 @@ const configuration = await loadEnvironment({
     ...githubExtensions,
     browser.extension,
     memoryTools,
+    historyTools,
     routineTools,
     ...zoteroTools,
     ...(mcp?.extensions ?? []),
   ],
   policy: (base) => ({
     assistant: {
-      available: [...base.assistant.available, memoryTools, routineTools],
-      defaults: [...base.assistant.defaults, memoryTools, routineTools],
+      available: [
+        ...base.assistant.available,
+        memoryTools,
+        historyTools,
+        routineTools,
+      ],
+      defaults: [
+        ...base.assistant.defaults,
+        memoryTools,
+        historyTools,
+        routineTools,
+      ],
     },
     worker: {
       available: [
@@ -162,6 +176,7 @@ const core = await openKaeno({
   work: { ...configuration.work, environment: execution.environment },
   onReport: (error) => console.error("harness:", error),
 });
+history.start(core.harness, (error) => console.error("history:", error));
 const servers: Server[] = [];
 let closing: Promise<void> | undefined;
 function close(): Promise<void> {
@@ -176,6 +191,7 @@ function close(): Promise<void> {
       }
     } finally {
       try {
+        await history.close();
         await core.close();
       } finally {
         data.kaeno.close();

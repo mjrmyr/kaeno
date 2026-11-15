@@ -57,6 +57,7 @@ import {
   renderReport,
   renderTrigger,
 } from "./render.ts";
+import { appendHistory } from "./history.ts";
 
 type Ticket = Stored<TicketRecord>;
 type Trigger = Stored<TriggerRecord>;
@@ -263,6 +264,7 @@ export class Engine {
       at: now,
       mode,
     } satisfies Trigger);
+    await appendHistory(tx, { kind: "trigger", trigger: record }, now);
     router.recent.push(id);
     trim(router.recent, LIMITS.recentRouter);
     for (const [index, threadKey] of draft.threads.entries()) {
@@ -354,6 +356,7 @@ export class Engine {
       at: now,
       mode: "explicit",
     } satisfies Trigger);
+    await appendHistory(tx, { kind: "trigger", trigger }, now);
     const thread = await tx.doc(ThreadDoc, request.thread, request.thread);
     thread.createdAt ||= now;
     thread.lastAt = now;
@@ -754,6 +757,21 @@ export class Engine {
       at: now,
       ...(answerTo ? { answerTo } : {}),
     };
+    await appendHistory(
+      tx,
+      {
+        kind: "ticket-report",
+        ticket: ticket.id,
+        threads: ticketThreads(ticket),
+        assignmentNumber: ticket.assignments.find(
+          (assignment) => assignment.workId === reported.workId,
+        )?.number,
+        key: reported.key,
+        workId: reported.workId,
+        report,
+      },
+      now,
+    );
     if (!quiet) {
       ticket.reports.push(report);
       trim(ticket.reports, LIMITS.reports);
@@ -761,8 +779,23 @@ export class Engine {
     ticket.updatedAt = now;
     if (reported.handedOff || FINAL_REPORTS.includes(state)) {
       for (const assignment of ticket.assignments) {
-        if (assignment.workId === reported.workId) {
-          assignment.endedAt ??= now;
+        if (
+          assignment.workId === reported.workId &&
+          assignment.endedAt === undefined
+        ) {
+          assignment.endedAt = now;
+          await appendHistory(
+            tx,
+            {
+              kind: "assignment-ended",
+              ticket: ticket.id,
+              threads: ticketThreads(ticket),
+              assignmentNumber: assignment.number,
+              workId: assignment.workId,
+              endedAt: now,
+            },
+            now,
+          );
         }
       }
       if (state === "dropped") {
@@ -820,6 +853,18 @@ export class Engine {
       return;
     }
     assignment.endedAt = this.now();
+    await appendHistory(
+      tx,
+      {
+        kind: "assignment-ended",
+        ticket: ticket.id,
+        threads: ticketThreads(ticket),
+        assignmentNumber: assignment.number,
+        workId,
+        endedAt: assignment.endedAt,
+      },
+      assignment.endedAt,
+    );
     if (ticket.status !== "ended") {
       await this.report(tx, {
         ticket: ticketId,
@@ -866,6 +911,16 @@ export class Engine {
     ticket.followed = ticket.followed.filter((key) => key !== thread);
     const record = await tx.doc(ThreadDoc, thread, thread);
     record.subscribers = record.subscribers.filter((id) => id !== ticketId);
+    await appendHistory(
+      tx,
+      {
+        kind: "thread-membership",
+        ticket: ticketId,
+        thread,
+        subscribed: false,
+      },
+      this.now(),
+    );
   }
   /** End tickets following a finished thread. The caller aborts returned works after committing. */
   async closeThread(tx: Tx, key: string): Promise<TaskId[]> {
@@ -905,6 +960,16 @@ export class Engine {
     record.lastAt ||= now;
     if (!ticketThreads(ticket).includes(thread)) {
       ticket.followed.push(thread);
+      await appendHistory(
+        tx,
+        {
+          kind: "thread-membership",
+          ticket: ticketId,
+          thread,
+          subscribed: true,
+        },
+        now,
+      );
     }
     if (!record.subscribers.includes(ticketId)) {
       record.subscribers.push(ticketId);
@@ -953,7 +1018,7 @@ export class Engine {
         }, context);
         continue;
       }
-      const number = ticket.assignments.length + 1;
+      const number = ticket.nextAssignment;
       const included = ticket.pending.map((input) => input.id);
       const system =
         ticket.pending.length > 0 &&
@@ -1000,13 +1065,19 @@ export class Engine {
         const current = await tx.doc(TicketDoc, id, null);
         const routerDoc = await tx.doc(RouterDoc);
         routerDoc.queue = routerDoc.queue.filter((value) => value !== id);
-        if (
-          current.status !== "queued" ||
-          current.assignments.length !== number - 1
-        ) {
+        if (current.status !== "queued" || current.nextAssignment !== number) {
           return;
         }
+        current.nextAssignment = number + 1;
+        await appendHistory(tx, {
+          kind: "assignment",
+          ticket: id,
+          number,
+          workId,
+          startedAt: this.now(),
+        });
         current.assignments.push({
+          number,
           workId,
           startedAt: this.now(),
           ...(system ? { system: true } : {}),
@@ -1117,6 +1188,7 @@ export class Engine {
       followed: [],
       replyThread: request.replyThread,
       status: "queued",
+      nextAssignment: 1,
       assignments: [],
       pending: [
         {
@@ -1140,6 +1212,18 @@ export class Engine {
         thread.subscribers.push(id);
       }
     }
+    await appendHistory(
+      tx,
+      {
+        kind: "ticket-created",
+        ticket: id,
+        title: ticket.title,
+        origin: ticket.origin,
+        conversation: ticket.conversation,
+        threads: ticketThreads(ticket),
+      },
+      now,
+    );
     router.open.push(id);
     router.queue.push(id);
     return ticket;
@@ -1171,6 +1255,12 @@ export class Engine {
     if (ticket.status === "ended") {
       return;
     }
+    await appendHistory(tx, {
+      kind: "input",
+      ticket: ticket.id,
+      input,
+      threads: ticketThreads(ticket),
+    });
     if (input.trigger) {
       const trigger = await tx.doc(TriggerDoc, input.trigger, null);
       if (
@@ -1313,6 +1403,13 @@ export class Engine {
     by: "owner" | "worker" | "host",
     reason: string,
   ): Promise<void> {
+    await appendHistory(tx, {
+      kind: "transition",
+      ticket: ticket.id,
+      threads: ticketThreads(ticket),
+      status: "ended",
+      reason,
+    });
     ticket.status = "ended";
     ticket.ended = { at: this.now(), by, reason };
     ticket.updatedAt = this.now();

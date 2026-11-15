@@ -16,6 +16,8 @@ export {
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
   contentText,
+  readHistory,
+  readHistoryGraph,
   recall,
   ticketLine,
   ticketState,
@@ -24,6 +26,7 @@ export type {
   Authority,
   Engine,
   GateMode,
+  HistoryEvent,
   TicketRecord,
   TriggerDraft,
 } from "../router/index.ts";
