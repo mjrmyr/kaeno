@@ -37,6 +37,8 @@ separately authenticated administrative API, not a worker authority bypass.
 
 ## Recovery and uncertainty
 
+Host intents and receipts are partitioned by Assignment, so lifecycle polls do not load every historical command. Initial global-ledger records are copied once into their Assignment record; the finite legacy record remains only for resolving old observer ownership, never as current status authority.
+
 Live daemon state within one boot is the execution authority. Restarting the
 **host** reconciles the same IDs against that daemon; it does not blindly rerun
 shell commands. A changed daemon incarnation reports `uncertain`, never replays

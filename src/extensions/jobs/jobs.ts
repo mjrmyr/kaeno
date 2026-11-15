@@ -3,6 +3,7 @@ import type { Context } from "@earendil-works/chord";
 import { Type } from "@earendil-works/pi-ai";
 import {
   defineDoc,
+  defineDocFamily,
   defineExtension,
   defineTask,
   defineTool,
@@ -54,6 +55,34 @@ export const Jobs = defineDoc<JobLedger>({
   scope: "session",
   initial: () => ({ jobs: {} }),
 });
+/** Each lifecycle poll touches only this Assignment's intents, not all historical jobs. */
+export const WorkJobs = defineDocFamily<
+  JobLedger & { migrated: boolean },
+  null
+>({
+  kind: "kaeno.work-jobs",
+  version: 1,
+  scope: "session",
+  family: true,
+  initial: () => ({ jobs: {}, migrated: false }),
+});
+async function workJobs(tx: Tx, workId: TaskId): Promise<JobLedger> {
+  const current = await tx.doc(WorkJobs, String(workId), null);
+  if (!current.migrated) {
+    // One-time upgrade from the initial global ledger. Preserve pending intents
+    // and receipts. Retain legacy data solely so old observer inputs (without a
+    // workId) can resolve their owner; it is never consulted for current status.
+    // Future lifecycle polls never scan historical Assignments.
+    const legacy = await tx.doc(Jobs);
+    for (const [id, job] of Object.entries(legacy.jobs)) {
+      if (job.identity.workId === Number(workId)) {
+        current.jobs[id] ??= copyJob(job);
+      }
+    }
+    current.migrated = true;
+  }
+  return current;
+}
 function transport(env: unknown): ManagedCommands {
   if (!(env instanceof RemoteExecutionEnv)) {
     throw new Error(
@@ -88,7 +117,7 @@ function result(value: unknown) {
 export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
   const activity: WorkActivity = {
     async pending(tx, workId) {
-      const ledger = await tx.doc(Jobs);
+      const ledger = await workJobs(tx, workId);
       let pending = false;
       for (const job of Object.values(ledger.jobs)) {
         if (job.identity.workId !== Number(workId)) {
@@ -112,7 +141,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
       return pending;
     },
     async cancel(tx, workId, reason) {
-      const ledger = await tx.doc(Jobs);
+      const ledger = await workJobs(tx, workId);
       for (const job of Object.values(ledger.jobs)) {
         if (
           job.identity.workId === Number(workId) &&
@@ -126,16 +155,31 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
       }
     },
   };
-  const observer = defineTask<{ id: string }, { phase: "observe" }, null>({
+  const observer = defineTask<
+    { id: string; workId?: number },
+    { phase: "observe" },
+    null
+  >({
     name: "kaeno.command",
     version: 1,
     initial: () => ({ phase: "observe" }),
     phases: {
       observe: async (task, runtime, context) => {
         const id = task.input.id;
+        const workId = parseTaskId(
+          task.input.workId ??
+            requireJob(await runtime.snapshot(Jobs, context), id).identity
+              .workId,
+        );
+        await runtime.commit(
+          (tx) => workJobs(tx, workId).then(() => undefined),
+          context,
+        );
         const commands = transport(await runtime.env(context));
         for (;;) {
-          const saved = (await runtime.snapshot(Jobs, context))?.jobs[id];
+          const saved = (
+            await runtime.snapshot(WorkJobs, String(workId), context)
+          )?.jobs[id];
           if (!saved) {
             throw new Error(`Missing command intent ${id}`);
           }
@@ -164,7 +208,9 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
                 status = (await commands.inspect(saved.identity)).status;
               }
               await runtime.commit(async (tx) => {
-                requireJob(await tx.doc(Jobs), id).status = { ...status };
+                requireJob(await workJobs(tx, workId), id).status = {
+                  ...status,
+                };
                 return undefined;
               }, context);
             } catch (error) {
@@ -175,7 +221,9 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
                   finishedAt: Date.now(),
                 };
                 await runtime.commit(async (tx) => {
-                  requireJob(await tx.doc(Jobs), id).status = { ...status };
+                  requireJob(await workJobs(tx, workId), id).status = {
+                    ...status,
+                  };
                   return undefined;
                 }, context);
               } else {
@@ -196,7 +244,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
             continue;
           }
           await runtime.commit(async (tx) => {
-            const job = requireJob(await tx.doc(Jobs), id);
+            const job = requireJob(await workJobs(tx, workId), id);
             if (job.cancel) {
               job.settled = true;
               return undefined;
@@ -213,7 +261,10 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
             }
             return undefined;
           }, context);
-          const current = requireJob(await runtime.snapshot(Jobs, context), id);
+          const current = requireJob(
+            await runtime.snapshot(WorkJobs, String(workId), context),
+            id,
+          );
           if (current.settled) {
             continue;
           }
@@ -237,7 +288,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
           // Poll instead of wait so owner cancellation can withdraw this fence promptly.
           for (;;) {
             const latest = requireJob(
-              await runtime.snapshot(Jobs, context),
+              await runtime.snapshot(WorkJobs, String(workId), context),
               id,
             );
             const receipt = await completion.status(context);
@@ -247,7 +298,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
               receipt.status === "unanswered"
             ) {
               await runtime.commit(async (tx) => {
-                const job = requireJob(await tx.doc(Jobs), id);
+                const job = requireJob(await workJobs(tx, workId), id);
                 if (!job.cancel && receipt.status === "unanswered") {
                   job.deliveryError = receipt.reason;
                 } else {
@@ -260,7 +311,10 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
             await runtime.sleep(runtime.now() + 100, context);
           }
           if (
-            requireJob(await runtime.snapshot(Jobs, context), id).deliveryError
+            requireJob(
+              await runtime.snapshot(WorkJobs, String(workId), context),
+              id,
+            ).deliveryError
           ) {
             // Keep the durable failed completion visible to WORK; don't spin submitting again.
             await runtime.commit(
@@ -278,9 +332,18 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
     abort: async (task, runtime, context) => {
       // Normally cancellation is an intent, not an abort of this observer. If an
       // administrator aborts background tasks, still confirm process termination.
+      const workId = parseTaskId(
+        task.input.workId ??
+          requireJob(await runtime.snapshot(Jobs, context), task.input.id)
+            .identity.workId,
+      );
+      await runtime.commit(
+        (tx) => workJobs(tx, workId).then(() => undefined),
+        context,
+      );
       const commands = transport(await runtime.env(context));
       const saved = requireJob(
-        await runtime.snapshot(Jobs, context),
+        await runtime.snapshot(WorkJobs, String(workId), context),
         task.input.id,
       );
       for (;;) {
@@ -291,7 +354,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
         await runtime.sleep(runtime.now() + 250, context);
       }
       await runtime.commit(async (tx) => {
-        requireJob(await tx.doc(Jobs), task.input.id).settled = true;
+        requireJob(await workJobs(tx, workId), task.input.id).settled = true;
         return { status: "terminal", outcome: { status: "aborted" } };
       }, context);
     },
@@ -303,7 +366,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
   ): Promise<SavedJob> {
     return api.commit(async (tx) => {
       const work = await activeWork(tx, api.conversationId);
-      const job = (await tx.doc(Jobs)).jobs[id];
+      const job = (await workJobs(tx, work)).jobs[id];
       if (
         !job ||
         job.identity.workId !== Number(work) ||
@@ -356,7 +419,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
       const id = `j${api.taskId}`;
       const job = await api.commit(async (tx) => {
         const workId = await activeWork(tx, api.conversationId);
-        const ledger = await tx.doc(Jobs);
+        const ledger = await workJobs(tx, workId);
         if (!ledger.jobs[id]) {
           ledger.jobs[id] = {
             identity: {
@@ -379,7 +442,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
           };
           await tx.createTask(
             observer,
-            { id },
+            { id, workId: Number(workId) },
             {
               conversationId: api.conversationId,
               ownership: { kind: "conversation" },
@@ -392,7 +455,10 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
       try {
         const status = await commands.start(job.identity, job.spec);
         await api.commit(async (tx) => {
-          requireJob(await tx.doc(Jobs), id).status = { ...status };
+          requireJob(
+            await workJobs(tx, parseTaskId(job.identity.workId)),
+            id,
+          ).status = { ...status };
           return undefined;
         }, context);
         return result({
@@ -451,9 +517,12 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
       "Request termination of your managed command and its descendants. Returns promptly; final cancellation is delivered later.",
     parameters: Type.Object({ job: Type.String() }),
     execute: async ({ job }, api, context) => {
-      await own(api, job, context);
+      const saved = await own(api, job, context);
       await api.commit(async (tx) => {
-        requireJob(await tx.doc(Jobs), job).stopRequested = true;
+        requireJob(
+          await workJobs(tx, parseTaskId(saved.identity.workId)),
+          job,
+        ).stopRequested = true;
       }, context);
       return result({ job, state: "stopping" });
     },
@@ -473,7 +542,7 @@ export async function inspectCommands(
   tx: Tx,
   workId: TaskId,
 ): Promise<readonly SavedJob[]> {
-  return Object.values((await tx.doc(Jobs)).jobs)
+  return Object.values((await workJobs(tx, workId)).jobs)
     .filter((job) => job.identity.workId === Number(workId))
     .map((job) => copyJob(job));
 }

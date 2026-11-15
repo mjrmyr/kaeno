@@ -15,6 +15,7 @@ import { expect, it, vi } from "vitest";
 import {
   openKaeno,
   parseConversationId,
+  parseTaskId,
 } from "../../src/core/application/index.ts";
 import {
   EnvironmentServer,
@@ -23,6 +24,8 @@ import {
 import {
   COMMAND_TOOLS,
   Jobs,
+  WorkJobs,
+  inspectCommands,
   jobsExtension,
 } from "../../src/extensions/jobs/index.ts";
 import {
@@ -262,7 +265,7 @@ it("real slow command releases the worker for owner steering and process-group s
     expect(Date.now() - began).toBeLessThan(8000);
     await fixture.core.harness.waitForTask(work, context);
     const ledger = required(
-      await fixture.core.harness.snapshot(Jobs, context),
+      await fixture.core.harness.snapshot(WorkJobs, String(work), context),
     ).jobs;
     expect(Object.values(ledger)).toHaveLength(1);
     const job = required(Object.values(ledger)[0]);
@@ -322,7 +325,13 @@ it("completion enqueue and transcript placement do not release WORK before its m
     expect(
       required(
         Object.values(
-          required(await fixture.core.harness.snapshot(Jobs, context)).jobs,
+          required(
+            await fixture.core.harness.snapshot(
+              WorkJobs,
+              String(work),
+              context,
+            ),
+          ).jobs,
         )[0],
       ).status,
     ).toMatchObject({ state: "exited", exitCode: 7 });
@@ -362,7 +371,7 @@ it("host reopen observes the accepted daemon job without executing its external 
     await second.core.harness.waitForTask(work, context);
     expect(await readFile(join(box.root, "witness"), "utf8")).toBe("once");
     const ledger = required(
-      await second.core.harness.snapshot(Jobs, context),
+      await second.core.harness.snapshot(WorkJobs, String(work), context),
     ).jobs;
     expect(Object.values(ledger)).toHaveLength(1);
     expect(required(Object.values(ledger)[0]).settled).toBe(true);
@@ -399,7 +408,9 @@ it("an unanswered completion fails visibly rather than silently suspending the A
     );
     const job = required(
       Object.values(
-        required(await fixture.core.harness.snapshot(Jobs, context)).jobs,
+        required(
+          await fixture.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
       )[0],
     );
     expect(job.deliveryError).toBeTruthy();
@@ -431,7 +442,13 @@ it("a different Assignment cannot inspect or stop an owned command by guessing i
     expect(fixture.foreignDenied).toBe(true);
     const job = required(
       Object.values(
-        required(await fixture.core.harness.snapshot(Jobs, context)).jobs,
+        required(
+          await fixture.core.harness.snapshot(
+            WorkJobs,
+            String(originalWork),
+            context,
+          ),
+        ).jobs,
       )[0],
     );
     expect(job.stopRequested).toBe(false);
@@ -490,7 +507,9 @@ it("daemon incarnation loss fails the saved Assignment without replay or backend
     expect(reopened.ensure).not.toHaveBeenCalled();
     const job = required(
       Object.values(
-        required(await reopened.core.harness.snapshot(Jobs, context)).jobs,
+        required(
+          await reopened.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
       )[0],
     );
     expect(job.status.state).toBe("uncertain");
@@ -512,11 +531,13 @@ it.each(["", "x".repeat(100_001)])(
         content: "Run invalid command",
         key: "invalid",
       });
-      await fixture.core.harness.waitForTask(
-        await assignment(fixture.core, ticket),
+      const work = await assignment(fixture.core, ticket);
+      await fixture.core.harness.waitForTask(work, context);
+      const ledger = await fixture.core.harness.snapshot(
+        WorkJobs,
+        String(work),
         context,
       );
-      const ledger = await fixture.core.harness.snapshot(Jobs, context);
       expect(Object.keys(ledger?.jobs ?? {})).toHaveLength(0);
     } finally {
       await fixture.core.close();
@@ -524,3 +545,68 @@ it.each(["", "x".repeat(100_001)])(
     }
   },
 );
+
+it("migrates legacy command receipts once and isolates later Assignment lifecycle polls", async () => {
+  const box = await sandbox();
+  const fixture = await host(box, { command: "exit 0" });
+  const work = parseTaskId(77777);
+  try {
+    await fixture.core.harness.commit(async (tx) => {
+      const ledger = await tx.doc(Jobs);
+      ledger.jobs.legacy = {
+        identity: {
+          id: "legacy",
+          workId: Number(work),
+          conversationId: 1,
+          environmentIncarnation: "old-boot",
+        },
+        spec: { command: "exit 0", cwd: box.root, deadline: 1 },
+        status: { state: "exited", exitCode: 0, finishedAt: 2 },
+        cancel: null,
+        stopRequested: false,
+        settled: true,
+        deliveryError: null,
+      };
+    }, context);
+    expect(
+      await fixture.core.harness.snapshot(WorkJobs, String(work), context),
+    ).toBeUndefined();
+    const migrated = await fixture.core.harness.commit(
+      (tx) => inspectCommands(tx, work),
+      context,
+    );
+    expect(migrated).toHaveLength(1);
+    expect(migrated[0]?.status).toMatchObject({ state: "exited", exitCode: 0 });
+    await fixture.core.harness.commit(async (tx) => {
+      const ledger = await tx.doc(WorkJobs, String(work), null);
+      required(ledger.jobs.legacy).status = {
+        state: "cancelled",
+        reason: "canonical receipt",
+        finishedAt: 3,
+      };
+      // The finite pre-upgrade store is no longer status authority.
+      (await tx.doc(Jobs)).jobs = {};
+    }, context);
+    expect(
+      await fixture.core.harness.commit(
+        (tx) => fixture.jobs.activity.pending(tx, work),
+        context,
+      ),
+    ).toBe(false);
+    const canonical = await fixture.core.harness.commit(
+      (tx) => inspectCommands(tx, work),
+      context,
+    );
+    expect(canonical[0]?.status).toMatchObject({
+      state: "cancelled",
+      reason: "canonical receipt",
+    });
+    expect(
+      (await fixture.core.harness.snapshot(WorkJobs, String(work), context))
+        ?.migrated,
+    ).toBe(true);
+  } finally {
+    await fixture.core.close();
+    await box.close();
+  }
+});
