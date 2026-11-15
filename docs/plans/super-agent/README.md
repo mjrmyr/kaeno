@@ -1,6 +1,18 @@
 # Super-agent implementation handoffs
 
-These are **designs, not implemented capabilities**. They address assessment points **3, 5, 6, 7 and 9**, not the assessment's later prioritization list. Each topic is a standalone handoff with its own grounding, proposed contracts, implementation sequence, failure semantics and verification requirements.
+These documents describe the **target design**, not a claim that every capability is implemented. See the implementation status below. They address assessment points **3, 5, 6, 7 and 9**, not the assessment's later prioritization list. Each topic is a standalone handoff with its own grounding, proposed contracts, implementation sequence, failure semantics and verification requirements.
+
+## Implementation status
+
+The first implementation slices are tracked in [PR #91](https://github.com/mjrmyr/kaeno/pull/91), based on this planning branch. They do **not** complete all five handoffs.
+
+- **03 — proactive admission:** not integrated. Ordinary owner authority checks remain unchanged; no standing-rule auto admission is enabled.
+- **05 — memory and recall:** the typed durable history journal and derived lexical search are integrated, with exact journal reads, explicit cutover coverage and index-lag reporting. Assignment counters no longer depend on trimmed arrays; queued inputs are retained rather than silently dropped. Owner-memory storage/search changes, legacy backfill and full graph recall are still outstanding. See [historical recall](../../../src/extensions/history/README.md).
+- **06 — worker full-duplex:** managed execution transport, worker-only command tools, durable host intent/completion handling, WORK liveness/cancellation fences and CLI composition are integrated. Local real-process and durable restart tests cover the mechanics. Process generation loss is uncertain, not permission to replay a command. Output is a bounded in-memory ring; staging/backend/live-model verification remains outstanding. See [managed commands](../../managed-commands.md) and the handoff's implementation notes.
+- **07 — GitHub conversation:** not integrated; existing GitHub behavior remains in effect.
+- **09 — independent Watchdog:** not integrated; existing in-process supervision is not an independent watchdog.
+
+Unintegrated worker progress is not an implemented-capability claim. No deployment, production authorization changes or live/staging compatibility claim accompanies these slices. Run the applicable staging exercises before rollout.
 
 ## Baseline and required re-grounding
 

@@ -989,7 +989,8 @@ export class Engine {
           if (current.status !== "queued") {
             return;
           }
-          current.pending = [];
+          // A failed launch did not consume its inputs. Keep them for an explicit retry,
+          // but do not hot-loop the launch queue on a permanent configuration failure.
           await this.report(tx, {
             ticket: id,
             workId: null,
@@ -997,6 +998,9 @@ export class Engine {
             state: "failed",
             text: `Could not start: ${error instanceof Error ? error.message : String(error)}`,
           });
+          current.status = "idle";
+          const router = await tx.doc(RouterDoc);
+          router.queue = router.queue.filter((value) => value !== id);
         }, context);
         continue;
       }

@@ -501,3 +501,26 @@ it("daemon incarnation loss fails the saved Assignment without replay or backend
     await box.close();
   }
 }, 20_000);
+
+it.each(["", "x".repeat(100_001)])(
+  "rejects an invalid command before persisting a retrying job intent",
+  async (command) => {
+    const box = await sandbox();
+    const fixture = await host(box, { command });
+    try {
+      const ticket = await startTicket(fixture.core, {
+        content: "Run invalid command",
+        key: "invalid",
+      });
+      await fixture.core.harness.waitForTask(
+        await assignment(fixture.core, ticket),
+        context,
+      );
+      const ledger = await fixture.core.harness.snapshot(Jobs, context);
+      expect(Object.keys(ledger?.jobs ?? {})).toHaveLength(0);
+    } finally {
+      await fixture.core.close();
+      await box.close();
+    }
+  },
+);

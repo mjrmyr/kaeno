@@ -1,6 +1,6 @@
 # Assessment 5 — scalable owner memory and historical recall
 
-Status: implementation handoff, not implemented. Baseline: `d4043e8`. Read [README.md](README.md). This is about semantic memory and discoverable history, not retaining every live sandbox forever. Cluster storage is available: remove arbitrary product storage quotas instead of treating model context as the storage system.
+Status: partially implemented — typed journal and bounded lexical history projection are integrated; owner-memory changes, backfill and complete graph recall remain outstanding. See [README.md](README.md) and [historical recall](../../../src/extensions/history/README.md) for actual coverage. Baseline: `d4043e8`. Read [README.md](README.md). This is about semantic memory and discoverable history, not retaining every live sandbox forever. Cluster storage is available: remove arbitrary product storage quotas instead of treating model context as the storage system.
 
 ## Problem and outcome
 

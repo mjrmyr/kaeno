@@ -92,6 +92,7 @@ it("does not reuse Assignment identities after cache trimming or drop queued inp
   );
   const keys: string[] = [];
   let allow = true;
+  let broken = false;
   const noSlot = new Error("full");
   const delivery = defineDelivery(() => ({
     send: async () => {},
@@ -104,6 +105,9 @@ it("does not reuse Assignment identities after cache trimming or drop queued inp
     delivery,
     work: {
       launch: async (request) => {
+        if (broken) {
+          throw new Error("configuration unavailable");
+        }
         if (!allow) {
           throw noSlot;
         }
@@ -189,6 +193,16 @@ it("does not reuse Assignment identities after cache trimming or drop queued inp
     expect(queued?.pending).toHaveLength(1000);
     expect(queued?.pending[0]?.id).toBe("m:pending:0");
     expect(queued?.pending.at(-1)?.id).toBe("m:pending:999");
+    broken = true;
+    allow = true;
+    engine.schedulePump();
+    await engine.idle();
+    const failed = await harness.snapshot(TicketDoc, id, context);
+    expect(failed?.status).toBe("idle");
+    expect(failed?.pending).toHaveLength(1000);
+    expect(failed?.reports.at(-1)?.summary).toContain(
+      "configuration unavailable",
+    );
   } finally {
     await engine.close();
     await harness.close(context);

@@ -321,9 +321,9 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
     description:
       "Start a managed background command and return promptly. Receive its exact completion later. Do not edit files used by active commands unless intentionally tolerating races; stop/restart verification after edits. Commands end with this Assignment.",
     parameters: Type.Object({
-      command: Type.String({ minLength: 1 }),
-      cwd: Type.Optional(Type.String()),
-      label: Type.Optional(Type.String()),
+      command: Type.String({ minLength: 1, maxLength: 100_000 }),
+      cwd: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+      label: Type.Optional(Type.String({ maxLength: 200 })),
       timeoutSeconds: Type.Optional(
         Type.Integer({ minimum: 1, maximum: 14400 }),
       ),
@@ -347,9 +347,9 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
       const intent = z
         .object({
           incarnation: z.string(),
-          command: z.string(),
-          cwd: z.string(),
-          label: z.string(),
+          command: z.string().min(1).max(100_000),
+          cwd: z.string().min(1).max(4096),
+          label: z.string().max(200),
           deadline: z.number(),
         })
         .parse(frozen);
