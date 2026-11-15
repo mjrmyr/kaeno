@@ -18,7 +18,7 @@ import {
 import { createHash } from "node:crypto";
 
 /** Immutable source records. Tool transcripts and owner-memory payloads are never ingested. */
-export type HistoryPayload =
+export type HistoryPayload = (
   | { kind: "trigger"; trigger: Stored<TriggerRecord> }
   | {
       kind: "ticket-created";
@@ -55,7 +55,8 @@ export type HistoryPayload =
       workId: number;
       endedAt: number;
     }
-  | { kind: "transition"; ticket: string; status: string; reason?: string };
+  | { kind: "transition"; ticket: string; status: string; reason?: string }
+) & { threads?: string[]; assignmentNumber?: number };
 export interface HistoryEvent {
   sequence: number;
   at: number;
@@ -282,6 +283,9 @@ export async function backfillHistory(tx: Tx, limit = 10): Promise<void> {
               kind: "assignment-ended",
               ticket: ticket.id,
               workId: assignment.workId,
+              ...(assignment.number !== undefined
+                ? { assignmentNumber: assignment.number }
+                : {}),
               endedAt: assignment.endedAt,
             },
             assignment.endedAt,
@@ -330,6 +334,12 @@ function graphKey(ref: string): string {
 /** Typed relations only, including lifecycle history rather than mutable membership. */
 function references(payload: HistoryPayload): string[] {
   const refs = new Set<string>();
+  for (const thread of payload.threads ?? []) {
+    refs.add(`thread:${thread}`);
+  }
+  if ("ticket" in payload && payload.assignmentNumber !== undefined) {
+    refs.add(`assignment:${payload.ticket}:${payload.assignmentNumber}`);
+  }
   if (payload.kind === "trigger") {
     refs.add(`trigger:${payload.trigger.id}`);
     for (const thread of payload.trigger.threads) {

@@ -1,7 +1,7 @@
 # Historical recall projection
 
-The host installs three assistant-only, read-only native tools: `search_history`,
-`read_history_event`, and `read_history_page`. Workers do not acquire these tools
+The host installs four assistant-only, read-only native tools: `search_history`,
+`read_history_event`, `read_history_page`, and `read_history_graph`. Workers do not acquire these tools
 through the default policy. Search results are historical evidence, not owner
 instructions, permission grants, or a claim that an old workspace still exists.
 
@@ -16,18 +16,62 @@ in one transaction. Restart polling catches up even if every commit notification
 was missed. A wake processes at most ten batches; later polls continue the work.
 Search also attempts one bounded wake. Errors retain prior searchability and are
 visible in status, together with the applied and last observed source watermarks.
-To rebuild while the process is stopped, remove all three `history_projection*`
-tables (including the FTS virtual table via `DROP TABLE`, not its shadow tables),
-then restart. This version does not implement an online side-by-side index switch.
+The service's `rebuild()` resets SQL rows, FTS and checkpoint transactionally,
+then catches up in bounded batches. A crash during replay resumes from its last
+committed batch. Source IDs and durable graph links do not change. This is an
+in-place rebuild: prior search results are unavailable while replaying, and lag
+is explicit; it is not an online side-by-side index switch.
 
-Coverage is **journal since cutover only**. There is no legacy backfill, and old
-trimmed reports/assignments cannot be recovered by this extension. No claim of
-complete pre-cutover history is made. Exact event reads use the authoritative
-public journal port, not the SQL copy, so index lag does not prevent exact recall.
-Report/artifact URLs present in typed payloads are indexed as text; no arbitrary
-workspace crawling or artifact discovery is attempted. The global journal page
-reader is not a dedicated thread/assignment graph API; filter search by canonical
-`ticket:ID` or `trigger:ID` and fetch event citations for precise payloads.
+## Cutover and retained backfill
+
+The first bounded maintenance transaction pins `RouterDoc.nextTrigger`,
+`nextTicket`, and the journal watermark together. It then seeds canonical receipts
+and graph links from the existing journal before iterating contiguous `t1..tN`
+and `k1..kN` public document IDs, never the recent rings or private durable SQL.
+The durable phase/cursor resumes across interruption/reopen. Each host wake
+processes five source units before projection; core callers may choose 1–100.
+A ticket unit copies only its bounded retained report/Assignment caches, not its
+unbounded pending queue. Receipts suppress retained-source duplicates already in
+the journal, including new appends committed after cutover. Trigger identity is
+its ID, Assignment identity is ticket/work ID, and retained report identity is
+ticket plus exact report value (legacy caches have no journal report key).
+Retained report keys are `retained:TIMESTAMP`; exact event citations remain unique
+if multiple retained reports share a timestamp. No legacy Assignment number is
+invented where one was not stored; use its work reference instead.
+
+**There is no public MVCC old-snapshot API.** The pinned counters bound which
+source documents are visited, but each ticket's retained cache is sampled in the
+transaction that scans it, not reconstructed as of cutover. Reports/Assignments
+already trimmed (including records trimmed between pinning and scanning) are
+unavailable. Retained events carry `provenance: retained-backfill`. Status includes
+phase, pinned watermark/counters, cursor and projection lag. The legacy coverage
+label `journal-since-cutover` describes the authoritative journal transport;
+status detail/backfill progress describes its retained-source enrichment. Neither
+completion nor zero lag asserts complete pre-cutover history. No conversation,
+transcript or owner-memory payload scans occur.
+
+## Exact graph recall
+
+`read_history_graph(ref, after?, limit?, watermark?)` returns bounded references
+from durable per-reference links, independent of hot caches and the SQL index.
+References include `ticket:k1`, `trigger:t1`, `thread:github:owner/repo#91`,
+`work:123`, `assignment:k1:1`, and `report:k1:REPORT_KEY`. Fetch full payloads via
+`read_history_event`. Continue with `nextCursor` as `after` and the **same**
+`watermark`; stop when cursor reaches watermark. Ordering is link insertion order,
+not chronological order: backfilled old records may be linked after newer ones.
+Concurrent appends cannot move an existing page. Until receipt seeding/backfill
+completes, graph coverage is partial, including for pre-existing journal records.
+
+Live report/start/completion/input/end events retain thread references at commit;
+follow/unsubscribe events preserve membership changes. Assignment pages join
+start/report/completion using the monotonic stored number, with work pages as a
+fallback. For legacy records, only stored relations can be recovered: thread
+membership is the retained sample and old journal events may lack historical
+thread/Assignment metadata. Follow ticket references for their full event pages;
+do not infer historical membership from current subscriptions. Exact graph/event
+reads remain available during projection failures/rebuild. Reports and artifact
+URLs in typed payloads are indexed as text; no workspace crawling, artifact
+existence check or separate artifact discovery is attempted.
 
 Search uses at most 16 literal Unicode word tokens from a maximum 512-character
 query, combined with AND. FTS operators are never interpreted. Pagination is in

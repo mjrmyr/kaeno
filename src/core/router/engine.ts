@@ -1343,6 +1343,10 @@ export class Engine {
       {
         kind: "ticket-report",
         ticket: ticket.id,
+        threads: ticketThreads(ticket),
+        assignmentNumber: ticket.assignments.find(
+          (assignment) => assignment.workId === reported.workId,
+        )?.number,
         key: reported.key,
         workId: reported.workId,
         report,
@@ -1365,6 +1369,8 @@ export class Engine {
               {
                 kind: "assignment-ended",
                 ticket: ticket.id,
+                threads: ticketThreads(ticket),
+                assignmentNumber: assignment.number,
                 workId: assignment.workId,
                 endedAt: now,
               },
@@ -1412,6 +1418,8 @@ export class Engine {
       {
         kind: "assignment-ended",
         ticket: ticket.id,
+        threads: ticketThreads(ticket),
+        assignmentNumber: assignment.number,
         workId,
         endedAt: assignment.endedAt,
       },
@@ -1856,7 +1864,12 @@ export class Engine {
         return;
       }
     }
-    await appendHistory(tx, { kind: "input", ticket: ticket.id, input });
+    await appendHistory(tx, {
+      kind: "input",
+      ticket: ticket.id,
+      input,
+      threads: ticketThreads(ticket),
+    });
     ticket.executionRevision = (ticket.executionRevision ?? 0) + 1;
     if (input.trigger) {
       const trigger = await tx.doc(TriggerDoc, input.trigger, null);
@@ -1976,6 +1989,7 @@ export class Engine {
     await appendHistory(tx, {
       kind: "transition",
       ticket: ticket.id,
+      threads: ticketThreads(ticket),
       status: "ended",
       reason,
     });

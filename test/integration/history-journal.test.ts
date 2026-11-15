@@ -223,6 +223,11 @@ it("does not reuse Assignment identities after cache trimming or drop queued inp
       20,
       context,
     );
+    expect(assignmentGraph.items.map((event) => event.payload.kind)).toEqual([
+      "assignment",
+      "ticket-report",
+      "assignment-ended",
+    ]);
     expect(assignmentGraph.items[0]?.payload).toMatchObject({
       kind: "assignment",
       number: 1,
@@ -351,6 +356,22 @@ it("resumes bounded retained backfill across SQLite reopen and concurrent append
         }),
       context,
     );
+    await harness.commit(async (tx) => {
+      const ticket = await tx.doc(TicketDoc, "k1", null);
+      const report = {
+        state: "progress" as const,
+        summary: "Concurrent retained append",
+        at: 3,
+      };
+      ticket.reports.push(report);
+      await appendHistory(tx, {
+        kind: "ticket-report",
+        ticket: "k1",
+        key: "live:3",
+        workId: 10,
+        report,
+      });
+    }, context);
     for (let batch = 0; batch < 10; batch++) {
       await harness.commit((tx) => backfillHistory(tx, 1), context);
     }
@@ -363,10 +384,22 @@ it("resumes bounded retained backfill across SQLite reopen and concurrent append
     ).toHaveLength(1);
     expect(
       events.items.filter((event) => event.payload.kind === "ticket-report"),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     expect(
       events.items.filter((event) => event.payload.kind === "assignment-ended"),
     ).toHaveLength(1);
+    const concurrentReport = events.items.find(
+      (event) =>
+        event.payload.kind === "ticket-report" &&
+        event.payload.key === "live:3",
+    );
+    expect(concurrentReport?.provenance).toBe("journal");
+    const retainedReport = events.items.find(
+      (event) =>
+        event.payload.kind === "ticket-report" &&
+        event.payload.key === "retained:2",
+    );
+    expect(retainedReport?.provenance).toBe("retained-backfill");
     const graph = await readHistoryGraph(
       harness,
       "thread:thread:old",

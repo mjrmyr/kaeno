@@ -126,6 +126,27 @@ it("projects public journal records, survives both databases reopening, and neve
     });
     expect(next.watermark).toBe(120);
     expect(next.items[0]?.event).toBe("history:2");
+    // Reset is a real SQL transaction. Interrupt replay with both files closed,
+    // then resume from its committed checkpoint without changing source IDs.
+    const resetStore = new HistoryStore(database);
+    resetStore.reset();
+    expect(resetStore.checkpoint()).toBe(0);
+    expect(resetStore.search({ query: "Orion" }).items).toEqual([]);
+    const batch = await source.read(0, 50);
+    resetStore.apply(batch.items.map(source.project), 50);
+    await history.close();
+    database.close();
+    await harness.close(context);
+    harness = await open();
+    database = new DatabaseSync(join(directory, "kaeno.sqlite"));
+    history = new History(new HistoryStore(database), source);
+    expect(history.status().applied).toBe(50);
+    const rebuilt = await history.search({ query: "Orion", limit: 50 });
+    expect(rebuilt.status).toMatchObject({ applied: 121, lag: 0 });
+    expect(rebuilt.items[0]?.event).toBe("history:1");
+    await history.rebuild();
+    expect(history.status()).toMatchObject({ applied: 121, lag: 0 });
+    expect(await history.read(1)).toEqual(exact);
   } finally {
     await history.close();
     database.close();

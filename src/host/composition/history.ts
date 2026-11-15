@@ -56,7 +56,7 @@ export function composeHistory(database: DatabaseSync): {
       }
       return harness.commit(async (tx) => {
         await backfillHistory(tx, 5);
-        return JSON.parse(JSON.stringify(await tx.doc(HistoryBackfill)));
+        return { ...(await tx.doc(HistoryBackfill)) };
       }, BACKGROUND_CONTEXT);
     },
     graph: (ref, after, limit, watermark) => {
