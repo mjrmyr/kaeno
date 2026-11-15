@@ -28,7 +28,11 @@ import {
   assertRecoveryCompatible,
   HarnessReference,
 } from "../durable/index.ts";
-import { defineDelivery, type ChannelRoute } from "../outbox/index.ts";
+import {
+  defineDelivery,
+  type ChannelRoute,
+  type DeliveryTask,
+} from "../outbox/index.ts";
 import {
   CHANNEL_NORMS,
   FOLLOW_THREAD,
@@ -230,7 +234,10 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
       await deliveries.get(route.channel)?.typing?.(route);
     },
   };
-  const delivery = defineDelivery(() => notifier);
+  const delivery: DeliveryTask = defineDelivery(
+    () => notifier,
+    (tx, input) => engine.authorizeDeliveryIn(tx, input),
+  );
 
   const workOptions = {
     ...options.work,

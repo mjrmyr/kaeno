@@ -47,7 +47,11 @@ To provision a login from a read-only source such as a Kubernetes Secret, set `K
 
 ## Owner memory
 
-Kaeno keeps a durable memory of its owner in the router, kept across compaction. **Preferences** (how you want things done) are always in its prompt in full. **Memories** (facts) appear there by title only, and Kaeno reads the ones it needs with `memory_read`. Only your own messages can change memory: every change cites the message asking for it, and work reports are untrusted and cannot. Workers never see memory; the router puts the facts a task needs into its note. Browse and edit it with `GET /v1/memory`, `GET`/`PUT`/`DELETE /v1/memory/:id`. See [personal continuity](docs/continuity.md) for the design and the proposed persistent workspace.
+Kaeno keeps owner facts and preferences across compaction without entry-count or age quotas. Only explicitly **always-active** preferences enter every prompt, within a declared prompt budget; other guidance and facts are retrieved by bounded lexical relevance/search and exact versioned reads. Only current owner messages authorize memory writes, never reports or tool output. Workers do not receive the corpus; their brief contains only task-relevant facts. The bearer-authenticated owner API supports paginated `GET /v1/memory`, search, bounded exact reads, optimistic edits and forgetting. See [personal continuity](docs/continuity.md) for contracts, deletion limits and the separately proposed persistent workspace.
+
+## Proactive standing rules
+
+[Owner-approved standing rules](docs/proactive-admission.md) can turn verified scoped GitHub observations into bounded work without treating them as owner messages. Approval starts in **observe** mode; only the authenticated owner API enables `auto`. The CLI requires native GitHub conversation configuration and an execution environment, freezes a narrowed effect-guarded worker profile, and rechecks scope/revocation/deadlines through children, commands and native effects. No matching rule or unsupported capability fails closed. Policy proposals, decisions and CAS controls are available under `/v1/policies`. This PR does not deploy or enable a production rule.
 
 ## Routines
 

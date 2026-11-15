@@ -113,6 +113,10 @@ export interface Mandate extends Omit<
 > {
   /** Missing on early checkpoint records; such grants cannot resume execution. */
   tools?: string[];
+  destination?: {
+    thread: string;
+    route: import("../outbox/index.ts").ChannelRoute;
+  };
   ticket: string;
   trigger: string;
   createdAt: number;

@@ -163,7 +163,7 @@ it("keeps unrelated owner activity observational; stores complete body for bound
     // A validated destination is evidence, not owner authority; approved rules
     // can use it without manufacturing a channel route from event prose.
     expect(
-      (await core.router.trigger(observed.id, context)).route?.channel,
+      (await core.router.trigger(observed.id, context)).candidateRoute?.channel,
     ).toBe("github");
     const body = `@kaeno[bot] ${"x".repeat(6000)} EXACT-TAIL`;
     const admitted = await ingest(core, channel, payload(body), "request");
@@ -675,6 +675,13 @@ it("admits a signed non-owner observation only under an approved numeric rule an
           },
         }),
       context,
+    );
+    await vi.waitFor(async () =>
+      expect(
+        (await core.router.ticket(ticket.id, context)).reports.some(
+          (report) => report.state === "ready",
+        ),
+      ).toBe(true),
     );
     await core.harness.commit(
       (tx) =>

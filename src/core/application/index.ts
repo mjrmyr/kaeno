@@ -19,6 +19,7 @@ export {
 } from "../work/index.ts";
 export {
   ROUTER_EXTENSION,
+  FOLLOW_THREAD,
   ROUTER_TOOLS,
   contentText,
   recall,

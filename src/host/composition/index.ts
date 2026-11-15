@@ -20,3 +20,5 @@ export { composeHistory } from "./history.ts";
 export { loadGitHub } from "./github.ts";
 
 export { composeMemory } from "./memory.ts";
+
+export { composeProactive } from "./proactive.ts";

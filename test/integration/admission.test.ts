@@ -272,10 +272,14 @@ it("atomically admits once, reserves queued budget, propagates to descendants, r
           first.engine.receive(tx, {
             key,
             source: "github",
-            threads: ["github:1"],
+            threads: [`github:${identity}`],
             actor: "reporter",
             authority: "system",
             content: "Investigate",
+            candidateRoute: {
+              channel: "test",
+              address: "owner-approved-origin",
+            },
             facts: {
               kind: "issue",
               resources: input.scope.resources,

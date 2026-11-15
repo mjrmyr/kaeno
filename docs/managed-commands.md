@@ -13,7 +13,9 @@ returns after daemon acceptance, not process exit. An acceptance timeout returns
 the stable job ID with `acceptance_uncertain`; inspect that ID instead of starting
 a replacement. Retries use the same ID and frozen specification. The default
 deadline is one hour; the maximum tool-selected timeout is four hours. Platform
-sandbox deadlines still take precedence.
+sandbox deadlines still take precedence. Standing-rule commands are additionally
+clamped to the frozen mandate deadline; pending starts recheck current authority,
+and revocation requests cancellation rather than replay.
 
 The host observes each command through a background durable task. This task is
 excluded from ordinary conversation idle waits, allowing owner steering to run
@@ -34,6 +36,11 @@ queued conversation input before the next Assignment. Jobs can only be read or
 stopped by their current live Assignment; model arguments never select a work or
 conversation owner. `inspectCommands(tx, workId)` is a host projection for a
 separately authenticated administrative API, not a worker authority bypass.
+`cancelCommand(tx,{workId,jobId})` admits only an exact owned managed-job stop
+(`not-found`, `settled` or `stopping`). Administrative callers must fence their
+own authority and current Assignment/revision in the same transaction. This
+sets normal stop intent and still delivers terminal evidence; it is not a PID,
+shell or Assignment-cancellation capability.
 
 ## Recovery and uncertainty
 

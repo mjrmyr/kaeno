@@ -32,6 +32,7 @@ export interface Reply {
   text: string;
   at: number;
   ticket?: string;
+  delivery?: "failed";
 }
 interface OutboxState {
   next: number;
@@ -109,7 +110,10 @@ export async function readReplies(
   };
 }
 
-export function defineDelivery(notifier: () => Notifier): DeliveryTask {
+export function defineDelivery(
+  notifier: () => Notifier,
+  authorize?: (tx: Tx, input: DeliveryInput) => Promise<boolean>,
+): DeliveryTask {
   return defineTask<Stored<DeliveryInput>, DeliveryState, null>({
     name: "kaeno.delivery",
     version: 1,
@@ -117,8 +121,15 @@ export function defineDelivery(notifier: () => Notifier): DeliveryTask {
     phases: {
       send: async (task, runtime, context) => {
         const { thread, requestId, text, route, ticket } = task.input;
-        let failed = false;
-        if (route) {
+        let permitted = true;
+        if (authorize) {
+          await runtime.commit(async (tx) => {
+            permitted = await authorize(tx, task.input);
+            return undefined;
+          }, context);
+        }
+        let failed = !permitted;
+        if (route && !failed) {
           try {
             // Stable across retries/recovery, including deliveries saved before this argument existed.
             await notifier().send(
@@ -156,6 +167,7 @@ export function defineDelivery(notifier: () => Notifier): DeliveryTask {
               requestId,
               text,
               at: runtime.now(),
+              ...(failed ? { delivery: "failed" as const } : {}),
               ...(ticket === null ? {} : { ticket }),
             });
             if (outbox.replies.length > 500) {

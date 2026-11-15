@@ -1,6 +1,6 @@
 # Assessment 3 — rule-authorized proactive admission
 
-Status: implementation handoff, not implemented. Baseline: `d4043e8`. Read [README.md](README.md) for shared boundaries and post-assessment changes. This plan can be implemented without the other four, but coordinate event metadata with plan 07 and historical decision records with plan 05.
+Status: implemented runtime slice in PR #91; see [current admission contracts](../../proactive-admission.md) for host prerequisites, owner API, narrowed supported profile and verification limits. The rest of this document remains the target design, not a deployment claim. Original baseline: `d4043e8`. Read [README.md](README.md) for shared boundaries and post-assessment changes. This plan can be implemented without the other four, but coordinate event metadata with plan 07 and historical decision records with plan 05.
 
 ## Problem and outcome
 

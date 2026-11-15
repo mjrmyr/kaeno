@@ -9,5 +9,9 @@ it("keeps the router's tool order, which stored setups record", () => {
     "list_tickets",
     "message_ticket",
     "stop_ticket",
+    "list_policies",
+    "propose_policy",
+    "candidate_rules",
+    "assess_candidate",
   ]);
 });

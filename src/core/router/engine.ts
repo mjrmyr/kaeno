@@ -5,6 +5,7 @@ import {
   policyModeSchema,
   policyIdSchema,
   matches,
+  eventFactsSchema,
   ruleInputSchema,
   type RuleMode,
   type EffectiveAuthorization,
@@ -45,6 +46,7 @@ import {
   readReplies,
   type ChannelRoute,
   type DeliveryTask,
+  type DeliveryInput,
   type Notifier,
   type ReplyPage,
 } from "../outbox/index.ts";
@@ -140,6 +142,24 @@ const ControlReceiptDoc = defineDocFamily<
 
 type Ticket = Stored<TicketRecord>;
 type Trigger = Stored<TriggerRecord>;
+function proposalView(proposal: Readonly<PolicyProposal>): PolicyProposal {
+  return {
+    id: proposal.id,
+    rule: proposal.rule,
+    expectedRevision: proposal.expectedRevision,
+    input: ruleInputSchema.parse(proposal.input),
+    status: proposal.status,
+    ...(proposal.revision === undefined ? {} : { revision: proposal.revision }),
+  };
+}
+function policyView(policy: Readonly<Policy>): Policy {
+  const { id, revision, ...input } = policy.rule;
+  return {
+    mode: policy.mode,
+    version: policy.version,
+    rule: { ...ruleInputSchema.parse(input), id, revision },
+  };
+}
 
 export const TicketRef = defineDoc<{ ticket: string | null }>({
   kind: "kaeno.ticket-ref",
@@ -278,10 +298,18 @@ export class Engine {
     request = policyChangeSchema.parse(request);
     const state = await tx.doc(AdmissionDoc);
     if (Object.hasOwn(state.proposals, request.id)) {
-      return {
-        ...state.proposals[request.id],
-        input: ruleInputSchema.parse(state.proposals[request.id].input),
-      };
+      const saved = state.proposals[request.id];
+      if (
+        saved.rule !== request.rule ||
+        saved.expectedRevision !== request.expectedRevision ||
+        JSON.stringify(ruleInputSchema.parse(saved.input)) !==
+          JSON.stringify(request.input)
+      ) {
+        throw new Error(
+          "Policy proposal ID already has a different immutable specification",
+        );
+      }
+      return proposalView(saved);
     }
     if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(request.rule)) {
       throw new Error("Invalid rule ID");
@@ -289,7 +317,7 @@ export class Engine {
     const input = ruleInputSchema.parse(request.input);
     const proposal = { ...request, input, status: "pending" as const };
     state.proposals[request.id] = proposal;
-    return { ...proposal, input: ruleInputSchema.parse(proposal.input) };
+    return proposalView(proposal);
   }
   async approvePolicy(tx: Tx, id: string): Promise<PolicyProposal> {
     policyIdSchema.parse(id);
@@ -299,7 +327,7 @@ export class Engine {
       throw new Error("Unknown proposal");
     }
     if (proposal.status === "approved") {
-      return { ...proposal, input: ruleInputSchema.parse(proposal.input) };
+      return proposalView(proposal);
     }
     if (proposal.status !== "pending") {
       throw new Error("Proposal was rejected");
@@ -327,7 +355,7 @@ export class Engine {
     await this.pumpAfterCommit(tx);
     proposal.status = "approved";
     proposal.revision = rule.revision;
-    return { ...proposal, input: ruleInputSchema.parse(proposal.input) };
+    return proposalView(proposal);
   }
   async rejectPolicy(tx: Tx, id: string): Promise<PolicyProposal> {
     policyIdSchema.parse(id);
@@ -339,7 +367,7 @@ export class Engine {
       throw new Error("Proposal already approved");
     }
     proposal.status = "rejected";
-    return { ...proposal, input: ruleInputSchema.parse(proposal.input) };
+    return proposalView(proposal);
   }
   /** expectedRevision is the policy control version, including prior mode changes. */
   async setPolicyMode(
@@ -375,13 +403,7 @@ export class Engine {
       }
     }
     await this.pumpAfterCommit(tx);
-    return {
-      policy: {
-        ...policy,
-        rule: { ...policy.rule, ...ruleInputSchema.strip().parse(policy.rule) },
-      },
-      works,
-    };
+    return { policy: policyView(policy), works };
   }
   async effectiveAuthorization(
     conversation: ConversationId,
@@ -415,8 +437,17 @@ export class Engine {
       resources: mandate.resources.map((resource) => ({ ...resource })),
       effects: { ...mandate.effects },
       tools: [...(mandate.tools ?? [])],
+      ...(mandate.destination
+        ? {
+            destination: {
+              thread: mandate.destination.thread,
+              route: { ...mandate.destination.route },
+            },
+          }
+        : {}),
       active:
         mandate.tools !== undefined &&
+        mandate.destination !== undefined &&
         ticket.status !== "ended" &&
         mandate.revokedAt === undefined &&
         mandate.deadline > this.now() &&
@@ -528,13 +559,28 @@ export class Engine {
       trigger.disposition = { kind: "ignore", at: now };
       return { ...decision };
     }
+    const sourceThread = await tx.doc(
+      ThreadDoc,
+      trigger.threads[0],
+      trigger.threads[0],
+    );
+    const destination =
+      trigger.candidateRoute ?? trigger.route ?? sourceThread.route;
+    if (!destination) {
+      decision.kind = "unavailable";
+      return { ...decision };
+    }
     const ticket = await this.createTicket(tx, {
       trigger,
       title: request.title ?? "Standing rule task",
       own: undefined,
       replyThread: trigger.threads[0],
       note: rule.instructions,
+      system: true,
     });
+    for (const thread of trigger.threads) {
+      await this.follow(tx, ticket.id, thread);
+    }
     trigger.proactiveTicket = ticket.id;
     ticket.mandate = `mandate:${ticket.id}`;
     ticket.agent = rule.agent;
@@ -549,6 +595,7 @@ export class Engine {
       agent: rule.agent,
       effects: { ...rule.effects },
       tools: [...(this.options.proactiveTools ?? [])],
+      destination: { thread: trigger.threads[0], route: { ...destination } },
       deadline: now + rule.budget.maxRuntimeMs,
       createdAt: now,
     };
@@ -926,7 +973,11 @@ export class Engine {
     const id = `t${router.nextTrigger++}`;
     key.id = id;
     const now = this.now();
-    const mode = this.options.gate?.(draft) ?? "explicit";
+    const configuredMode = this.options.gate?.(draft) ?? "explicit";
+    const mode =
+      configuredMode === "candidate" && draft.authority === "owner"
+        ? "explicit"
+        : configuredMode;
     const record = await tx.doc(TriggerDoc, id, {
       ...structuredClone(draft),
       id,
@@ -953,8 +1004,47 @@ export class Engine {
       record.disposition = { kind: "filtered", at: now };
       return { id, duplicate: false, path: "filtered" };
     }
-    const followers = await this.followers(tx, draft.threads);
-    if (followers.length && draft.authority === "none") {
+    const followers: Ticket[] = [];
+    const subscribed = await this.followers(tx, draft.threads);
+    for (const follower of subscribed) {
+      if (follower.mandate && draft.authority !== "owner") {
+        const grant = await this.effectiveAuthorizationIn(
+          tx,
+          parseConversationId(follower.conversation),
+        );
+        const policy = (await tx.doc(AdmissionDoc)).policies[grant?.rule ?? ""];
+        if (draft.authority === "none" && !policy?.rule.scope.allowNone) {
+          continue;
+        }
+        const parsed = eventFactsSchema.safeParse(draft.facts);
+        const facts = parsed.success ? parsed.data : undefined;
+        if (
+          !grant?.active ||
+          !facts ||
+          facts.resources.length === 0 ||
+          facts.resources.some(
+            (resource) =>
+              !grant.resources.some(
+                (allowed) =>
+                  allowed.namespace === resource.namespace &&
+                  allowed.id === resource.id,
+              ),
+          )
+        ) {
+          continue;
+        }
+      }
+      if (!follower.mandate && draft.authority === "none") {
+        continue;
+      }
+      followers.push(follower);
+    }
+    if (
+      !followers.length &&
+      subscribed.length &&
+      draft.authority === "none" &&
+      mode !== "candidate"
+    ) {
       record.disposition = { kind: "filtered", at: now };
       return { id, duplicate: false, path: "filtered" };
     }
@@ -963,7 +1053,7 @@ export class Engine {
         await this.deliverInput(tx, ticket, {
           id,
           trigger: id,
-          ...(draft.authority === "system" ? { system: true } : {}),
+          ...(draft.authority !== "owner" ? { system: true } : {}),
         });
       }
       record.disposition = {
@@ -1218,6 +1308,14 @@ export class Engine {
     let ticketId: string | null = null;
     if (/^t[0-9]+$/.test(request.to)) {
       const trigger = await tx.doc(TriggerDoc, request.to, null);
+      if (trigger.authority !== "owner" && trigger.mode === "candidate") {
+        if (!trigger.proactiveTicket) {
+          throw new Error(
+            "Candidate observations cannot authorize a reply before admission",
+          );
+        }
+        return this.reply(tx, { ...request, to: trigger.proactiveTicket });
+      }
       thread = trigger.threads[0];
       route = trigger.route;
       if (trigger.requestId !== undefined && !trigger.disposition) {
@@ -1228,35 +1326,66 @@ export class Engine {
     } else if (/^k[0-9]+$/.test(request.to)) {
       const ticket = await tx.doc(TicketDoc, request.to, null);
       ticketId = ticket.id;
-      const own =
-        ticket.ownThread === null
-          ? undefined
-          : await tx.doc(ThreadDoc, ticket.ownThread, ticket.ownThread);
-      const humanId = ticket.reportAnswerTo ?? ticket.lastHumanTrigger;
-      const human = humanId
-        ? await tx.doc(TriggerDoc, humanId, null)
-        : undefined;
-      if (
-        human?.authority === "owner" &&
-        human.route &&
-        (human.id !== ticket.origin || !own?.route)
-      ) {
-        thread = human.threads[0];
-        route = human.route; // Preserve the exact inline destination, not the thread cache.
-      } else if (ticket.mandate && !human) {
-        // A rule-authorized observation has a validated causal destination too;
-        // later observations must not redirect it through a mutable thread cache.
-        const origin = await tx.doc(TriggerDoc, ticket.origin, null);
-        thread = origin.threads[0];
-        route = origin.route;
+      if (ticket.mandate) {
+        const grant = await this.effectiveAuthorizationIn(
+          tx,
+          parseConversationId(ticket.conversation),
+        );
+        const last = ticket.reports.at(-1);
+        const state = await tx.doc(AdmissionDoc);
+        const destination = state.mandates[ticket.mandate]?.destination;
+        if (
+          !grant?.active ||
+          !destination ||
+          !last ||
+          !["ready", "waiting", "blocked", "failed"].includes(last.state)
+        ) {
+          throw new Error(
+            "Standing-rule notifications require an active grant and a useful terminal report or question",
+          );
+        }
+        thread = destination.thread;
+        route = destination.route;
+        requestId = `policy-result:${ticket.id}:${last.key ?? last.at}`;
       } else {
-        thread = own?.route ? own.key : ticket.replyThread;
-        route = (await tx.doc(ThreadDoc, thread, thread)).route;
+        const own =
+          ticket.ownThread === null
+            ? undefined
+            : await tx.doc(ThreadDoc, ticket.ownThread, ticket.ownThread);
+        const humanId = ticket.reportAnswerTo ?? ticket.lastHumanTrigger;
+        const human = humanId
+          ? await tx.doc(TriggerDoc, humanId, null)
+          : undefined;
+        if (
+          human?.authority === "owner" &&
+          human.route &&
+          (human.id !== ticket.origin || !own?.route)
+        ) {
+          thread = human.threads[0];
+          route = human.route; // Preserve the exact inline destination, not the thread cache.
+        } else {
+          thread = own?.route ? own.key : ticket.replyThread;
+          route = (await tx.doc(ThreadDoc, thread, thread)).route;
+        }
       }
     } else {
       const known = await tx.doc(ThreadDoc, request.to, request.to);
       if (!known.createdAt) {
         throw new Error(`Unknown thread ${request.to}`);
+      }
+      for (const id of [...known.recent].reverse()) {
+        const trigger = await tx.doc(TriggerDoc, id, null);
+        if (trigger.authority === "owner") {
+          break;
+        }
+        if (trigger.mode === "candidate") {
+          if (!trigger.proactiveTicket) {
+            throw new Error(
+              "Candidate observations cannot authorize a thread reply before admission",
+            );
+          }
+          return this.reply(tx, { ...request, to: trigger.proactiveTicket });
+        }
       }
       thread = known.key;
       route = known.route;
@@ -1278,6 +1407,51 @@ export class Engine {
       ticket: ticketId,
     });
     return { thread };
+  }
+  async authorizeDeliveryIn(tx: Tx, input: DeliveryInput): Promise<boolean> {
+    if (!input.ticket) {
+      return true;
+    }
+    const ticket = await tx.doc(TicketDoc, input.ticket, null);
+    if (!ticket.mandate) {
+      return true;
+    }
+    const state = await tx.doc(AdmissionDoc);
+    const destination = state.mandates[ticket.mandate]?.destination;
+    const humanId = ticket.reportAnswerTo ?? ticket.lastHumanTrigger;
+    function sameRoute(
+      left: ChannelRoute | null | undefined,
+      right: ChannelRoute | undefined,
+    ): boolean {
+      return (
+        !!left &&
+        !!right &&
+        left.channel === right.channel &&
+        left.address === right.address &&
+        left.replyTo === right.replyTo
+      );
+    }
+    if (humanId) {
+      const human = await tx.doc(TriggerDoc, humanId, null);
+      if (
+        human.authority === "owner" &&
+        input.requestId === (human.requestId ?? `answer:${human.id}`) &&
+        input.thread === human.threads[0] &&
+        sameRoute(input.route, human.route)
+      ) {
+        return true;
+      }
+    }
+    const grant = await this.effectiveAuthorizationIn(
+      tx,
+      parseConversationId(ticket.conversation),
+    );
+    return (
+      !!grant?.active &&
+      !!destination &&
+      input.thread === destination.thread &&
+      sameRoute(input.route, destination.route)
+    );
   }
   async messageTicket(
     tx: Tx,
@@ -1460,6 +1634,7 @@ export class Engine {
     const state =
       reported.state === "quiet" && !quiet ? "ready" : reported.state;
     const report = {
+      key: reported.key,
       state,
       summary: reported.text,
       at: now,
@@ -1886,6 +2061,7 @@ export class Engine {
       own: { key: string; route?: ChannelRoute } | undefined;
       replyThread: string;
       note: string | undefined;
+      system?: boolean;
     },
   ): Promise<Ticket> {
     const router = await tx.doc(RouterDoc);
@@ -1918,6 +2094,7 @@ export class Engine {
           id: request.trigger.id,
           trigger: request.trigger.id,
           ...(request.note ? { text: request.note } : {}),
+          ...(request.system ? { system: true } : {}),
         },
       ],
       systemWakes: 0,
@@ -1989,6 +2166,29 @@ export class Engine {
         policy.rule.revision !== mandate.revision
       ) {
         return;
+      }
+      if (input.trigger) {
+        const source = await tx.doc(TriggerDoc, input.trigger, null);
+        if (source.authority !== "owner") {
+          const parsed = eventFactsSchema.safeParse(source.facts);
+          if (
+            !parsed.success ||
+            (source.authority === "none" && !policy.rule.scope.allowNone) ||
+            parsed.data.resources.length === 0 ||
+            parsed.data.resources.some(
+              (resource) =>
+                !mandate.resources.some(
+                  (allowed) =>
+                    allowed.namespace === resource.namespace &&
+                    allowed.id === resource.id,
+                ),
+            )
+          ) {
+            throw new Error(
+              "Input falls outside the inherited standing-rule resource scope",
+            );
+          }
+        }
       }
     }
     await appendHistory(tx, {

@@ -30,6 +30,8 @@ export interface TriggerDraft {
   content: UserInput;
   /** Where a direct reply goes, including the message it answers. */
   route?: ChannelRoute;
+  /** Trusted source destination, usable only after standing-rule admission, not an ordinary reply grant. */
+  candidateRoute?: ChannelRoute;
   /** A client's request ID, echoed on the direct reply so a waiting client can find it. */
   requestId?: string;
   /** A short quote of the message this one replies to. */
@@ -81,6 +83,7 @@ export interface TicketInput {
   system?: boolean;
 }
 export interface TicketReport {
+  key?: string;
   state: ReportState;
   summary: string;
   at: number;

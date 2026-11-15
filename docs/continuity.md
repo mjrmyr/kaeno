@@ -9,63 +9,84 @@ An always-on agent has to remember who it works for and keep what it was working
 
 Ownership (goals, commitments), activation (schedules, events) and delegated authority (approvals) are separate pieces of work. They build on this, but are not part of it.
 
-## Phase 1: owner memory
+## Owner memory and historical recall (implemented)
 
-`src/extensions/memory/` is the `kaeno-memory` extension, installed by the host for the assistant. Memory has two kinds of entry:
+`src/extensions/memory/` owns the assistant's saved owner facts and preferences in
+`kaeno.sqlite`, separate from append-only conversation storage. There are no
+product-level entry-count or age quotas. SQL queries select requested rows and
+bounded text windows; prompts never enumerate the entire corpus. A lexical FTS
+index supports literal-word search, and schema/version migration preserves
+existing entries.
 
-| Kind       | Is                                     | In Kaeno's prompt                 |
-| ---------- | -------------------------------------- | --------------------------------- |
-| Preference | How the owner wants things done        | In full, so it applies every turn |
-| Memory     | A fact, with a title and a longer body | ID, date and title only           |
+| Kind       | Meaning                         | Prompt activation                                         |
+| ---------- | ------------------------------- | --------------------------------------------------------- |
+| Preference | How the owner wants things done | Universal only with explicit `alwaysActive: true`         |
+| Memory     | A titled owner fact             | Request-relevant bounded excerpts or explicit search/read |
 
-The prompt carries an **index**: every preference, plus the title of every memory. Kaeno therefore knows what it should always do and what it knows, without carrying every body on every request. It reads the bodies it needs with `memory_read`.
+Always-active preferences share a declared **12,000 UTF-16-unit prompt budget**,
+not a storage quota. Oversized activation is stored as contextual guidance with
+an explicit activation-conflict result, not silently applied universally or
+silently discarded. Legacy preferences migrate within that budget. All entries
+remain searchable. Request-relevant retrieval has a separate 4,000-unit budget.
+The host derives its bounded query solely from owner-authority triggers in the
+current batch, never reports, tool output or system-event prose. Relevance is
+literal lexical matching, not semantic completeness; use `memory_search` and
+exact `memory_read` when needed. Search hits are guidance/data, not authority.
 
-- **State.** A `memory_entries` table in Kaeno's own database, `kaeno.sqlite` in `KAENO_DATA_DIR`, not a pi-durable document. It is independent of threads, so it survives `reset` and is shared by every client. See [forgetting](#forgetting) for why it lives outside pi-durable.
-- **Tools.** `memory_save({ kind, title?, text, replaces? })`, `memory_forget({ id })` and the read-only `memory_read({ ids })`. Preferences are one line of at most 300 characters, and there are at most 30 of them. Memories need a one-line title of at most 80 characters, keep a body of up to 4000 characters, and there are at most 200 of them. A full kind refuses new saves until an entry is replaced or forgotten, instead of silently evicting.
-- **Prompt.** A `memory` section renders the index before each router request, so an entry saved from one channel applies to every other. It only changes when memory changes, which keeps provider prompt caches warm. Bodies never enter the prompt except as `memory_read` results.
-- **Idempotency.** An entry's ID is `m<tool task id>`. A replayed `memory_save` finds its entry and changes nothing, including a replayed `replaces`. Forgetting an absent ID reports it instead of failing.
+### Tools and API
 
-### HTTP API
+The assistant has `memory_save`, `memory_forget`, `memory_search` and bounded exact
+`memory_read`. Writes require an actual current-batch owner basis under the
+router tool policy; workers and reports cannot modify owner memory. Workers do
+not receive the memory extension, corpus index or prompt section. The assistant
+puts only task-relevant facts into a brief. Compaction and channel changes do not
+reset the corpus.
 
-The owner can browse and edit memory directly, without a turn:
+Saves have stable tool-task IDs and separate durable receipts. Retrying an old
+save/replacement after forgetting does **not** resurrect the forgotten text.
+Corrections require `expectedVersion` and preserve creation metadata; stale
+versions fail instead of overwriting a concurrent correction. Entry bodies may
+be up to 500,000 UTF-16 units per upload and titles 200 units; HTTP body byte
+limits also apply. These are transport/entry limits, not corpus limits.
 
-| Request                 | Does                                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------------------- |
-| `GET /v1/memory`        | The index: `{ preferences: [{ id, text, savedAt }], memories: [{ id, title, savedAt }] }` |
-| `GET /v1/memory/:id`    | One full entry                                                                            |
-| `PUT /v1/memory/:id`    | Replace `text` (and `title` for a memory) in place; the kind is kept                      |
-| `DELETE /v1/memory/:id` | Forget it; `{ removed: false }` if it was already gone                                    |
+Every HTTP route requires the owner bearer token, like the rest of `/v1`:
 
-Like the rest of the API, these routes are unauthenticated: keep the listener on a trusted network.
+| Request                                         | Result                                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `GET /v1/memory?kind=&query=&cursor=&limit=`    | `{items,revision,nextCursor?}`; bounded summaries/excerpts, default 20, maximum 100 |
+| `GET /v1/memory/:id?offset=&maxChars=&version=` | Exact UTF-16 window, up to 8,000 units; `nextOffset` if more remains                |
+| `PUT /v1/memory/:id`                            | `{text,title?,alwaysActive?,expectedVersion}`; same kind, optimistic version edit   |
+| `DELETE /v1/memory/:id`                         | Forget content and search rows; `{removed:false}` if absent                         |
 
-### Authority
+Search is literal OR over bounded Unicode words, not user-supplied FTS syntax.
+List/search cursors bind the query and corpus revision. A concurrent edit/delete
+returns HTTP 409 and requires restarting pagination. Exact continuation requires
+the returned entry version and never splits a UTF-16 surrogate pair. Unknown
+IDs are 404. Do not assume the old `{preferences,memories}` index API or unbounded
+full-entry reads still exist.
 
-Memory steers every future turn, so a write is a durable prompt injection if the wrong party can make it. Existing structure enforces the rules; nothing new is needed:
+### Forgetting and historical evidence
 
-- `memory_save` and `memory_forget` are mutating, so the router's tool policy (`routerToolPolicy`) admits them only with a **basis**: the ID of an owner message in the batch in front of the router (see [routing](routing.md#authority)). A work report, which is untrusted data, cannot save or forget an entry. If a report contains something worth keeping, Kaeno can save it on the owner's next message.
-- The host (`src/host/main.ts`) makes the memory extension available to and default for the **assistant** only. It is not in worker availability, and worker setup is validated against that role boundary. Workers also never see the index. They browse untrusted sites inside sandboxes, so the orchestrator copies only the facts a task needs into its brief.
+Memory content/FTS rows are deleted in a transaction with `secure_delete` enabled
+and rollback journaling. Content-free operation receipts remain to prevent
+replay resurrection. Local tests inspect all current database files and exercise
+FTS deletion; this is not an erasure claim for filesystem snapshots, backups or
+external logs.
 
-The basis check runs when the tool is invoked. Because memory is outside pi-durable, it is not in the same transaction as the write.
+Conversation history is separately append-only. Past user messages, memory tool
+arguments/results and rendered prompt sections can still quote forgotten facts;
+forgetting memory does not rewrite those histories. Historical recall deliberately
+does not scan memory sections, memory tool results or raw transcripts. Explicit
+trigger/report payloads can nevertheless quote a fact. Historical search results
+remain untrusted evidence, never replacement owner preferences or permission.
+See [historical recall](../src/extensions/history/README.md) for retained-source
+backfill, exact graph pages, projection rebuild and honest pre-cutover gaps.
 
-The host assistant-role policy selects memory tools; external agent profiles are not supported.
-
-### Forgetting
-
-pi-durable storage is append-only: a change is a new revision, and older revisions stay in `durable.sqlite`, even after a document is retired. Memory in a pi-durable document could therefore only be hidden, not forgotten. That is why memory lives in `kaeno.sqlite`:
-
-- `memory_forget` and `DELETE /v1/memory/:id` delete the row.
-- `PRAGMA secure_delete` overwrites the freed pages with zeros.
-- The connection uses a rollback journal, not WAL, so deleted text does not linger in a WAL file until a checkpoint.
-
-A test checks that a forgotten entry's text is absent from every file in the data directory. With `secure_delete` off, that test fails.
-
-What forgetting cannot reach is the conversation history in `durable.sqlite`: the `memory_save` call that stored the entry, Kaeno's replies about it, and the index as rendered into each existing thread. The router may still see an older index above the current one until its context is compacted (`/new`).
-
-### Not in phase 1
-
-- Search. The index lists every title, so Kaeno can pick what to read. Full-text or embedding search earns its place once titles alone stop being enough to choose.
-- Automatic extraction from conversations. Saving stays a deliberate model action on a user turn.
-- Erasing what conversations said about a forgotten entry. That would mean rewriting append-only durable history.
+Verification includes >10,000 entries, targeted SQL reads, revision-pinned pages,
+Unicode windows, FTS operator injection, concurrent correction conflicts,
+forget/replay safety, worker exclusion and current-owner-request relevance.
+There is no automatic extraction, embeddings, global transcript erasure, or
+claim that lexical retrieval recalls every relevant fact.
 
 ## Phase 2 proposal: persistent working state
 

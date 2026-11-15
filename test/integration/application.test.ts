@@ -125,8 +125,8 @@ it("boots the actual host with zero agent definitions and shuts down cleanly", a
         })
       ).json(),
     ).toEqual({
-      preferences: [],
-      memories: [],
+      items: [],
+      revision: 1,
     });
     child.kill("SIGTERM");
     const [code, signal] = await exited;

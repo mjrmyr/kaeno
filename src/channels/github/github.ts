@@ -103,10 +103,19 @@ export function githubChannel(
           authority: owner ? "owner" : "none",
           ...(verified.target
             ? {
-                route: {
-                  channel: "github",
-                  address: JSON.stringify(verified.target),
-                },
+                ...(owner
+                  ? {
+                      route: {
+                        channel: "github",
+                        address: JSON.stringify(verified.target),
+                      },
+                    }
+                  : {
+                      candidateRoute: {
+                        channel: "github",
+                        address: JSON.stringify(verified.target),
+                      },
+                    }),
               }
             : {}),
           ...(verified.occurredAt &&

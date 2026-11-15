@@ -13,7 +13,7 @@ import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import { loadEnvironment, loadExecution } from "./composition/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
 import { composeHistory, composeMemory } from "./composition/index.ts";
-import { loadGitHub } from "./composition/index.ts";
+import { loadGitHub, composeProactive } from "./composition/index.ts";
 import { parseModelRef } from "./composition/index.ts";
 import { ApiServer } from "../channels/api/index.ts";
 import { loadTelegram } from "../channels/telegram/index.ts";
@@ -189,6 +189,10 @@ const core = await openKaeno({
   models,
   assistant: configuration.assistant,
   extensions: [...configuration.extensions, ...execution.extensions],
+  ...(github.channel ? { sources: { github: "candidate" as const } } : {}),
+  ...(github.channel && execution.environment
+    ? { proactive: composeProactive(configuration) }
+    : {}),
   work: {
     ...configuration.work,
     environment: execution.environment,
