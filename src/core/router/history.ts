@@ -6,7 +6,16 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord";
 import type { Stored } from "../durable/index.ts";
-import type { TicketInput, TicketReport, TriggerRecord } from "./model.ts";
+import {
+  RouterDoc,
+  TriggerDoc,
+  TicketDoc,
+  ticketThreads,
+  type TicketInput,
+  type TicketReport,
+  type TriggerRecord,
+} from "./model.ts";
+import { createHash } from "node:crypto";
 
 /** Immutable source records. Tool transcripts and owner-memory payloads are never ingested. */
 export type HistoryPayload =
@@ -17,6 +26,7 @@ export type HistoryPayload =
       title: string;
       origin: string;
       conversation: number;
+      threads?: string[];
     }
   | { kind: "input"; ticket: string; input: Stored<TicketInput> }
   | {
@@ -32,6 +42,18 @@ export type HistoryPayload =
       number: number;
       workId: number;
       startedAt: number;
+    }
+  | {
+      kind: "thread-membership";
+      ticket: string;
+      thread: string;
+      subscribed: boolean;
+    }
+  | {
+      kind: "assignment-ended";
+      ticket: string;
+      workId: number;
+      endedAt: number;
     }
   | { kind: "transition"; ticket: string; status: string; reason?: string };
 export interface HistoryEvent {
@@ -60,6 +82,38 @@ export const HistoryDoc = defineDocFamily<
     return seed;
   },
 });
+const HistoryReceipt = defineDocFamily<{ sequence: number }, null>({
+  kind: "kaeno.history-receipt",
+  version: 1,
+  scope: "session",
+  family: true,
+  initial: () => ({ sequence: 0 }),
+});
+function identity(payload: HistoryPayload): string {
+  switch (payload.kind) {
+    case "trigger":
+      return `trigger:${payload.trigger.id}`;
+    case "ticket-created":
+      return `ticket:${payload.ticket}`;
+    case "ticket-report":
+      return `report:${payload.ticket}:${JSON.stringify(payload.report)}`;
+    case "assignment":
+      return `assignment:${payload.ticket}:${payload.workId}`;
+    case "assignment-ended":
+      return `ended:${payload.ticket}:${payload.workId}`;
+    case "input":
+      return `input:${payload.ticket}:${payload.input.id}`;
+    default:
+      return JSON.stringify(payload);
+  }
+}
+async function receipt(tx: Tx, payload: HistoryPayload) {
+  return tx.doc(
+    HistoryReceipt,
+    createHash("sha256").update(identity(payload)).digest("hex"),
+    null,
+  );
+}
 export async function appendHistory(
   tx: Tx,
   payload: HistoryPayload,
@@ -73,6 +127,7 @@ export async function appendHistory(
     // Durable documents are transaction proxies; materialize JSON, not proxy identity.
     payload: JSON.parse(JSON.stringify(payload)),
   });
+  (await receipt(tx, payload)).sequence = sequence;
   return sequence;
 }
 export interface HistoryPage {
@@ -117,4 +172,126 @@ export async function readHistory(
     watermark,
     coverage: "journal-since-cutover",
   };
+}
+
+/** Public sessions have no MVCC snapshot API. Counters are pinned atomically, but
+ * retained ticket caches are sampled when scanned, never described as old snapshots. */
+export const HistoryBackfill = defineDoc<{
+  phase: "new" | "receipts" | "triggers" | "tickets" | "complete";
+  watermark: number;
+  nextTrigger: number;
+  nextTicket: number;
+  cursor: number;
+}>({
+  kind: "kaeno.history-backfill",
+  version: 1,
+  scope: "session",
+  initial: () => ({
+    phase: "new",
+    watermark: 0,
+    nextTrigger: 1,
+    nextTicket: 1,
+    cursor: 1,
+  }),
+});
+export async function backfillHistory(tx: Tx, limit = 10): Promise<void> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error("Invalid backfill bound");
+  }
+  const state = await tx.doc(HistoryBackfill);
+  if (state.phase === "new") {
+    const router = await tx.doc(RouterDoc);
+    const head = await tx.doc(HistoryHead);
+    state.watermark = head.next - 1;
+    state.nextTrigger = router.nextTrigger;
+    state.nextTicket = router.nextTicket;
+    state.phase = "receipts";
+  }
+  async function retain(payload: HistoryPayload, at: number) {
+    if (!(await receipt(tx, payload)).sequence) {
+      await appendHistory(tx, payload, at);
+    }
+  }
+  for (let count = 0; count < limit && state.phase !== "complete"; count++) {
+    if (state.phase === "receipts") {
+      if (state.cursor > state.watermark) {
+        state.phase = "triggers";
+        state.cursor = 1;
+        continue;
+      }
+      const event = await tx.doc(HistoryDoc, String(state.cursor++), null);
+      (await receipt(tx, event.payload)).sequence = event.sequence;
+    } else if (state.phase === "triggers") {
+      if (state.cursor >= state.nextTrigger) {
+        state.phase = "tickets";
+        state.cursor = 1;
+        continue;
+      }
+      const trigger = await tx.doc(TriggerDoc, `t${state.cursor++}`, null);
+      await retain({ kind: "trigger", trigger }, trigger.at);
+    } else if (state.phase === "tickets") {
+      if (state.cursor >= state.nextTicket) {
+        state.phase = "complete";
+        continue;
+      }
+      const ticket = await tx.doc(TicketDoc, `k${state.cursor++}`, null);
+      await retain(
+        {
+          kind: "ticket-created",
+          ticket: ticket.id,
+          title: ticket.title,
+          origin: ticket.origin,
+          conversation: ticket.conversation,
+          threads: ticketThreads(ticket),
+        },
+        ticket.createdAt,
+      );
+      for (const report of ticket.reports) {
+        await retain(
+          {
+            kind: "ticket-report",
+            ticket: ticket.id,
+            key: `retained:${report.at}`,
+            workId: null,
+            report,
+          },
+          report.at,
+        );
+      }
+      for (const assignment of ticket.assignments) {
+        await retain(
+          {
+            kind: "assignment",
+            ticket: ticket.id,
+            number: assignment.number ?? assignment.workId,
+            workId: assignment.workId,
+            startedAt: assignment.startedAt,
+          },
+          assignment.startedAt,
+        );
+        if (assignment.endedAt !== undefined) {
+          await retain(
+            {
+              kind: "assignment-ended",
+              ticket: ticket.id,
+              workId: assignment.workId,
+              endedAt: assignment.endedAt,
+            },
+            assignment.endedAt,
+          );
+        }
+      }
+      for (const thread of ticketThreads(ticket)) {
+        await retain(
+          {
+            kind: "thread-membership",
+            ticket: ticket.id,
+            thread,
+            subscribed: true,
+          },
+          ticket.updatedAt,
+        );
+      }
+    }
+  }
 }

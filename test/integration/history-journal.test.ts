@@ -208,3 +208,103 @@ it("does not reuse Assignment identities after cache trimming or drop queued inp
     await harness.close(context);
   }
 });
+
+it("resumes bounded retained backfill across SQLite reopen and concurrent appends", async () => {
+  const { backfillHistory, HistoryBackfill } =
+    await import("../../src/core/router/history.ts");
+  const { RouterDoc, TriggerDoc, TicketDoc } =
+    await import("../../src/core/router/model.ts");
+  const directory = await mkdtemp(join(tmpdir(), "kaeno-backfill-"));
+  async function open() {
+    return Harness.open(
+      await openNodeSqliteStorage(join(directory, "durable.sqlite")),
+      { registry: createRegistry(), models: createModels() },
+      context,
+    );
+  }
+  let harness = await open();
+  try {
+    await harness.commit(async (tx) => {
+      const router = await tx.doc(RouterDoc);
+      router.nextTrigger = 2;
+      router.nextTicket = 2;
+      const trigger = await tx.doc(TriggerDoc, "t1", {
+        id: "t1",
+        key: "old",
+        source: "test",
+        threads: ["thread:old"],
+        actor: "owner",
+        authority: "owner",
+        content: "Orion",
+        at: 1,
+        mode: "explicit",
+      });
+      await tx.doc(TicketDoc, "k1", {
+        id: "k1",
+        title: "Orion",
+        agent: "test",
+        createdAt: 1,
+        updatedAt: 2,
+        origin: "t1",
+        conversation: 1,
+        ownThread: "thread:old",
+        followed: [],
+        replyThread: "thread:old",
+        status: "ended",
+        assignments: [{ number: 1, workId: 10, startedAt: 1, endedAt: 2 }],
+        pending: [],
+        systemWakes: 0,
+        reports: [{ state: "ready", summary: "Retained result", at: 2 }],
+      });
+      await appendHistory(tx, { kind: "trigger", trigger }, 1);
+    }, context);
+    await harness.commit((tx) => backfillHistory(tx, 1), context);
+    const pinned = await harness.snapshot(HistoryBackfill, context);
+    expect(pinned).toMatchObject({
+      watermark: 1,
+      nextTrigger: 2,
+      nextTicket: 2,
+    });
+    await expect(
+      harness.commit(async (tx) => {
+        await backfillHistory(tx, 2);
+        throw new Error("interrupt");
+      }, context),
+    ).rejects.toThrow("interrupt");
+    expect(await harness.snapshot(HistoryBackfill, context)).toEqual(pinned);
+    await harness.close(context);
+    harness = await open();
+    await harness.commit(
+      (tx) =>
+        appendHistory(tx, {
+          kind: "transition",
+          ticket: "k2",
+          status: "queued",
+        }),
+      context,
+    );
+    for (let batch = 0; batch < 10; batch++) {
+      await harness.commit((tx) => backfillHistory(tx, 1), context);
+    }
+    expect(await harness.snapshot(HistoryBackfill, context)).toMatchObject({
+      phase: "complete",
+    });
+    const events = await readHistory(harness, 0, 100, context);
+    expect(
+      events.items.filter((event) => event.payload.kind === "trigger"),
+    ).toHaveLength(1);
+    expect(
+      events.items.filter((event) => event.payload.kind === "ticket-report"),
+    ).toHaveLength(1);
+    expect(
+      events.items.filter((event) => event.payload.kind === "assignment-ended"),
+    ).toHaveLength(1);
+    await harness.commit((tx) => backfillHistory(tx), context);
+    expect((await readHistory(harness, 0, 100, context)).watermark).toBe(
+      events.watermark,
+    );
+  } finally {
+    await harness.close(context);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
