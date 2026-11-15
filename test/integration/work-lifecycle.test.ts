@@ -592,6 +592,134 @@ it("holds the interruption latch through failed and held strict suspend, then pe
   }
 });
 
+it("keeps unrelated admission live while an interrupted backend is held, including deadline and router reopen", async () => {
+  const gate = Promise.withResolvers<void>();
+  let calls = 0;
+  let active = 0;
+  let maxActive = 0;
+  const suspend = vi
+    .fn<NonNullable<WorkEnvironment["suspend"]>>()
+    .mockImplementation(async () => {
+      calls++;
+      if (calls === 1) {
+        throw new Error("first strict suspend failed");
+      }
+      active++;
+      maxActive = Math.max(maxActive, active);
+      try {
+        await gate.promise;
+      } finally {
+        active--;
+      }
+    });
+  const rig = await fixture("busy", false, undefined, undefined, suspend);
+  try {
+    const root = await rig.id();
+    await vi.waitFor(() => expect(rig.toolStarted()).toBe(true));
+    const ticket = await rig.core.router.ticket("k1", context);
+    const conversation = parseConversationId(ticket.conversation);
+    const live = await rig.core.harness.snapshot(
+      LiveDoc,
+      conversation,
+      context,
+    );
+    const assignment = ticket.assignments.at(-1)?.number;
+    if (assignment === undefined || !live?.run) {
+      throw new Error("Missing live Assignment");
+    }
+    expect(
+      (
+        await rig.core.router.supervisionInterrupt(
+          {
+            operationId: "interrupt:independent",
+            incident: "incident:independent",
+            ticket: "k1",
+            assignment,
+            expectedRevision: ticket.executionRevision ?? 0,
+            expectedRun: live.run.taskId,
+          },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("accepted");
+    await vi.waitFor(() => expect(calls).toBe(2), { timeout: 6000 });
+    expect((await rig.core.harness.getTask(root, context))?.state.status).toBe(
+      "terminal",
+    );
+    const k2 = await startTicket(rig.core, {
+      key: "independent",
+      content: "Unrelated owner task",
+    });
+    await vi.waitFor(
+      async () => {
+        expect(
+          (await rig.core.router.ticket(k2, context)).assignments,
+        ).toHaveLength(1);
+        expect(rig.workIds).toHaveLength(2);
+      },
+      { timeout: 1500 },
+    );
+    // Pump storms and even a second facade caller cannot overlap live cleanup.
+    const joined = rig.work.confirmInterruption(conversation, root, context);
+    for (let pass = 0; pass < 5; pass++) {
+      rig.core.router.schedulePump();
+      await rig.core.router.idle();
+    }
+    expect(calls).toBe(2);
+    await vi.waitFor(
+      () =>
+        expect(
+          rig.errors.some((error) => String(error).includes("exceeded 10s")),
+        ).toBe(true),
+      { timeout: 11_000 },
+    );
+    rig.core.router.schedulePump();
+    await rig.core.router.idle();
+    expect(calls).toBe(2); // Timeout does not evict an uncancellable action.
+    await rig.core.router.close();
+    expect(
+      rig.errors.some((error) =>
+        String(error).includes("still in flight at close"),
+      ),
+    ).toBe(true);
+    await rig.core.router.open(async () => {}, context);
+    await rig.core.router.idle();
+    expect(calls).toBe(2);
+    expect(
+      (await rig.core.harness.snapshot(WorkScope, conversation, context))
+        ?.interruption?.quiesced,
+    ).toBe(false);
+    expect(
+      await rig.core.harness.commit(
+        (tx) => rig.core.router.resumeTicket(tx, "k1"),
+        context,
+      ),
+    ).toBe(false);
+    expect(rig.release).not.toHaveBeenCalled();
+    gate.resolve();
+    await expect(joined).rejects.toThrow("deadline exceeded");
+    await vi.waitFor(
+      async () => {
+        expect(
+          (await rig.core.harness.snapshot(WorkScope, conversation, context))
+            ?.interruption?.quiesced,
+        ).toBe(true);
+      },
+      { timeout: 6000 },
+    );
+    expect(calls).toBe(3);
+    expect(maxActive).toBe(1);
+    expect(
+      (await rig.core.router.ticket("k1", context)).assignments,
+    ).toHaveLength(1);
+    expect(rig.release).not.toHaveBeenCalled();
+  } finally {
+    gate.resolve();
+    await rig.core.close();
+  }
+}, 30_000);
+
 it("requires child backend cleanup and managed-job stop witnesses before suspending an interrupted root", async () => {
   let jobsPending = false;
   const cancel = vi.fn<WorkActivity["cancel"]>().mockResolvedValue(undefined);
@@ -674,6 +802,143 @@ it("requires child backend cleanup and managed-job stop witnesses before suspend
     jobsPending = false;
     rig.release.mockResolvedValue(undefined);
     await rig.core.close();
+  }
+});
+
+it("reconciles an owner-ended failed interruption after SQLite reopen before allowing environment disposal", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "kaeno-ended-interruption-"));
+  const database = join(directory, "db.sqlite");
+  const suspend = vi
+    .fn<NonNullable<WorkEnvironment["suspend"]>>()
+    .mockRejectedValue(new Error("backend still running"));
+  let root: TaskId;
+  let conversation: ReturnType<typeof parseConversationId>;
+  try {
+    const first = await fixture(
+      "busy",
+      false,
+      undefined,
+      await openNodeSqliteStorage(database),
+      suspend,
+    );
+    try {
+      root = await first.id();
+      await vi.waitFor(() => expect(first.toolStarted()).toBe(true));
+      const ticket = await first.core.router.ticket("k1", context);
+      conversation = parseConversationId(ticket.conversation);
+      const live = await first.core.harness.snapshot(
+        LiveDoc,
+        conversation,
+        context,
+      );
+      const assignment = ticket.assignments.at(-1)?.number;
+      if (assignment === undefined || !live?.run) {
+        throw new Error("Missing live Assignment");
+      }
+      expect(
+        (
+          await first.core.router.supervisionInterrupt(
+            {
+              operationId: "interrupt:owner-ended",
+              incident: "incident:owner-ended",
+              ticket: "k1",
+              assignment,
+              expectedRevision: ticket.executionRevision ?? 0,
+              expectedRun: live.run.taskId,
+            },
+            true,
+            context,
+          )
+        ).status,
+      ).toBe("accepted");
+      await vi.waitFor(async () =>
+        expect(
+          (await first.core.harness.getTask(root, context))?.state.status,
+        ).toBe("terminal"),
+      );
+      const works = await first.core.harness.commit(
+        (tx) =>
+          first.core.router.stopTicket(tx, "k1", "owner", "owner stop wins"),
+        context,
+      );
+      await first.core.router.abortWorks(works, context);
+      expect(await first.core.router.listTickets(context)).toHaveLength(0);
+      await first.work.reconcileEnvironment(context);
+      expect(first.reconcile.mock.calls.at(-1)?.[0]).toContainEqual({
+        workId: root,
+        conversationId: conversation,
+      });
+      expect(first.reconcile.mock.calls.at(-1)?.[2]).not.toContain(
+        conversation,
+      );
+      expect(first.release).not.toHaveBeenCalled();
+    } finally {
+      await first.core.close();
+    }
+    const gate = Promise.withResolvers<void>();
+    suspend.mockImplementation(async () => {
+      await gate.promise;
+    });
+    const reopened = await fixture(
+      "busy",
+      false,
+      undefined,
+      await openNodeSqliteStorage(database),
+      suspend,
+    );
+    try {
+      reopened.core.router.schedulePump();
+      await reopened.work.reconcileEnvironment(context);
+      expect(reopened.reconcile.mock.calls.at(-1)?.[0]).toContainEqual({
+        workId: root,
+        conversationId: conversation,
+      });
+      expect(
+        await reopened.core.harness.commit(
+          (tx) => reopened.core.router.resumeTicket(tx, "k1"),
+          context,
+        ),
+      ).toBe(false);
+      gate.resolve();
+      await vi.waitFor(
+        async () =>
+          expect(
+            (
+              await reopened.core.harness.snapshot(
+                WorkScope,
+                conversation,
+                context,
+              )
+            )?.interruption?.quiesced,
+          ).toBe(true),
+        { timeout: 6000 },
+      );
+      await reopened.work.reconcileEnvironment(context);
+      // Normal owner-ended GC now owns disposal: neither live nor retained.
+      expect(reopened.reconcile.mock.calls.at(-1)?.[0]).not.toContainEqual({
+        workId: root,
+        conversationId: conversation,
+      });
+      expect(reopened.reconcile.mock.calls.at(-1)?.[2]).not.toContain(
+        conversation,
+      );
+      expect((await reopened.core.router.ticket("k1", context)).status).toBe(
+        "ended",
+      );
+      expect(
+        await reopened.core.harness.commit(
+          (tx) => reopened.core.router.resumeTicket(tx, "k1"),
+          context,
+        ),
+      ).toBe(false);
+      expect(reopened.workIds).toHaveLength(0);
+      expect(reopened.release).not.toHaveBeenCalled();
+    } finally {
+      gate.resolve();
+      await reopened.core.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });
 

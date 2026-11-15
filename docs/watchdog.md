@@ -150,7 +150,36 @@ cleanup and job stop witnesses precede strict root suspension. Kubernetes waits
 for Pod termination while retaining its PVC; sandbox stop retains its root.
 A failed strict stop can leave an SDK-terminal task, so independent confirmation
 retries from durable task history and retains its reservation. SDK terminality
-alone is not a stop witness. A root/ancestor latch blocks replacement/nested WORK
+alone is not a stop witness.
+
+Confirmation runs outside the serialized scheduler, singleflight per saved old WORK
+ID (including direct WORK-facade callers). Pending targets are rediscovered from
+durable WORK latches, not open tickets: owner stop removes scheduling membership,
+not cleanup ownership. An owner-ended root remains protected as live until strict
+confirmation succeeds; only then does normal environment reconciliation omit it
+from both live WORK and retained ticket workspaces and permit disposal. A paused
+open root remains retained even after confirmation. A held backend cannot block unrelated
+admissions or pump-driven authorization checks. Attempts have a 10-second context
+budget and retry no faster than every two seconds after the previous attempt
+actually settles. Deadline expiry cancels SDK operations that honor context; it
+reports the overdue attempt but **does not evict its live slot** or release its
+reservation. The strict environment `suspend`/`release` contracts do not accept a
+context or AbortSignal: a non-returning backend cannot be cancelled or safely
+retried concurrently. Such a target remains unavailable for resume, not confirmed.
+An expired attempt cannot later acknowledge quiescence; a subsequent settled retry
+must reconfirm all witnesses.
+
+Router close cancels attempt contexts and reports outstanding old WORK IDs without
+waiting indefinitely for uncancellable backend calls. Tracking survives reopening
+the same router object; durable latches survive full Harness/process reopen and
+restart reconciliation. Full shutdown cannot join/cancel those external backend
+promises: do not run a newly opened Harness against the same store concurrently
+with an old runtime still shutting down. Cross-process backend action deduplication
+is not provided by this in-memory singleflight. Exact old WORK resource identity
+and the durable reservation remain authoritative throughout; restarting does not
+prove that a backend stopped.
+
+A root/ancestor latch blocks replacement/nested WORK
 launches until confirmed stopped. New inputs are retained while paused; they do
 not wake or automatically resume the ticket.
 

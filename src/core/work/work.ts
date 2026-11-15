@@ -22,6 +22,7 @@ import {
   validateSavedBindings,
 } from "./recovery.ts";
 import { confirmDescendants } from "./interruption.ts";
+import { scanWorkRecords, workConversation } from "./directory.ts";
 import { createWorkTask } from "./task.ts";
 import { WORK_EXTENSION } from "./tools.ts";
 /** Public WORK API and composition; mutable lifecycle state remains in durable records. */
@@ -32,6 +33,7 @@ export class Work {
   readonly parentTools: ToolRegistration[];
   private readonly harness: () => WorkRuntime;
   private readonly settings: WorkSettings;
+  private readonly confirmations = new Map<TaskId, Promise<void>>();
   private readonly reports: WorkReports;
   private readonly launchAssignment: ReturnType<
     typeof createWorkCommands
@@ -70,8 +72,50 @@ export class Work {
     scope.interruption = { workId, quiesced: false };
     return true;
   }
+  /** Cleanup ownership outlives open-ticket membership and SDK terminality. */
+  async pendingInterruptions(context: Context): Promise<
+    {
+      conversation: ConversationId;
+      workId: TaskId;
+    }[]
+  > {
+    const runtime = this.harness();
+    const pending = [];
+    for (const record of await runtime.commit(scanWorkRecords, context)) {
+      const conversation = await runtime.commit(
+        (tx) => workConversation(tx, record),
+        context,
+      );
+      if (conversation === undefined) {
+        continue;
+      }
+      const latch = (await runtime.snapshot(WorkScope, conversation, context))
+        ?.interruption;
+      if (latch?.workId === record.id && !latch.quiesced) {
+        pending.push({ conversation, workId: record.id });
+      }
+    }
+    return pending;
+  }
   /** Retriable even when the SDK has retired an abort whose backend cleanup failed. */
-  async confirmInterruption(
+  confirmInterruption(
+    conversation: ConversationId,
+    workId: TaskId,
+    context: Context,
+  ): Promise<void> {
+    const live = this.confirmations.get(workId);
+    if (live) {
+      return live;
+    }
+    const confirmation = this.confirmStopped(
+      conversation,
+      workId,
+      context,
+    ).finally(() => this.confirmations.delete(workId));
+    this.confirmations.set(workId, confirmation);
+    return confirmation;
+  }
+  private async confirmStopped(
     conversation: ConversationId,
     workId: TaskId,
     context: Context,
@@ -80,6 +124,10 @@ export class Work {
     const latch = (await runtime.snapshot(WorkScope, conversation, context))
       ?.interruption;
     if (latch?.workId !== workId || latch.quiesced) {
+      return;
+    }
+    // Do not race the SDK abort handler's strict cleanup while it is live.
+    if ((await runtime.getTask(workId, context))?.state.status !== "terminal") {
       return;
     }
     if (
@@ -91,9 +139,6 @@ export class Work {
         context,
       ))
     ) {
-      return;
-    }
-    if ((await runtime.getTask(workId, context))?.state.status !== "terminal") {
       return;
     }
     if (
@@ -111,13 +156,17 @@ export class Work {
     if (!this.settings.environment?.suspend) {
       throw new Error("Interruption requires strict suspend");
     }
+    context.abortSignal?.throwIfAborted();
     await this.settings.environment.suspend(
       { workId, conversationId: conversation },
       runtime,
     );
+    // suspend has no cancellation API. An expired/closed attempt may finish,
+    // but cannot acknowledge quiescence; a later safe retry must confirm it.
+    context.abortSignal?.throwIfAborted();
     await runtime.commit(async (tx) => {
       const scope = await tx.doc(WorkScope, conversation);
-      if (scope.interruption?.workId === workId) {
+      if (scope.workId === workId && scope.interruption?.workId === workId) {
         scope.interruption.quiesced = true;
       }
     }, context);

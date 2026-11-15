@@ -43,6 +43,7 @@ export async function confirmDescendants(
     }
   }
   for (const [id, childConversation] of [...children].reverse()) {
+    context.abortSignal?.throwIfAborted();
     await runtime.abortTask(id, context);
     const record = await runtime.getTask(id, context);
     if (record?.state.status !== "terminal") {

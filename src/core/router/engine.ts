@@ -16,7 +16,10 @@ import {
   type AdmissionDecision,
 } from "../admission/index.ts";
 import type { Context } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import {
+  BACKGROUND_CONTEXT,
+  withAbortSignal,
+} from "@earendil-works/chord/context";
 import {
   AssistantEntry,
   defineDoc,
@@ -173,6 +176,12 @@ export const TicketRef = defineDoc<{ ticket: string | null }>({
 });
 
 export interface TicketWork {
+  pendingInterruptions?(context: Context): Promise<
+    {
+      conversation: ConversationId;
+      workId: TaskId;
+    }[]
+  >;
   confirmInterruption?(
     conversation: ConversationId,
     workId: TaskId,
@@ -278,6 +287,17 @@ export class Engine {
   private pumping: Promise<void> = Promise.resolve();
   private pumpQueued = false;
   private timer: NodeJS.Timeout | undefined;
+  private closed = false;
+  // A deadline cancels SDK waits, not uncancellable environment calls. Keep the
+  // live slot until the actual promise settles, including across close/open.
+  private readonly interruptions = new Map<
+    TaskId,
+    {
+      running?: Promise<void>;
+      abort?: AbortController;
+      retryAt: number;
+    }
+  >();
   constructor(options: EngineOptions) {
     this.options = options;
     this.delivery = options.delivery;
@@ -1094,14 +1114,26 @@ export class Engine {
       }
       return existing;
     }, context);
+    this.closed = false;
     this.timer = setInterval(() => this.schedulePump(), 2000);
     this.schedulePump();
     return id;
   }
   async close(): Promise<void> {
+    this.closed = true;
     clearInterval(this.timer);
     this.timer = undefined;
     await this.pumping;
+    for (const [workId, attempt] of this.interruptions) {
+      if (attempt.running) {
+        attempt.abort?.abort(new Error("Router closing"));
+        this.interruptionReport(
+          new Error(
+            `Interruption ${workId} still in flight at close; latch and reservation retained (backend cancellation unavailable)`,
+          ),
+        );
+      }
+    }
   }
   /** A fresh router context: older turns become a summary; tickets keep running. */
   async compact(context: Context): Promise<void> {
@@ -2046,7 +2078,7 @@ export class Engine {
   }
   /** Launch queued tickets while slots are free. Idempotent: every pass converges on the same Assignments. */
   schedulePump(): void {
-    if (this.pumpQueued) {
+    if (this.closed || this.pumpQueued) {
       return;
     }
     this.pumpQueued = true;
@@ -2066,6 +2098,63 @@ export class Engine {
     }
     await this.pumping;
   }
+  private interruptionReport(error: unknown): void {
+    // Background lifecycle tracking must survive a failing observer too.
+    try {
+      this.options.onReport?.(error);
+    } catch {
+      // The durable latch remains the source of truth.
+    }
+  }
+  private reconcileInterruption(
+    conversation: ConversationId,
+    workId: TaskId,
+    context: Context,
+  ): void {
+    const attempt = this.interruptions.get(workId) ?? { retryAt: 0 };
+    if (this.closed || attempt.running || this.now() < attempt.retryAt) {
+      return;
+    }
+    this.interruptions.set(workId, attempt);
+    const abort = new AbortController();
+    attempt.abort = abort;
+    const scoped = withAbortSignal(abort.signal, context);
+    const deadline = setTimeout(() => {
+      abort.abort(new Error("Interruption confirmation deadline exceeded"));
+      this.interruptionReport(
+        new Error(
+          `Interruption ${workId} exceeded 10s; still tracked, latch and reservation retained (backend cancellation unavailable)`,
+        ),
+      );
+    }, 10_000);
+    deadline.unref();
+    attempt.running = (async () => {
+      if (
+        await this.harness().commit(
+          (tx) =>
+            this.work.interruptionQuiesced?.(tx, conversation, workId) ??
+            Promise.resolve(false),
+          scoped,
+        )
+      ) {
+        return;
+      }
+      try {
+        await this.harness().abortTask(workId, scoped);
+      } finally {
+        abort.signal.throwIfAborted();
+        await this.work.confirmInterruption?.(conversation, workId, scoped);
+      }
+    })()
+      .catch((error) => this.interruptionReport(error))
+      .finally(() => {
+        clearTimeout(deadline);
+        attempt.running = undefined;
+        attempt.abort = undefined;
+        // At most one attempt per target per two seconds, even under pump storms.
+        attempt.retryAt = this.now() + 2000;
+      });
+  }
   private async pumpOnce(context: Context): Promise<void> {
     const work = this.work;
     const router = await this.harness().snapshot(RouterDoc, context);
@@ -2074,31 +2163,21 @@ export class Engine {
     }
     const owner = parseConversationId(router.conversation);
     await this.endIdleTickets(router.open, context);
+    const interrupted = new Set<TaskId>();
+    for (const target of (await work.pendingInterruptions?.(context)) ?? []) {
+      interrupted.add(target.workId);
+      this.reconcileInterruption(target.conversation, target.workId, context);
+    }
     for (const id of router.open) {
       const ticket = await this.ticket(id, context);
       if (ticket.interruption) {
         const workId = parseTaskId(ticket.interruption.workId);
-        if (
-          !(await this.harness().commit(
-            (tx) =>
-              work.interruptionQuiesced?.(
-                tx,
-                parseConversationId(ticket.conversation),
-                workId,
-              ) ?? Promise.resolve(false),
-            context,
-          ))
-        ) {
-          try {
-            await this.harness().abortTask(workId, context);
-          } finally {
-            await work.confirmInterruption?.(
-              parseConversationId(ticket.conversation),
-              workId,
-              context,
-            );
-          }
-        }
+        interrupted.add(workId);
+        this.reconcileInterruption(
+          parseConversationId(ticket.conversation),
+          workId,
+          context,
+        );
         continue;
       }
       if (!ticket.mandate) {
@@ -2115,6 +2194,11 @@ export class Engine {
           context,
         );
         await this.abortWorks(works, context);
+      }
+    }
+    for (const [workId, attempt] of this.interruptions) {
+      if (!attempt.running && !interrupted.has(workId)) {
+        this.interruptions.delete(workId);
       }
     }
     for (const id of router.queue) {
