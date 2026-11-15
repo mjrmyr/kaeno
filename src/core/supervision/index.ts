@@ -61,6 +61,12 @@ export interface SupervisionEvidence {
   observedAt: number;
   watermark: number;
   goal: string;
+  coverage?: {
+    scope: "bounded-journal-and-native";
+    truncated: boolean;
+    omittedCards: number;
+    goalTruncated: boolean;
+  };
   waitingOn: "owner" | "children" | "job" | "provider" | "capacity" | "unknown";
   evidence: {
     ref: string;
@@ -82,3 +88,10 @@ export type ReadNativeSupervisionEvidence = (
   tx: Tx,
   target: { ticket: string; workId: TaskId; conversation: ConversationId },
 ) => Promise<NativeSupervisionEvidence>;
+
+export {
+  SUPERVISION_EVIDENCE_BYTES,
+  SUPERVISION_DIAGNOSTIC_BYTES,
+  jsonBytes,
+  boundSupervisionEvidence,
+} from "./transport.ts";

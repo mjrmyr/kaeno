@@ -1,3 +1,5 @@
+import { boundedText } from "./supervision-transport.ts";
+import { SUPERVISION_EVIDENCE_BYTES } from "../core/application/index.ts";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
@@ -13,34 +15,6 @@ import {
   WatchdogStore,
   type SemanticModel,
 } from "../extensions/watchdog/index.ts";
-
-async function boundedText(
-  response: Response,
-  maxBytes: number,
-): Promise<string> {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    return "";
-  }
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  try {
-    while (true) {
-      const result = await reader.read();
-      if (result.done) {
-        break;
-      }
-      bytes += result.value.byteLength;
-      if (bytes > maxBytes) {
-        throw new Error("Supervision body too large");
-      }
-      chunks.push(result.value);
-    }
-    return Buffer.concat(chunks).toString("utf8");
-  } finally {
-    await reader.cancel();
-  }
-}
 
 // No imports of main host, main store, WORK, owner credentials or native extensions.
 const token = z.string().min(32).parse(process.env.KAENO_SUPERVISION_TOKEN);
@@ -162,7 +136,7 @@ const watchdog = new Watchdog({
     if (!response.ok) {
       throw new Error("Evidence unavailable");
     }
-    return JSON.parse(await boundedText(response, 64_000));
+    return JSON.parse(await boundedText(response, SUPERVISION_EVIDENCE_BYTES));
   },
   read: async (cursor) => {
     const url = new URL("/v1/snapshot", endpoint);

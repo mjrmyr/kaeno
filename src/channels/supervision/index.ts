@@ -1,3 +1,4 @@
+import { boundSupervisionEvidence } from "../../core/application/index.ts";
 import { z } from "zod";
 import { createServer, type Server } from "node:http";
 import { timingSafeEqual } from "node:crypto";
@@ -43,7 +44,10 @@ export function supervisionServer(
         return;
       }
       try {
-        response.end(JSON.stringify(await reader.evidence(ticket)));
+        const evidence = await reader.evidence(ticket);
+        response.end(
+          JSON.stringify(evidence ? boundSupervisionEvidence(evidence) : null),
+        );
       } catch {
         response.writeHead(503).end('{"error":"unavailable"}');
       }

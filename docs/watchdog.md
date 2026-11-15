@@ -171,8 +171,26 @@ permission. Main API receipt retention is independent of watchdog-store retentio
 With diagnostic listener enabled, authenticated read-only `GET /v1/incidents`,
 `/v1/assessments`, `/v1/actions` expose retained incident/assessment/action receipts
 without depending on main. `limit` (1–100) and `offset` paginate; responses are
-bounded to 128 KB and return `nextOffset`. Assessment receipts include the exact
-windows, citations, uncertainty and action recommendation for incident explanation.
+bounded to 128,000 UTF-8 JSON bytes **including the response envelope** and return
+`nextOffset` plus explicit `coverage`. Stored assessment receipts remain immutable.
+Ordinary items include their retained windows, citations, uncertainty and recommendation;
+an oversized single assessment is an explicitly truncated diagnostic marker with an
+advance to the next record and an authenticated `/v1/assessment-detail?receipt=...&start=0`
+continuation. That stable receipt key is independent of list offsets. Detail responses
+contain `encoding: "json-text-codepoints"`, `chunk`, `nextStart` and `totalCodepoints`;
+concatenate chunks in order until `nextStart: null`, then JSON-parse to recover the
+**exact stored receipt**, including all original windows and cited explanations.
+List pages are bounded views, not a claim that every window is present on one page.
+
+Main evidence uses a shared 64,000-byte whole-JSON budget. Owner/frozen-rule goal
+and native cards are preferred over activity/worker claims; byte projection drops
+whole cards without rewriting their provenance. `coverage` identifies bounded
+journal/native scope, omitted cards, and goal/text truncation. Journal scanning is
+limited to 500 recent events and 40 journal cards; native adapters also have their
+own bounded source coverage, so even a byte-complete response is not exhaustive.
+Truncated evidence windows cannot authorize a non-unknown semantic verdict. Missing
+source facts remain unknown. An identity/goal envelope that cannot fit returns typed
+`null` (unavailable), not an oversized body silently discarded by the watchdog.
 All POSTs are rejected. `/v1/capabilities` describes the source-dependent native evidence coverage and
 explicitly identifies unsupported infrastructure repair. Main controls are
 independently opt-in; native interruption is never automatically invoked, and diagnostic capability descriptions never grant permission. Unavailable is not permission for arbitrary

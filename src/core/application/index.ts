@@ -83,3 +83,9 @@ export type {
   ReadNativeSupervisionEvidence,
   NativeSupervisionEvidence,
 } from "../supervision/index.ts";
+export {
+  SUPERVISION_EVIDENCE_BYTES,
+  SUPERVISION_DIAGNOSTIC_BYTES,
+  jsonBytes,
+  boundSupervisionEvidence,
+} from "../supervision/index.ts";

@@ -23,6 +23,14 @@ export const windowSchema = z.strictObject({
   observedAt: z.number().int().nonnegative(),
   watermark: z.number().int().nonnegative(),
   goal: z.string().max(2000),
+  coverage: z
+    .strictObject({
+      scope: z.literal("bounded-journal-and-native"),
+      truncated: z.boolean(),
+      omittedCards: z.number().int().nonnegative(),
+      goalTruncated: z.boolean(),
+    })
+    .optional(),
   waitingOn: z.enum([
     "owner",
     "children",
@@ -89,6 +97,9 @@ export function validateAssessment(
     before.assignment !== after.assignment ||
     before.observedAt >= after.observedAt ||
     before.watermark >= after.watermark ||
+    windows.some(
+      (window) => window.coverage?.truncated || window.coverage?.goalTruncated,
+    ) ||
     !before.goal ||
     before.goal !== after.goal ||
     value.evidence.some((evidence) => !refs.has(evidence.ref)) ||

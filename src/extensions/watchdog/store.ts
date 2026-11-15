@@ -351,6 +351,16 @@ export class WatchdogStore {
       throw error;
     }
   }
+  /** Exact immutable stored JSON, available only through authenticated diagnostic composition. */
+  assessmentReceiptText(receipt: string): string | undefined {
+    this.db.exec(
+      "CREATE TABLE IF NOT EXISTS watchdog_assessment_receipts (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+    );
+    const row = this.db
+      .prepare("SELECT value FROM watchdog_assessment_receipts WHERE key=?")
+      .get(receipt);
+    return row ? String(row.value) : undefined;
+  }
   assessmentReceipts(limit = 100, offset = 0): AssessmentSession[] {
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS watchdog_assessment_receipts (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",

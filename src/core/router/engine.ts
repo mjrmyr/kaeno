@@ -1,3 +1,4 @@
+import { boundSupervisionEvidence } from "../supervision/index.ts";
 import {
   AdmissionDoc,
   admissionConflict,
@@ -786,7 +787,7 @@ export class Engine {
         /* Missing original source is unknown, not an inferred owner goal. */
       }
 
-      return {
+      return boundSupervisionEvidence({
         ticket: ticketId,
         assignment: assignment.number,
         executionRevision: ticket.executionRevision ?? 0,
@@ -799,8 +800,16 @@ export class Engine {
         waitingOn: (await this.waitingForOwner(tx, ticket))
           ? "owner"
           : (native?.waitingOn ?? "unknown"),
-        evidence: evidence.reverse().slice(-40),
-      };
+        evidence: evidence.reverse(),
+        coverage: {
+          scope: "bounded-journal-and-native",
+          truncated:
+            goal.length > 2000 ||
+            evidence.some((card) => card.summary.length >= 1000),
+          omittedCards: 0,
+          goalTruncated: goal.length > 2000,
+        },
+      });
     }, context);
   }
 
