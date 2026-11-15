@@ -1,3 +1,4 @@
+import { supervisionServer } from "../channels/supervision/index.ts";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
@@ -278,6 +279,27 @@ try {
     port,
   );
   console.log(`kaeno listening on :${port}`);
+  if (process.env.KAENO_SUPERVISION_TOKEN) {
+    if (process.env.KAENO_SUPERVISION_TOKEN === token) {
+      throw new Error("Supervision must not use owner credential");
+    }
+    await listen(
+      supervisionServer(
+        {
+          snapshot: (cursor, limit) =>
+            core.router.supervisionSnapshot(cursor, limit, BACKGROUND_CONTEXT),
+        },
+        process.env.KAENO_SUPERVISION_TOKEN,
+      ),
+      z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(65535)
+        .parse(process.env.KAENO_SUPERVISION_PORT ?? 8082),
+    );
+  }
+
   if (webhooks) {
     await listen(
       new WebhookServer(core, webhooks.sources).server,

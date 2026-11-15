@@ -57,7 +57,8 @@ import {
   renderTrigger,
 } from "./render.ts";
 
-import { appendHistory, readHistory } from "./history.ts";
+import { appendHistory, readHistory, HistoryHead } from "./history.ts";
+import type { SupervisionSnapshot } from "../supervision/index.ts";
 
 type Ticket = Stored<TicketRecord>;
 type Trigger = Stored<TriggerRecord>;
@@ -165,6 +166,52 @@ export class Engine {
     context: Context,
   ): ReturnType<typeof readHistory> {
     return readHistory(this.harness(), after, limit, context);
+  }
+  /** One transaction fences assignment/revision and journal watermark together. */
+  async supervisionSnapshot(
+    cursor: number,
+    limit: number,
+    context: Context,
+  ): Promise<SupervisionSnapshot> {
+    if (
+      !Number.isSafeInteger(cursor) ||
+      cursor < 0 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      throw new Error("Invalid supervision page");
+    }
+    return this.harness().commit(async (tx) => {
+      const router = await tx.doc(RouterDoc);
+      const head = await tx.doc(HistoryHead);
+      const works: SupervisionSnapshot["works"] = [];
+      for (const id of router.open.slice(cursor, cursor + limit)) {
+        const ticket = await tx.doc(TicketDoc, id, null);
+        const assignment = ticket.assignments.at(-1);
+        const report = latestReport(ticket);
+        works.push({
+          ticket: id,
+          assignment:
+            assignment?.endedAt === undefined
+              ? (assignment?.number ?? null)
+              : null,
+          executionRevision: ticket.executionRevision ?? 0,
+          status: ticket.status,
+          updatedAt: ticket.updatedAt,
+          lastReportAt: report?.at ?? null,
+          waitingOn: report?.state === "waiting" ? "owner" : "unknown",
+        });
+      }
+      return {
+        version: 1,
+        observedAt: this.now(),
+        watermark: head.next - 1,
+        coverage: "journal-since-cutover",
+        works,
+        nextCursor: cursor + limit < router.open.length ? cursor + limit : null,
+      };
+    }, context);
   }
   private now(): number {
     return Date.now();
