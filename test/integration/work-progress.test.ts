@@ -462,9 +462,13 @@ it("routes child progress to its WORK parent without stopping the child", async 
   }
 });
 
-it.each(["router-forwarded", "router-attached", "direct-thread"])(
-  "delivers the first progress after a %s owner message as its reply while later progress stays internal and WORK keeps running",
-  async (path) => {
+it.each(
+  ["router-forwarded", "router-attached", "direct-thread"].flatMap((path) =>
+    [false, true].map((followUp) => ({ path, followUp })),
+  ),
+)(
+  "delivers progress after a $path owner message, with followUp=$followUp, while WORK keeps running",
+  async ({ path, followUp }) => {
     let turn = 0;
     let ownerTrigger = "";
     const delivered: string[] = [];
@@ -510,6 +514,7 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
           return call("report", {
             state: "progress",
             text: "Three workers, one testing and two implementing.",
+            followUp,
           });
         }
         if (turn === 4) {
@@ -567,6 +572,9 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
             text: "Three workers, one testing and two implementing.",
             requestId: "owner-question",
           }),
+          ...(followUp
+            ? [expect.objectContaining({ text: "Still implementing" })]
+            : []),
         ]),
       );
       await vi.waitFor(() =>
@@ -576,6 +584,9 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
             text: "Three workers, one testing and two implementing.",
             thread,
           },
+          ...(followUp
+            ? [{ route: ownerRoute, text: "Still implementing", thread }]
+            : []),
         ]),
       );
       expect(delivered[0]).toContain("your next report answers this message");
@@ -587,9 +598,12 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
           summary: "Three workers, one testing and two implementing.",
           answerTo: ownerTrigger,
         }),
-        expect.not.objectContaining({ answerTo: expect.anything() }),
+        followUp
+          ? expect.objectContaining({ answerTo: ownerTrigger })
+          : expect.not.objectContaining({ answerTo: expect.anything() }),
       ]);
-      expect(lifecycle.sent).toHaveLength(1);
+      expect(lifecycle.sent).toHaveLength(followUp ? 2 : 1);
+      expect(ticket.followUp).toBeUndefined();
       expect(await lifecycle.inspect()).toMatchObject({ status: "running" });
       expect(ticket.owed).toEqual([]);
     } finally {
@@ -691,24 +705,64 @@ it("delivers promised follow-through, allows renewal, then returns to silent pro
     },
   });
   try {
+    // Like a routine: a synthetic origin thread without a route, but the
+    // ticket has a real owner replyThread. Never deliver to the origin blindly.
+    const ownerRoute = { channel: "test", address: "owner-chat" };
+    await lifecycle.core.harness.commit(
+      (tx) =>
+        lifecycle.core.router.receive(tx, {
+          key: "owner-channel",
+          source: "test",
+          threads: ["test:chat"],
+          actor: "owner",
+          authority: "owner",
+          content: "hello",
+          route: ownerRoute,
+        }),
+      context,
+    );
     await lifecycle.launch();
     await vi.waitFor(() => expect(lifecycle.entered).toHaveBeenCalledOnce());
     await vi.waitFor(async () =>
       expect(
-        (await replies(lifecycle.core, "test:ticket:progress")).map(
-          (reply) => reply.text,
-        ),
+        (await replies(lifecycle.core, "test:chat"))
+          .filter((reply) => reply.ticket === "k1")
+          .map((reply) => reply.text),
       ).toEqual([
         "Four failed and two paused. I am checking the surviving work.",
         "Two trees resumed. I am checking the remaining workers.",
         "Recovery verified: two resumed, four terminal workers cannot restart.",
       ]),
     );
+    await vi.waitFor(() =>
+      expect(
+        lifecycle.sent.filter(
+          (delivery) => delivery.text !== "RESULT OBSERVED",
+        ),
+      ).toEqual([
+        {
+          route: ownerRoute,
+          thread: "test:chat",
+          text: "Four failed and two paused. I am checking the surviving work.",
+        },
+        {
+          route: ownerRoute,
+          thread: "test:chat",
+          text: "Two trees resumed. I am checking the remaining workers.",
+        },
+        {
+          route: ownerRoute,
+          thread: "test:chat",
+          text: "Recovery verified: two resumed, four terminal workers cannot restart.",
+        },
+      ]),
+    );
+    expect(await replies(lifecycle.core, "test:ticket:progress")).toEqual([]);
     const ticket = await lifecycle.core.router.ticket("k1", context);
     expect(ticket.owed).toEqual([]);
     expect(ticket.followUp).toBeUndefined();
     expect(ticket.reports.slice(0, 3).map((report) => report.answerTo)).toEqual(
-      ["t1", "t1", "t1"],
+      ["k1", "k1", "k1"],
     );
     expect(ticket.reports.at(-1)?.answerTo).toBeUndefined();
     expect(await lifecycle.inspect()).toMatchObject({ status: "running" });
@@ -737,7 +791,7 @@ it.each(["quiet", "dropped", "ready", "failed"] as const)(
         });
       }, context);
       expect((await lifecycle.core.router.ticket("k1", context)).followUp).toBe(
-        "t1",
+        "k1",
       );
       await lifecycle.core.harness.commit(
         (tx) =>

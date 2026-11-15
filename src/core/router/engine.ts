@@ -742,7 +742,7 @@ export class Engine {
       reported.state === "progress"
         ? (seen.at(-1)?.id ??
           ticket.followUp ??
-          (reported.followUp && owed.length === 0 ? ticket.origin : undefined))
+          (reported.followUp && owed.length === 0 ? ticket.id : undefined))
         : undefined;
     const now = this.now();
     const quiet =
