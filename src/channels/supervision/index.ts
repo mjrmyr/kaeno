@@ -9,6 +9,7 @@ const nudgeSchema = z.strictObject({
   ticket: z.string().regex(/^k[0-9]+$/),
   assignment: z.number().int().positive(),
   expectedRevision: z.number().int().nonnegative(),
+  expectedRun: z.number().int().positive(),
 });
 /** Dedicated listener: read plus individually enabled narrow controls only. */
 export function supervisionServer(

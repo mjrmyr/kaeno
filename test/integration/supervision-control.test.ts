@@ -99,7 +99,7 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
         reports: [],
         systemWakes: 0,
       });
-      return conversation.id;
+      return { conversation: conversation.id, run };
     }, context);
     const request = {
       operationId: "incident:1:nudge",
@@ -107,7 +107,30 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
       ticket: "k1",
       assignment: 1,
       expectedRevision: 7,
+      expectedRun: target.run,
     };
+    expect(
+      (
+        await current.engine.supervisionNudge(
+          {
+            ...request,
+            operationId: "wrong-run",
+            expectedRun: target.run + 100,
+          },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    expect(
+      (
+        await current.engine.supervisionNudge(
+          { ...request, operationId: "wrong-assignment", assignment: 2 },
+          true,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
     const receipts = await Promise.all([
       current.engine.supervisionNudge(request, true, context),
       current.engine.supervisionNudge(request, true, context),
@@ -115,7 +138,8 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
     expect(receipts[0]).toEqual(receipts[1]);
     expect(receipts[0].status).toBe("accepted");
     expect(
-      (await current.harness.snapshot(InboxDoc, target, context))?.items,
+      (await current.harness.snapshot(InboxDoc, target.conversation, context))
+        ?.items,
     ).toHaveLength(1);
     expect(
       (
@@ -141,6 +165,20 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
       expectedRevision: 8,
       jobId: "managed:42",
     };
+    expect(
+      (
+        await current.engine.supervisionStopJob(
+          {
+            ...jobRequest,
+            operationId: "wrong-job-run",
+            expectedRun: target.run + 100,
+          },
+          cancel,
+          context,
+        )
+      ).status,
+    ).toBe("stale");
+    expect(cancellations).toBe(0);
     const jobReceipts = await Promise.all([
       current.engine.supervisionStopJob(jobRequest, cancel, context),
       current.engine.supervisionStopJob(jobRequest, cancel, context),
@@ -176,7 +214,8 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
       ).status,
     ).toBe("stale");
     expect(
-      (await current.harness.snapshot(InboxDoc, target, context))?.items,
+      (await current.harness.snapshot(InboxDoc, target.conversation, context))
+        ?.items,
     ).toHaveLength(0);
     await current.harness.close(context);
     current = await open();

@@ -8,6 +8,7 @@ export const actionSchema = z.object({
   ticket: z.string(),
   assignment: z.number(),
   expectedRevision: z.number(),
+  expectedRun: z.number().nullable().default(null),
   generation: z.number(),
   leaseUntil: z.number(),
   nextAttempt: z.number(),
@@ -37,6 +38,7 @@ export class NudgeExecutor {
     ticket: string;
     assignment: number;
     expectedRevision: number;
+    expectedRun: number;
   }) => Promise<unknown>;
   private readonly now: () => number;
   constructor(
@@ -50,7 +52,7 @@ export class NudgeExecutor {
   }
   async flush(): Promise<void> {
     const action = this.store.claimNudge(this.now(), 30_000);
-    if (!action) {
+    if (!action || action.expectedRun === null) {
       return;
     }
     let receipt: NudgeReceipt | undefined;
@@ -62,6 +64,7 @@ export class NudgeExecutor {
           ticket: action.ticket,
           assignment: action.assignment,
           expectedRevision: action.expectedRevision,
+          expectedRun: action.expectedRun,
         }),
       );
       if (receipt.operationId !== action.operationId) {

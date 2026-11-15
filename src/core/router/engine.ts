@@ -98,6 +98,15 @@ const ControlReceiptDoc = defineDocFamily<
           [key: string]: import("@earendil-works/chord").JsonValue;
         })
       | null;
+    audit?: {
+      action: "nudge" | "stop-job";
+      incident: string;
+      ticket: string;
+      assignment: number;
+      expectedRevision: number;
+      expectedRun: number;
+      jobId?: string;
+    };
   },
   null
 >({
@@ -558,6 +567,9 @@ export class Engine {
             assignment?.endedAt === undefined
               ? (assignment?.number ?? null)
               : null,
+          activeRun:
+            (await tx.doc(LiveDoc, parseConversationId(ticket.conversation)))
+              .run?.taskId ?? null,
           executionRevision: ticket.executionRevision ?? 0,
           status: ticket.status,
           updatedAt: ticket.updatedAt,
@@ -587,6 +599,7 @@ export class Engine {
       if (record.receipt) {
         return { ...record.receipt };
       }
+      record.audit = { ...request, action: "nudge" };
       const result: ControlReceipt = {
         operationId: request.operationId,
         status: "not-authorized",
@@ -617,6 +630,7 @@ export class Engine {
           assignment?.number === request.assignment &&
           (ticket.executionRevision ?? 0) === request.expectedRevision &&
           run &&
+          live.run?.taskId === request.expectedRun &&
           !run.abortRequested &&
           run.state.status !== "terminal" &&
           work &&
@@ -659,6 +673,7 @@ export class Engine {
       if (record.receipt) {
         return { ...record.receipt };
       }
+      record.audit = { ...request, action: "stop-job" };
       const result: ControlReceipt = {
         operationId: request.operationId,
         status: "not-authorized",
@@ -673,6 +688,11 @@ export class Engine {
           const assignment = ticket.assignments.at(-1);
           const work =
             assignment && (await tx.task(parseTaskId(assignment.workId)));
+          const live = await tx.doc(
+            LiveDoc,
+            parseConversationId(ticket.conversation),
+          );
+          const run = live.run && (await tx.task(live.run.taskId));
           if (
             ticket.status === "running" &&
             assignment?.endedAt === undefined &&
@@ -680,7 +700,11 @@ export class Engine {
             (ticket.executionRevision ?? 0) === request.expectedRevision &&
             work &&
             !work.abortRequested &&
-            work.state.status !== "terminal"
+            work.state.status !== "terminal" &&
+            live.run?.taskId === request.expectedRun &&
+            run &&
+            !run.abortRequested &&
+            run.state.status !== "terminal"
           ) {
             const outcome = await cancel(tx, {
               workId: parseTaskId(assignment.workId),

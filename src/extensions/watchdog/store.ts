@@ -159,7 +159,7 @@ export class WatchdogStore {
         assessment.suggestedAction === "nudge"
       ) {
         const target = session.windows.at(-1);
-        if (target) {
+        if (target?.activeRun !== null && target?.activeRun !== undefined) {
           this.db.exec(
             "CREATE TABLE IF NOT EXISTS watchdog_actions (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
           );
@@ -172,6 +172,7 @@ export class WatchdogStore {
             ticket: target.ticket,
             assignment: target.assignment,
             expectedRevision: target.executionRevision,
+            expectedRun: target.activeRun,
             generation: 0,
             leaseUntil: 0,
             nextAttempt: now,
@@ -218,6 +219,7 @@ export class WatchdogStore {
         const session =
           row && sessionSchema.parse(JSON.parse(String(row.value)));
         if (
+          action.expectedRun === null ||
           !session ||
           session.generation !== action.assessmentGeneration ||
           session.assessment?.verdict !== "stalled"

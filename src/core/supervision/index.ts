@@ -4,6 +4,7 @@ export interface WorkSnapshot {
   ticket: string;
   assignment: number | null;
   executionRevision: number;
+  activeRun: number | null;
   status: string;
   updatedAt: number;
   lastReportAt: number | null;
@@ -30,6 +31,7 @@ export interface NudgeRequest {
   ticket: string;
   assignment: number;
   expectedRevision: number;
+  expectedRun: number;
 }
 export interface ControlReceipt {
   operationId: string;

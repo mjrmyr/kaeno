@@ -18,6 +18,7 @@ export const windowSchema = z.strictObject({
   ticket: z.string().regex(/^k[0-9]+$/),
   assignment: z.number().int().positive(),
   executionRevision: z.number().int().nonnegative(),
+  activeRun: z.number().int().positive().nullable().default(null),
   observedAt: z.number().int().nonnegative(),
   watermark: z.number().int().nonnegative(),
   goal: z.string().max(2000),

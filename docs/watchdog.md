@@ -34,7 +34,7 @@ accounts or node placement. No code here deploys or mutates a live cluster.
 ## Read contract and limits of semantic evidence
 
 `GET /v1/snapshot?cursor=0&limit=100` returns bounded metadata, current Assignment,
-monotonic execution revision and journal watermark coherently in one transaction.
+monotonic execution revision, exact active run task and journal watermark coherently in one transaction.
 Times are real state timestamps, **not evidence of useful progress**. Coverage
 begins at journal cutover. Pages are coherent individually, not across concurrent
 mutations. Watchdog observes the first bounded page per poll; it does not claim
@@ -83,15 +83,15 @@ requests back off and open a circuit after six failures. There is no model-direc
 job cancellation or arbitrary HTTP/shell execution.
 
 `POST /v1/nudge` takes only
-`{operationId,incident,ticket,assignment,expectedRevision}`. Main resolves durable
-idempotency first, then fences Assignment/revision/WORK and run abort state in the
+`{operationId,incident,ticket,assignment,expectedRevision,expectedRun}`. Main resolves durable
+idempotency first, then fences Assignment/revision/exact run identity/WORK and run abort state in the
 **same Engine transaction** as enqueueing a fixed diagnostic to an already-live
 run and recording its receipt. It never defers a dispatch, wakes stopped work or
 starts a replacement. Owner stop withdraws unconsumed diagnostics atomically.
 
 `POST /v1/stop-job` takes those fields plus `jobId`. A consumer-owned callback
 injected by host composition invokes `cancelCommand(tx,{workId,jobId})` only after
-same-transaction target fencing. The job owner records exact managed-job
+same-transaction target fencing (including the exact observed active run). The job owner records exact managed-job
 cancellation intent, not a PID kill or uncertain-effect replay. Accepted means
 intent admitted, **not confirmed cancellation**; normal job evidence remains
 authoritative. Missing jobs produce stale receipts, not broader cancellation.

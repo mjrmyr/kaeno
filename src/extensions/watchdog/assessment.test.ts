@@ -15,6 +15,7 @@ const before: EvidenceWindow = {
   ticket: "k1",
   assignment: 1,
   executionRevision: 1,
+  activeRun: 17,
   observedAt: 1,
   watermark: 1,
   goal: "Fix test",
