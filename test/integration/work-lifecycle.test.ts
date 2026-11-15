@@ -10,6 +10,7 @@ import {
   defineExtension,
   defineTool,
   MemoryStorage,
+  LiveDoc,
   type TaskId,
   type Storage,
 } from "@earendil-works/pi-durable";
@@ -22,6 +23,8 @@ import {
   openKaeno,
   type WorkEnvironment,
 } from "../../src/core/application/index.ts";
+import { parseConversationId } from "../../src/core/durable/index.ts";
+import { WorkScope } from "../../src/core/work/index.ts";
 import {
   isRouterRequest,
   replies,
@@ -35,6 +38,7 @@ async function fixture(
   observerThrows = false,
   cleanupGate?: Promise<void>,
   storage?: Storage,
+  suspend?: WorkEnvironment["suspend"],
 ) {
   const faux = fauxProvider();
   const models = createModels();
@@ -171,6 +175,7 @@ async function fixture(
           }
         },
         check,
+        suspend,
         release,
         reconcile: async () => {},
         executionEnvironment: async () => undefined,
@@ -455,6 +460,109 @@ it("commits cancellation before a stuck cleanup backend returns", async () => {
     ).toContain("aborted");
     await vi.waitFor(() => expect(rig.release).toHaveBeenCalledTimes(1));
     expect(rig.errors).toHaveLength(0);
+  } finally {
+    gate.resolve();
+    await rig.core.close();
+  }
+});
+
+it("holds the interruption latch through failed and held strict suspend, then permits only explicit resume", async () => {
+  const gate = Promise.withResolvers<void>();
+  let fail = true;
+  const suspend = vi
+    .fn<NonNullable<WorkEnvironment["suspend"]>>()
+    .mockImplementation(async () => {
+      if (fail) throw new Error("backend still running");
+      await gate.promise;
+    });
+  const rig = await fixture("busy", false, undefined, undefined, suspend);
+  try {
+    await rig.id();
+    await vi.waitFor(() => expect(rig.toolStarted()).toBe(true));
+    const ticket = await rig.core.router.ticket("k1", context);
+    const conversation = parseConversationId(ticket.conversation);
+    const live = await rig.core.harness.snapshot(
+      LiveDoc,
+      conversation,
+      context,
+    );
+    const assignment = ticket.assignments.at(-1)!;
+    const request = {
+      operationId: "interrupt:held",
+      incident: "incident:held",
+      ticket: "k1",
+      assignment: assignment.number!,
+      expectedRevision: ticket.executionRevision ?? 0,
+      expectedRun: live!.run!.taskId,
+    };
+    expect(
+      (
+        await rig.core.router.supervisionInterrupt(
+          { ...request, operationId: "disabled" },
+          false,
+          context,
+        )
+      ).status,
+    ).toBe("not-authorized");
+    const receipt = await rig.core.router.supervisionInterrupt(
+      request,
+      true,
+      context,
+    );
+    expect(receipt.status).toBe("accepted");
+    expect(
+      await rig.core.router.supervisionInterrupt(request, true, context),
+    ).toEqual(receipt);
+    await vi.waitFor(() => expect(suspend).toHaveBeenCalled());
+    await vi.waitFor(() => expect(rig.toolStopped()).toBe(true));
+    expect(
+      await rig.core.harness.commit(
+        (tx) => rig.core.router.resumeTicket(tx, "k1"),
+        context,
+      ),
+    ).toBe(false);
+    expect(
+      (await rig.core.harness.snapshot(WorkScope, conversation, context))
+        ?.interruption?.quiesced,
+    ).toBe(false);
+    expect(rig.release).not.toHaveBeenCalled();
+    expect(rig.workIds).toHaveLength(1);
+    // Independent confirmation survives the SDK retiring a failed abort.
+    fail = false;
+    const confirmation = rig.core.work!.confirmInterruption(
+      conversation,
+      await rig.id(),
+      context,
+    );
+    await vi.waitFor(() =>
+      expect(suspend.mock.calls.length).toBeGreaterThan(1),
+    );
+    expect(
+      await rig.core.harness.commit(
+        (tx) => rig.core.router.resumeTicket(tx, "k1"),
+        context,
+      ),
+    ).toBe(false);
+    gate.resolve();
+    await confirmation;
+    await vi.waitFor(async () =>
+      expect(
+        (await rig.core.harness.snapshot(WorkScope, conversation, context))
+          ?.interruption?.quiesced,
+      ).toBe(true),
+    );
+    expect(rig.release).not.toHaveBeenCalled();
+    expect(rig.workIds).toHaveLength(1);
+    expect(
+      await rig.core.harness.commit(
+        (tx) => rig.core.router.resumeTicket(tx, "k1"),
+        context,
+      ),
+    ).toBe(true);
+    await vi.waitFor(() => expect(rig.workIds).toHaveLength(2));
+    expect(
+      await rig.core.router.supervisionInterrupt(request, true, context),
+    ).toEqual(receipt);
   } finally {
     gate.resolve();
     await rig.core.close();
