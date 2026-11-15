@@ -2,7 +2,12 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { z } from "zod";
-import { recall, type Kaeno } from "../../core/application/index.ts";
+import {
+  recall,
+  policyChangeSchema,
+  policyModeSchema,
+  type Kaeno,
+} from "../../core/application/index.ts";
 import type { MemoryAccess, RoutineAccess } from "./ports.ts";
 
 function digest(value: string): Buffer {
@@ -48,6 +53,94 @@ export class ApiServer {
           return json(401, {
             error: "Unauthorized: send Kaeno's token as a bearer token",
           });
+        }
+
+        if (
+          req.method === "GET" &&
+          [
+            "/v1/policies",
+            "/v1/policies/changes",
+            "/v1/policies/decisions",
+          ].includes(url.pathname)
+        ) {
+          const offset = Number(url.searchParams.get("offset") ?? 0);
+          const limit = Number(url.searchParams.get("limit") ?? 5);
+          if (
+            !Number.isSafeInteger(offset) ||
+            offset < 0 ||
+            !Number.isSafeInteger(limit) ||
+            limit < 1 ||
+            limit > 10
+          ) {
+            throw new Error("Policy page bounds are offset>=0, limit1–10");
+          }
+          const state = await core.router.policies(BACKGROUND_CONTEXT);
+          let items: unknown[];
+          if (url.pathname.endsWith("/changes")) {
+            items = Object.values(state.proposals).toSorted((left, right) =>
+              left.id.localeCompare(right.id),
+            );
+          } else if (url.pathname.endsWith("/decisions")) {
+            items = Object.values(state.decisions).toSorted(
+              (left, right) =>
+                right.at - left.at || left.trigger.localeCompare(right.trigger),
+            );
+          } else {
+            items = Object.values(state.policies).toSorted((left, right) =>
+              left.rule.id.localeCompare(right.rule.id),
+            );
+          }
+          return json(200, {
+            items: items.slice(offset, offset + limit),
+            total: items.length,
+            ...(offset + limit < items.length
+              ? { nextOffset: offset + limit }
+              : {}),
+            execution: core.router.proactiveProfile(),
+          });
+        }
+        if (req.method === "POST" && url.pathname === "/v1/policies/changes") {
+          const input = policyChangeSchema.parse(await readJson(req));
+          return json(
+            201,
+            await core.harness.commit(
+              (tx) => core.router.proposePolicy(tx, input),
+              BACKGROUND_CONTEXT,
+            ),
+          );
+        }
+        const policyDecision =
+          /^\/v1\/policies\/changes\/([A-Za-z0-9_.:-]{1,200})\/(approve|reject)$/.exec(
+            url.pathname,
+          );
+        if (req.method === "POST" && policyDecision) {
+          return json(
+            200,
+            await core.harness.commit(
+              (tx) =>
+                policyDecision[2] === "approve"
+                  ? core.router.approvePolicy(tx, policyDecision[1])
+                  : core.router.rejectPolicy(tx, policyDecision[1]),
+              BACKGROUND_CONTEXT,
+            ),
+          );
+        }
+        const policyMode =
+          /^\/v1\/policies\/([A-Za-z0-9_.:-]{1,200})\/mode$/.exec(url.pathname);
+        if (req.method === "POST" && policyMode) {
+          const input = policyModeSchema.parse({
+            ...z
+              .object({ expectedRevision: z.number(), mode: z.string() })
+              .strict()
+              .parse(await readJson(req)),
+            rule: policyMode[1],
+          });
+          const result = await core.harness.commit(
+            (tx) => core.router.setPolicyMode(tx, input),
+            BACKGROUND_CONTEXT,
+          );
+          await core.router.abortWorks(result.works, BACKGROUND_CONTEXT);
+          return json(200, result.policy);
         }
 
         if (req.method === "GET" && url.pathname === "/v1/tickets") {
@@ -286,7 +379,10 @@ export class ApiServer {
           json(
             error instanceof Error &&
               "code" in error &&
-              error.code === "memory_version_conflict"
+              [
+                "memory_version_conflict",
+                "admission_version_conflict",
+              ].includes(String(error.code))
               ? 409
               : 400,
             {

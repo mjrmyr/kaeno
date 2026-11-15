@@ -1,5 +1,9 @@
 import {
   AdmissionDoc,
+  admissionConflict,
+  policyChangeSchema,
+  policyModeSchema,
+  policyIdSchema,
   matches,
   ruleInputSchema,
   type RuleMode,
@@ -156,6 +160,7 @@ export interface EngineOptions {
   work: TicketWork;
   /** Host attests every credential-bearing proactive effect and WORK boundary is guarded. */
   admissionReady?: boolean;
+  proactiveTools?: readonly string[];
   onReport?: (error: unknown) => void;
 }
 type DispatchInput =
@@ -213,6 +218,12 @@ export class Engine {
   ): ReturnType<typeof readHistory> {
     return readHistory(this.harness(), after, limit, context);
   }
+  proactiveProfile(): { ready: boolean; tools: string[] } {
+    return {
+      ready: this.options.admissionReady === true,
+      tools: [...(this.options.proactiveTools ?? [])],
+    };
+  }
   async policies(context: Context): Promise<Readonly<Stored<AdmissionState>>> {
     return (
       (await this.harness().snapshot(AdmissionDoc, context)) ?? {
@@ -234,8 +245,9 @@ export class Engine {
       input: unknown;
     },
   ): Promise<PolicyProposal> {
+    request = policyChangeSchema.parse(request);
     const state = await tx.doc(AdmissionDoc);
-    if (state.proposals[request.id]) {
+    if (Object.hasOwn(state.proposals, request.id)) {
       return {
         ...state.proposals[request.id],
         input: ruleInputSchema.parse(state.proposals[request.id].input),
@@ -250,6 +262,7 @@ export class Engine {
     return { ...proposal, input: ruleInputSchema.parse(proposal.input) };
   }
   async approvePolicy(tx: Tx, id: string): Promise<PolicyProposal> {
+    policyIdSchema.parse(id);
     const state = await tx.doc(AdmissionDoc);
     const proposal = state.proposals[id];
     if (!proposal) {
@@ -263,7 +276,7 @@ export class Engine {
     }
     const current = state.policies[proposal.rule];
     if ((current?.rule.revision ?? 0) !== proposal.expectedRevision) {
-      throw new Error("Stale policy revision");
+      throw admissionConflict("Stale policy revision");
     }
     const rule = {
       ...ruleInputSchema.parse(proposal.input),
@@ -287,6 +300,7 @@ export class Engine {
     return { ...proposal, input: ruleInputSchema.parse(proposal.input) };
   }
   async rejectPolicy(tx: Tx, id: string): Promise<PolicyProposal> {
+    policyIdSchema.parse(id);
     const proposal = (await tx.doc(AdmissionDoc)).proposals[id];
     if (!proposal) {
       throw new Error("Unknown proposal");
@@ -302,10 +316,11 @@ export class Engine {
     tx: Tx,
     request: { rule: string; expectedRevision: number; mode: RuleMode },
   ): Promise<{ policy: Policy; works: TaskId[] }> {
+    request = policyModeSchema.parse(request);
     const state = await tx.doc(AdmissionDoc);
     const policy = state.policies[request.rule];
     if (!policy || policy.version !== request.expectedRevision) {
-      throw new Error("Stale policy version");
+      throw admissionConflict("Stale policy version");
     }
     if (request.mode === "auto" && !this.options.admissionReady) {
       throw new Error("Proactive execution guards are not installed");
@@ -369,7 +384,9 @@ export class Engine {
       ...mandate,
       resources: mandate.resources.map((resource) => ({ ...resource })),
       effects: { ...mandate.effects },
+      tools: [...(mandate.tools ?? [])],
       active:
+        mandate.tools !== undefined &&
         ticket.status !== "ended" &&
         mandate.revokedAt === undefined &&
         mandate.deadline > this.now() &&
@@ -501,6 +518,7 @@ export class Engine {
       resources: facts.resources.map((resource) => ({ ...resource })),
       agent: rule.agent,
       effects: { ...rule.effects },
+      tools: [...(this.options.proactiveTools ?? [])],
       deadline: now + rule.budget.maxRuntimeMs,
       createdAt: now,
     };

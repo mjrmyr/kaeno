@@ -131,13 +131,31 @@ export function createWorkCommands(
       let plan: WorkPlan;
       let depth: number;
       if (isRoot) {
-        plan = { setup: settings.setup };
+        plan = { setup: structuredClone(settings.setup) };
+        if (grant?.tools) {
+          plan = {
+            setup: {
+              ...plan.setup,
+              tools: plan.setup.tools?.filter((name) =>
+                grant.tools?.includes(name),
+              ),
+            },
+          };
+        }
         depth = 1;
       } else {
         if (!caller) {
           throw new Error("Child WORK requires its parent's scope");
         }
         plan = readPlan(caller.plan);
+        if (
+          grant?.tools &&
+          (plan.setup.tools ?? []).some((name) => !grant.tools?.includes(name))
+        ) {
+          throw new Error(
+            "WORK authorization no longer permits its frozen tool profile",
+          );
+        }
         if (caller.maxDepth === null || caller.depth >= caller.maxDepth) {
           throw new Error(
             "This WORK is at the maximum nesting depth and cannot start child work",

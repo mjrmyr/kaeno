@@ -134,7 +134,7 @@ export async function loadEnvironment(
           ? parseModelRef(config.defaultModel)
           : DEFAULT_MODEL);
       const standard: KaenoExtension[] = [
-        { durable: CodingTools },
+        { durable: CodingTools, proactiveTools: CODING },
         skillsExtension(),
         definitionOriginsExtension(),
       ];

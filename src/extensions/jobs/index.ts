@@ -1,6 +1,7 @@
 export {
   jobsExtension,
   inspectCommands,
+  cancelCommand,
   Jobs,
   WorkJobs,
   JOBS_EXTENSION,

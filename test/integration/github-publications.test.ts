@@ -504,6 +504,7 @@ it("gates every credential path and legacy comment drain by the live mandate, in
       async () => ({
         kind: "standing-rule" as const,
         mandate: "mandate:k1",
+        tools: [],
         rule: "rule1",
         revision: 1,
         agent: "kaeno:worker",

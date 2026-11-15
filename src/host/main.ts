@@ -12,7 +12,7 @@ import { openKaeno } from "../core/application/index.ts";
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import { loadEnvironment, loadExecution } from "./composition/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
-import { composeHistory } from "./composition/index.ts";
+import { composeHistory, composeMemory } from "./composition/index.ts";
 import { loadGitHub } from "./composition/index.ts";
 import { parseModelRef } from "./composition/index.ts";
 import { ApiServer } from "../channels/api/index.ts";
@@ -20,11 +20,7 @@ import { loadTelegram } from "../channels/telegram/index.ts";
 import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 
 import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
-import {
-  Memory,
-  memoryExtension,
-  MemoryStore,
-} from "../extensions/memory/index.ts";
+import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
 import { loadZoteroConfiguration } from "../extensions/zotero/index.ts";
 import { jobsExtension } from "../extensions/jobs/index.ts";
@@ -44,7 +40,7 @@ const memory = new MemoryStore(data.kaeno);
 const history = composeHistory(data.kaeno);
 const historyTools = history.contribution;
 // Owner memory belongs to the assistant only: workers get the facts they need in their brief.
-const memoryTools = { runtime: memoryExtension(memory) };
+const memoryTools = composeMemory(memory);
 const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
   console.error("routines:", error),
 );

@@ -64,3 +64,14 @@ export type {
   SupervisionSnapshot,
   SupervisionReader,
 } from "../supervision/index.ts";
+
+export {
+  ruleInputSchema,
+  policyChangeSchema,
+  policyModeSchema,
+} from "../admission/index.ts";
+export type {
+  EffectiveAuthorization,
+  EventFacts,
+  RuleInput,
+} from "../admission/index.ts";

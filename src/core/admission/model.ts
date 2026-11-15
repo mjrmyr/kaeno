@@ -19,9 +19,9 @@ export const ruleInputSchema = z
   .object({
     scope: z
       .object({
-        sources: z.array(z.string().min(1)).min(1),
-        kinds: z.array(z.string().min(1)).min(1),
-        resources: z.array(resourceSchema).min(1),
+        sources: z.array(z.string().min(1).max(100)).min(1).max(20),
+        kinds: z.array(z.string().min(1).max(100)).min(1).max(50),
+        resources: z.array(resourceSchema).min(1).max(100),
         allowNone: z.boolean().default(false),
       })
       .strict(),
@@ -44,6 +44,39 @@ export const ruleInputSchema = z
   })
   .strict();
 export type RuleInput = z.infer<typeof ruleInputSchema>;
+
+export const policyIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_.:-]{1,200}$/)
+  .refine(
+    (id) => !["__proto__", "constructor", "prototype"].includes(id),
+    "Reserved policy ID",
+  );
+export const policyChangeSchema = z
+  .object({
+    id: policyIdSchema,
+    rule: policyIdSchema,
+    expectedRevision: z.number().int().nonnegative(),
+    input: ruleInputSchema,
+  })
+  .strict();
+export const policyModeSchema = z
+  .object({
+    rule: policyIdSchema,
+    expectedRevision: z.number().int().positive(),
+    mode: z.enum(["off", "observe", "auto"]),
+  })
+  .strict();
+class AdmissionConflict extends Error {
+  readonly code = "admission_version_conflict";
+}
+
+export function admissionConflict(
+  message: string,
+): Error & { readonly code: string } {
+  return new AdmissionConflict(message);
+}
+
 export type RuleMode = "off" | "observe" | "auto";
 export interface RuleRevision extends RuleInput {
   id: string;
@@ -71,9 +104,15 @@ export interface EffectiveAuthorization {
   agent: string;
   effects: RuleInput["effects"];
   deadline: number;
+  tools: string[];
   active: boolean;
 }
-export interface Mandate extends Omit<EffectiveAuthorization, "active"> {
+export interface Mandate extends Omit<
+  EffectiveAuthorization,
+  "active" | "tools"
+> {
+  /** Missing on early checkpoint records; such grants cannot resume execution. */
+  tools?: string[];
   ticket: string;
   trigger: string;
   createdAt: number;

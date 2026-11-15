@@ -193,7 +193,7 @@ export interface WorkSettings {
   authorize?: (
     tx: Tx,
     conversation: ConversationId,
-  ) => Promise<{ deadline?: number } | void>;
+  ) => Promise<{ deadline?: number; tools?: readonly string[] } | void>;
   /** Operational failures that do not prevent durable reporting or cleanup retries. */
   onReport?: (error: unknown) => void;
   /** The approved worker surface: tools agents may select, and installed binding owners. */

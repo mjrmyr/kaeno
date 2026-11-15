@@ -1,5 +1,9 @@
 export {
   AdmissionDoc,
+  admissionConflict,
+  policyChangeSchema,
+  policyModeSchema,
+  policyIdSchema,
   eventFactsSchema,
   resourceSchema,
   ruleInputSchema,

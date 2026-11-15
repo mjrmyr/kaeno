@@ -17,6 +17,7 @@ import {
   parseTaskId,
   type KaenoExtension,
   type WorkActivity,
+  type EffectiveAuthorization,
 } from "../../core/application/index.ts";
 import {
   ManagedCommandRejection,
@@ -115,6 +116,28 @@ function result(value: unknown) {
 
 /** Managed command intent, reconciliation and exact completion-consumption fence. */
 export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
+  let authorization:
+    | ((
+        tx: Tx,
+        conversation: Parameters<typeof activeWork>[1],
+      ) => Promise<EffectiveAuthorization | undefined>)
+    | undefined;
+  async function grant(
+    tx: Tx,
+    conversation: Parameters<typeof activeWork>[1],
+  ): Promise<EffectiveAuthorization | undefined> {
+    if (!authorization) {
+      throw new Error("Managed command authorization is not initialized");
+    }
+    const current = await authorization(tx, conversation);
+    if (
+      current &&
+      (!current.active || !current.tools.includes(COMMAND_TOOLS[0]))
+    ) {
+      throw new Error("Standing-rule command authority expired or was revoked");
+    }
+    return current;
+  }
   const activity: WorkActivity = {
     async pending(tx, workId) {
       const ledger = await workJobs(tx, workId);
@@ -177,6 +200,15 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
         );
         const commands = transport(await runtime.env(context));
         for (;;) {
+          await runtime.commit(async (tx) => {
+            try {
+              await grant(tx, runtime.conversationId);
+            } catch {
+              requireJob(await workJobs(tx, workId), id).cancel ??=
+                "Execution authority withdrawn";
+            }
+            return undefined;
+          }, context);
           const saved = (
             await runtime.snapshot(WorkJobs, String(workId), context)
           )?.jobs[id];
@@ -393,6 +425,10 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
     }),
     execute: async (args, api, context) => {
       const commands = transport(api.env);
+      const admitted = await api.commit(
+        (tx) => grant(tx, api.conversationId),
+        context,
+      );
       // A durable memo pins incarnation, spec and deadline across tool replay.
       const frozen =
         (await api.memo("command-intent", context)) ??
@@ -403,7 +439,10 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
             command: args.command,
             cwd: args.cwd ?? api.env?.cwd ?? "/workspace",
             label: args.label ?? "command",
-            deadline: Date.now() + (args.timeoutSeconds ?? 3600) * 1000,
+            deadline: Math.min(
+              Date.now() + (args.timeoutSeconds ?? 3600) * 1000,
+              admitted?.deadline ?? Infinity,
+            ),
           },
           context,
         ));
@@ -418,6 +457,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
         .parse(frozen);
       const id = `j${api.taskId}`;
       const job = await api.commit(async (tx) => {
+        await grant(tx, api.conversationId);
         const workId = await activeWork(tx, api.conversationId);
         const ledger = await workJobs(tx, workId);
         if (!ledger.jobs[id]) {
@@ -534,6 +574,14 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
       tasks: [observer],
     }),
     activity,
+    proactiveTools: [...COMMAND_TOOLS],
+    async start(core) {
+      authorization = (tx, conversation) =>
+        core.router.effectiveAuthorizationIn(tx, conversation);
+      return async () => {
+        authorization = undefined;
+      };
+    },
   };
 }
 
@@ -545,4 +593,20 @@ export async function inspectCommands(
   return Object.values((await workJobs(tx, workId)).jobs)
     .filter((job) => job.identity.workId === Number(workId))
     .map((job) => copyJob(job));
+}
+
+/** Only admission of an exact managed-job stop; the caller must fence administrative authority in this transaction. */
+export async function cancelCommand(
+  tx: Tx,
+  target: { workId: TaskId; jobId: string },
+): Promise<{ kind: "not-found" | "settled" | "stopping" }> {
+  const job = (await workJobs(tx, target.workId)).jobs[target.jobId];
+  if (!job || job.identity.workId !== Number(target.workId)) {
+    return { kind: "not-found" };
+  }
+  if (job.settled || terminal(job.status)) {
+    return { kind: "settled" };
+  }
+  job.stopRequested = true;
+  return { kind: "stopping" };
 }

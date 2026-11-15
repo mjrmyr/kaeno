@@ -22,8 +22,21 @@ export function admissionTools(engine: Engine): ToolRegistration[] {
       "List approved standing rules, pending owner-approval proposals, and recent candidate decisions. Proposals grant no authority.",
     parameters: Type.Object({}),
     replay: "safe",
-    execute: async (_args, _api, context) =>
-      text(await engine.policies(context)),
+    outputLimits: { maxBytes: 16000, retain: "head" },
+    execute: async (_args, _api, context) => {
+      const state = await engine.policies(context);
+      return text({
+        policies: Object.values(state.policies).slice(-10),
+        proposals: Object.values(state.proposals).slice(-10),
+        decisions: Object.values(state.decisions).slice(-20),
+        execution: engine.proactiveProfile(),
+        counts: {
+          policies: Object.keys(state.policies).length,
+          proposals: Object.keys(state.proposals).length,
+          decisions: Object.keys(state.decisions).length,
+        },
+      });
+    },
   });
   const propose = defineTool({
     name: "propose_policy",
@@ -52,6 +65,7 @@ export function admissionTools(engine: Engine): ToolRegistration[] {
   });
   const candidates = defineTool({
     name: "candidate_rules",
+    outputLimits: { maxBytes: 16000, retain: "head" },
     description:
       "Read code-matched approved standing rules for one event in the current batch. Facts, not event prose, determine eligible resources.",
     parameters: Type.Object({ trigger: Type.String() }),

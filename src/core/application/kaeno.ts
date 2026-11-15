@@ -31,6 +31,7 @@ import {
 import { defineDelivery, type ChannelRoute } from "../outbox/index.ts";
 import {
   CHANNEL_NORMS,
+  FOLLOW_THREAD,
   Engine,
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
@@ -72,6 +73,8 @@ export interface KaenoExtension {
   environment?: HarnessOptions["env"];
   /** Boundary check of this extension's saved bindings; runs before anything resumes. */
   validateBinding?(binding: Binding): void;
+  /** Native tools whose proactive effect boundaries enforce the live task grant. */
+  proactiveTools?: readonly string[];
   /** Start a listener or reconciler after recovery checks; return its cleanup. */
   start?(
     core: Kaeno,
@@ -125,6 +128,8 @@ export interface OpenKaenoOptions {
   assistant: ConversationSetup;
   /** The programmatic gate per trigger source; unlisted sources are explicit. */
   sources?: Readonly<Record<string, GateMode>>;
+  /** Trusted embedding declares an explicitly narrowed, effect-guarded profile. */
+  proactive?: { tools: readonly string[] };
   extensions?: readonly KaenoExtension[];
   channels?: readonly KaenoChannel[];
   work: WorkOptions;
@@ -242,11 +247,28 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     ended: (tx, ticket, workId) => engine.assignmentEnded(tx, ticket, workId),
     retainedConversations: (context) => engine.openConversations(context),
   };
-  const work = new Work(reference.getHarness, reportsToRouter, {
+  const work: Work = new Work(reference.getHarness, reportsToRouter, {
     setup: workOptions.setup,
     environment: workOptions.environment,
     activity: workOptions.activity,
-    authorize: workOptions.authorize,
+    authorize: async (tx, conversation) => {
+      const mandate = await engine.effectiveAuthorizationIn(tx, conversation);
+      if (mandate && !mandate.active) {
+        throw new Error(
+          "Standing-rule execution authority expired or was revoked",
+        );
+      }
+      const additional = await workOptions.authorize?.(tx, conversation);
+      if (!mandate) {
+        return additional;
+      }
+      return {
+        deadline: Math.min(mandate.deadline, additional?.deadline ?? Infinity),
+        tools: additional?.tools
+          ? mandate.tools.filter((name) => additional.tools?.includes(name))
+          : mandate.tools,
+      };
+    },
     onReport: options.onReport,
     surface: () => {
       if (!workerSurface) {
@@ -257,7 +279,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     maxDepth: workOptions.maxDepth ?? 2,
     maxConcurrent: workOptions.maxConcurrent ?? 4,
   });
-  const engine = new Engine({
+  const engine: Engine = new Engine({
     harness: reference.getHarness,
     gate: (trigger: TriggerDraft) =>
       options.sources?.[trigger.source] ?? "explicit",
@@ -265,6 +287,8 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     notifier: () => notifier,
     delivery,
     work,
+    admissionReady: options.proactive !== undefined,
+    proactiveTools: options.proactive?.tools,
     onReport: options.onReport,
   });
   const workEnvironment = workOptions.environment;
@@ -307,6 +331,13 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
       }
       toolNames.add(tool.name);
       ownedTools.add(tool.name);
+    }
+    for (const name of extension.proactiveTools ?? []) {
+      if (!ownedTools.has(name)) {
+        throw new Error(
+          `Extension ${extension.durable.name}: proactive tool "${name}" is not owned here`,
+        );
+      }
     }
     for (const name of extension.readOnlyTools ?? []) {
       if (!ownedTools.has(name)) {
@@ -366,6 +397,21 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const approved = new Set(workOptions.tools);
   const surface = surfaceOf(durable, (name) => approved.has(name));
   workerSurface = surface;
+  if (options.proactive) {
+    const guarded = new Set<string>([
+      ...WORK_TOOLS.orchestration,
+      ...WORK_TOOLS.parent,
+      ...ROUTER_TOOLS.ticket.filter((name) => name !== FOLLOW_THREAD),
+      ...extensions.flatMap((extension) => extension.proactiveTools ?? []),
+    ]);
+    for (const name of options.proactive.tools) {
+      if (!approved.has(name) || !guarded.has(name)) {
+        throw new Error(
+          `Proactive tool "${name}" has no installed effect-guard declaration`,
+        );
+      }
+    }
+  }
   assertSetupFits("Worker", workOptions.setup, surface);
   for (const binding of workOptions.setup.bindings ?? []) {
     byName.get(binding.owner)?.validateBinding?.(binding);

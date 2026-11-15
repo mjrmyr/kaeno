@@ -62,6 +62,19 @@ export function createWorkTask(
     if (grant?.deadline !== undefined && grant.deadline <= Date.now()) {
       throw new Error("WORK authorization expired");
     }
+    if (grant?.tools) {
+      const scope = await tx.doc(WorkScope, conversation);
+      if (
+        scope.plan !== null &&
+        (readPlan(scope.plan).setup.tools ?? []).some(
+          (name) => !grant.tools?.includes(name),
+        )
+      ) {
+        throw new Error(
+          "WORK authorization no longer permits its frozen tool profile",
+        );
+      }
+    }
     return grant?.deadline;
   }
   async function stopChildren(
@@ -520,10 +533,23 @@ export function createWorkTask(
           const scope = await tx.doc(WorkScope, conversation.id);
           const parent = readParent(task.input.parent);
           try {
-            await authorization(
+            const grant = await settings.authorize?.(
               tx,
               parent.kind === "work" ? parent.conversationId : conversation.id,
             );
+            if (grant?.deadline !== undefined && grant.deadline <= Date.now()) {
+              throw new Error("WORK authorization expired");
+            }
+            if (
+              grant?.tools &&
+              (plan.setup.tools ?? []).some(
+                (name) => !grant.tools?.includes(name),
+              )
+            ) {
+              throw new Error(
+                "WORK authorization no longer permits its frozen tool profile",
+              );
+            }
           } catch (error) {
             return {
               status: "running",
