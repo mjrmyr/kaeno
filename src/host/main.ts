@@ -9,7 +9,11 @@ import type { Server } from "node:http";
 import { z } from "zod";
 import { openKaeno } from "../core/application/index.ts";
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
-import { loadEnvironment, loadExecution } from "./composition/index.ts";
+import {
+  composeMemory,
+  loadEnvironment,
+  loadExecution,
+} from "./composition/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
 import {
   githubExtension,
@@ -21,11 +25,7 @@ import { loadTelegram } from "../channels/telegram/index.ts";
 import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 
 import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
-import {
-  Memory,
-  memoryExtension,
-  MemoryStore,
-} from "../extensions/memory/index.ts";
+import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
 import { loadZoteroConfiguration } from "../extensions/zotero/index.ts";
 import { browserExtension } from "../extensions/browser/index.ts";
@@ -42,7 +42,7 @@ if (token.length < 32) {
 const data = await openDataDirectory(process.env.KAENO_DATA_DIR ?? "/data");
 const memory = new MemoryStore(data.kaeno);
 // Owner memory belongs to the assistant only: workers get the facts they need in their brief.
-const memoryTools = { runtime: memoryExtension(memory) };
+const memoryTools = composeMemory(memory);
 const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
   console.error("routines:", error),
 );

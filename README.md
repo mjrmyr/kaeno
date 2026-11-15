@@ -47,7 +47,7 @@ To provision a login from a read-only source such as a Kubernetes Secret, set `K
 
 ## Owner memory
 
-Kaeno keeps a durable memory of its owner in the router, kept across compaction. **Preferences** (how you want things done) are always in its prompt in full. **Memories** (facts) appear there by title only, and Kaeno reads the ones it needs with `memory_read`. Only your own messages can change memory: every change cites the message asking for it, and work reports are untrusted and cannot. Workers never see memory; the router puts the facts a task needs into its note. Browse and edit it with `GET /v1/memory`, `GET`/`PUT`/`DELETE /v1/memory/:id`. See [personal continuity](docs/continuity.md) for the design and the proposed persistent workspace.
+Kaeno keeps a durable memory of its owner in the router, kept across compaction. There is no limit on how much it keeps. **Preferences** (how you want things done) marked always-active are in its prompt in full; other preferences and **memories** (facts) appear as excerpts when they match your current request, and Kaeno finds the rest with `memory_search` and reads exact text with `memory_read`. Only your own messages can change memory: every change cites the message asking for it, and work reports are untrusted and cannot. Workers never see memory; the router puts the facts a task needs into its note. Browse, search and edit it with `GET /v1/memory`, `GET`/`PUT`/`DELETE /v1/memory/:id`. See [personal continuity](docs/continuity.md) for the design and the proposed persistent workspace.
 
 ## Routines
 
