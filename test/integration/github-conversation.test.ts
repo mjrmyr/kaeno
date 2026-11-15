@@ -133,6 +133,12 @@ it("requires signed numeric sender/content author, installation scope and bot id
     owner: false,
     addressed: true,
   });
+  expect(
+    decode(
+      adapter,
+      payload("@kaeno[bot] please", { ...user, type: "Bot" }, user),
+    )?.context,
+  ).toMatchObject({ owner: false });
   const editor = payload("@kaeno[bot] please", user, { ...user, id: 99 });
   expect(decode(adapter, editor)?.context).toMatchObject({ owner: false });
   expect(
@@ -400,11 +406,22 @@ it("routes signed issue admission and unmentioned inline human steering through 
   const channel = githubChannel({ ...config, secret, transport: { send } });
   const core = await open(channel);
   try {
+    const issue = payload("unused");
     const requested = await ingest(
       core,
       channel,
-      payload("@kaeno[bot] implement A"),
+      {
+        ...issue,
+        action: "opened",
+        comment: undefined,
+        issue: {
+          ...issue.issue,
+          body: "@kaeno[bot] implement A",
+          updated_at: "2026-04-01T12:00:00Z",
+        },
+      },
       "issue-request",
+      "issues",
     );
     const ticket = await core.harness.commit(
       (tx) =>

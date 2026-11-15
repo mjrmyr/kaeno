@@ -150,6 +150,7 @@ export function githubConversationAdapter(
         author,
         owner:
           payload.sender.id === config.ownerId &&
+          payload.sender.type === "User" &&
           author?.id === config.ownerId &&
           author.type === "User",
         addressed: mention.test(text),
