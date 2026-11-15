@@ -19,7 +19,12 @@ import {
   TicketDoc,
   RouterDoc,
   appendHistory,
+  TriggerDoc,
 } from "../../src/core/router/index.ts";
+import {
+  AdmissionDoc,
+  type RuleInput,
+} from "../../src/core/admission/index.ts";
 import { WorkScope } from "../../src/core/work/index.ts";
 import { defineDelivery } from "../../src/core/outbox/index.ts";
 
@@ -137,6 +142,67 @@ it("admits one live-run nudge atomically, rejects races and returns original rec
     expect(JSON.stringify(journalEvidence)).toContain(
       "Unverified worker report",
     );
+    const approved: RuleInput = {
+      scope: {
+        sources: ["github"],
+        kinds: ["issue"],
+        resources: [{ namespace: "github.repository", id: "1" }],
+        allowNone: false,
+      },
+      instructions: "x".repeat(1001),
+      agent: "kaeno:worker",
+      effects: { publishProposal: false, notify: "silent-unless-useful" },
+      budget: {
+        maxConcurrent: 1,
+        maxRunsPerHour: 1,
+        maxRuntimeMs: 10000,
+        maxEventAgeMs: 10000,
+      },
+    };
+    await current.harness.commit(async (tx) => {
+      const admission = await tx.doc(AdmissionDoc);
+      admission.revisions.push({ ...approved, id: "coverage", revision: 1 });
+      admission.mandates.coverage = {
+        kind: "standing-rule",
+        mandate: "coverage",
+        rule: "coverage",
+        revision: 1,
+        resources: approved.scope.resources,
+        agent: approved.agent,
+        effects: approved.effects,
+        deadline: Date.now() + 10000,
+        tools: [],
+        ticket: "k1",
+        trigger: "test",
+        createdAt: Date.now(),
+      };
+      (await tx.doc(TicketDoc, "k1", null)).mandate = "coverage";
+      await tx.doc(TriggerDoc, "test", {
+        id: "test",
+        key: "test",
+        source: "github",
+        threads: [],
+        actor: "reporter",
+        authority: "system",
+        content: "event",
+        mode: "candidate",
+        at: Date.now(),
+      });
+    }, context);
+    expect(
+      await current.engine.supervisionEvidence("k1", context),
+    ).toMatchObject({ coverage: { truncated: true, goalTruncated: true } });
+    // Reseed this metadata-only fixture to independently exercise event pre-slicing.
+    await current.harness.commit(async (tx) => {
+      (await tx.doc(AdmissionDoc)).revisions[0].instructions = "Short rule";
+      (await tx.doc(TriggerDoc, "test", null)).content = "e".repeat(801);
+    }, context);
+    expect(
+      await current.engine.supervisionEvidence("k1", context),
+    ).toMatchObject({ coverage: { truncated: true, goalTruncated: true } });
+    await current.harness.commit(async (tx) => {
+      delete (await tx.doc(TicketDoc, "k1", null)).mandate;
+    }, context);
     const request = {
       operationId: "incident:1:nudge",
       incident: "incident:1",

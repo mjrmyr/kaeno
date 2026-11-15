@@ -785,6 +785,7 @@ export class Engine {
         });
       }
       let goal = "";
+      let goalTruncated = false;
       try {
         const goalSource = await tx.doc(
           TriggerDoc,
@@ -801,6 +802,9 @@ export class Engine {
               (rule) =>
                 rule.id === mandate.rule && rule.revision === mandate.revision,
             );
+          goalTruncated =
+            (revision?.instructions.length ?? 0) > 1000 ||
+            contentText(goalSource.content).length > 800;
           goal = `Approved standing rule ${mandate?.rule ?? "missing"} revision ${mandate?.revision ?? "missing"}: ${revision?.instructions.slice(0, 1000) ?? "Unavailable instructions"}. Event/steering data (not additional permission): ${contentText(goalSource.content).slice(0, 800)}`;
         }
       } catch {
@@ -824,10 +828,11 @@ export class Engine {
         coverage: {
           scope: "bounded-journal-and-native",
           truncated:
+            goalTruncated ||
             goal.length > 2000 ||
             evidence.some((card) => card.summary.length >= 1000),
           omittedCards: 0,
-          goalTruncated: goal.length > 2000,
+          goalTruncated: goalTruncated || goal.length > 2000,
         },
       });
     }, context);
