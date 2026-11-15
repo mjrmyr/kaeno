@@ -5,11 +5,11 @@ export interface IndexEvent {
   sequence: number;
   at: number;
   kind: string;
-  ref: string;
+  refs: readonly string[];
   text: string;
 }
 export interface HistoryHit {
-  ref: string;
+  refs: string[];
   event: string;
   kind: string;
   at: number;
@@ -66,9 +66,11 @@ export class HistoryStore {
       INSERT OR IGNORE INTO history_projection_state VALUES (1, 0);
       CREATE TABLE IF NOT EXISTS history_projection (
         sequence INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL,
-        ref TEXT NOT NULL, text TEXT NOT NULL
+        text TEXT NOT NULL
       ) STRICT;
-      CREATE INDEX IF NOT EXISTS history_projection_ref ON history_projection(ref, sequence);
+      CREATE TABLE IF NOT EXISTS history_projection_refs (
+        ref TEXT NOT NULL, sequence INTEGER NOT NULL, PRIMARY KEY (ref, sequence)
+      ) STRICT, WITHOUT ROWID;
       CREATE VIRTUAL TABLE IF NOT EXISTS history_projection_fts USING fts5(text);
     `);
   }
@@ -77,7 +79,7 @@ export class HistoryStore {
     this.database.exec("BEGIN IMMEDIATE");
     try {
       this.database.exec(
-        "DELETE FROM history_projection; DELETE FROM history_projection_fts; UPDATE history_projection_state SET sequence = 0 WHERE id = 1;",
+        "DELETE FROM history_projection; DELETE FROM history_projection_refs; DELETE FROM history_projection_fts; UPDATE history_projection_state SET sequence = 0 WHERE id = 1;",
       );
       this.database.exec("COMMIT");
     } catch (error) {
@@ -104,7 +106,10 @@ export class HistoryStore {
       const before = this.checkpoint();
       let previous = before;
       const insert = this.database.prepare(
-        "INSERT INTO history_projection (sequence, at, kind, ref, text) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO history_projection (sequence, at, kind, text) VALUES (?, ?, ?, ?)",
+      );
+      const link = this.database.prepare(
+        "INSERT INTO history_projection_refs (ref, sequence) VALUES (?, ?)",
       );
       const fts = this.database.prepare(
         "INSERT INTO history_projection_fts (rowid, text) VALUES (?, ?)",
@@ -117,7 +122,10 @@ export class HistoryStore {
         if (event.sequence !== previous + 1) {
           throw new Error("History journal gap");
         }
-        insert.run(event.sequence, event.at, event.kind, event.ref, event.text);
+        insert.run(event.sequence, event.at, event.kind, event.text);
+        for (const ref of new Set(event.refs)) {
+          link.run(ref, event.sequence);
+        }
         fts.run(event.sequence, event.text);
         previous = event.sequence;
       }
@@ -170,21 +178,24 @@ export class HistoryStore {
       integer(value.after, 0, value.watermark);
       cursor = value;
     }
-    if (!query) {
+    if (!query && cursor.ref === null && cursor.kind === null) {
       return { items: [], watermark: cursor.watermark };
     }
     const rows = this.database
       .prepare(
         `
-      SELECT h.sequence, h.at, h.kind, h.ref, substr(h.text, 1, 320) AS excerpt
-      FROM history_projection_fts f JOIN history_projection h ON h.sequence = f.rowid
-      WHERE history_projection_fts MATCH ? AND h.sequence > ? AND h.sequence <= ?
-        AND (? IS NULL OR h.kind = ?) AND (? IS NULL OR h.ref = ?)
+      SELECT h.sequence, h.at, h.kind, substr(h.text, 1, 320) AS excerpt,
+        (SELECT json_group_array(r.ref) FROM history_projection_refs r WHERE r.sequence = h.sequence) AS refs
+      FROM history_projection h
+      WHERE ${query ? "h.sequence IN (SELECT rowid FROM history_projection_fts WHERE history_projection_fts MATCH ?) AND" : ""}
+        h.sequence > ? AND h.sequence <= ?
+        AND (? IS NULL OR h.kind = ?)
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM history_projection_refs r WHERE r.ref = ? AND r.sequence = h.sequence))
       ORDER BY h.sequence LIMIT ?
     `,
       )
       .all(
-        query,
+        ...(query ? [query] : []),
         cursor.after,
         cursor.watermark,
         cursor.kind,
@@ -194,7 +205,7 @@ export class HistoryStore {
         limit + 1,
       );
     const items = rows.slice(0, limit).map((row): HistoryHit => ({
-      ref: String(row.ref),
+      refs: z.array(z.string()).parse(JSON.parse(String(row.refs))),
       event: `history:${row.sequence}`,
       kind: String(row.kind),
       at: Number(row.at),

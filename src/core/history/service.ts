@@ -12,12 +12,6 @@ export interface JournalPage<Event> {
 }
 export interface JournalSource<Event> {
   read(after: number, limit: number): Promise<JournalPage<Event>>;
-  graph(
-    ref: string,
-    after: number,
-    limit: number,
-    watermark?: number,
-  ): Promise<JournalPage<Event>>;
   project(event: Event): IndexEvent;
 }
 export interface HistoryStatus {
@@ -39,7 +33,7 @@ export type EventWindow =
 export interface ReferencePage {
   items: {
     event: string;
-    ref: string;
+    refs: readonly string[];
     kind: string;
     at: number;
     excerpt: string;
@@ -197,21 +191,6 @@ export class History<Event> {
     await this.catchUp();
   }
 
-  async graph(
-    ref: string,
-    after = 0,
-    limit = 20,
-    watermark?: number,
-  ): Promise<ReferencePage & { status: HistoryStatus }> {
-    natural(after, Number.MAX_SAFE_INTEGER);
-    natural(limit, 50);
-    if (limit < 1) {
-      throw new Error("History graph limit starts at 1");
-    }
-    const page = await this.source.graph(ref, after, limit, watermark);
-    return { ...this.references(page), status: this.status() };
-  }
-
   async page(after = 0, limit = 20): Promise<ReferencePage> {
     natural(after, Number.MAX_SAFE_INTEGER);
     natural(limit, 50);
@@ -228,7 +207,7 @@ export class History<Event> {
         const row = this.source.project(event);
         return {
           event: `history:${row.sequence}`,
-          ref: row.ref,
+          refs: row.refs,
           kind: row.kind,
           at: row.at,
           excerpt: row.text.slice(0, 320),

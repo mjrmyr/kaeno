@@ -27,7 +27,6 @@ function setup(events: IndexEvent[]) {
   );
   const source: JournalSource<IndexEvent> = {
     read,
-    graph: async () => ({ items: [], watermark: 0 }),
     project: (event) => event,
   };
   return { history: new History(store, source), store, read };
@@ -37,7 +36,7 @@ function journal(sequence: number, text = "Orion report"): IndexEvent {
     sequence,
     at: sequence,
     kind: "ticket-report",
-    ref: "ticket:k1",
+    refs: ["ticket:k1", "work:7"],
     text,
   };
 }
@@ -71,7 +70,7 @@ describe("history journal service", () => {
     expect(await history.read(2)).toEqual({ found: false });
     expect((await history.page(0, 1)).items[0]).toMatchObject({
       event: "history:1",
-      ref: "ticket:k1",
+      refs: ["ticket:k1", "work:7"],
     });
     await history.close();
   });

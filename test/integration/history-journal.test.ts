@@ -10,13 +10,16 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { parseTaskId } from "../../src/core/durable/index.ts";
 import { defineDelivery } from "../../src/core/outbox/index.ts";
 import {
   appendHistory,
+  History,
+  HistoryStore,
+  journalSource,
   readHistory,
-  readHistoryGraph,
 } from "../../src/core/history/index.ts";
 import { Engine, TicketDoc } from "../../src/core/router/index.ts";
 
@@ -164,63 +167,46 @@ it("does not reuse Assignment identities after cache trimming", async () => {
       await engine.follow(tx, id, "github:orion#42");
       await engine.unsubscribe(tx, id, "github:orion#42");
     }, context);
-    const membership = await readHistoryGraph(
-      harness,
-      "thread:github:orion#42",
-      0,
-      50,
-      context,
+    const history = new History(
+      new HistoryStore(new DatabaseSync(":memory:")),
+      journalSource(() => harness),
     );
-    expect(membership.items.map((event) => event.payload)).toMatchObject([
-      { kind: "thread-membership", subscribed: true },
-      { kind: "thread-membership", subscribed: false },
-    ]);
-    const firstGraph = await readHistoryGraph(
-      harness,
-      `ticket:${id}`,
-      0,
-      50,
-      context,
-    );
-    const graphItems = [...firstGraph.items];
-    let graphCursor = firstGraph.nextCursor;
-    while (graphCursor < firstGraph.watermark) {
-      const page = await readHistoryGraph(
-        harness,
-        `ticket:${id}`,
-        graphCursor,
-        50,
-        context,
-        firstGraph.watermark,
-      );
-      graphItems.push(...page.items);
-      graphCursor = page.nextCursor;
+    await history.catchUp();
+    async function kinds(ref: string): Promise<string[]> {
+      const found: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await history.search({
+          query: "",
+          ref,
+          limit: 50,
+          ...(cursor ? { cursor } : {}),
+        });
+        found.push(...page.items.map((item) => item.kind));
+        cursor = page.nextCursor;
+      } while (cursor);
+      return found;
     }
-    expect(
-      graphItems.filter((event) => event.payload.kind === "assignment"),
-    ).toHaveLength(66);
-    expect(
-      graphItems.filter((event) => event.payload.kind === "ticket-report"),
-    ).toHaveLength(65);
-    expect(
-      graphItems.filter((event) => event.payload.kind === "assignment-ended"),
-    ).toHaveLength(65);
-    const assignmentGraph = await readHistoryGraph(
-      harness,
-      `assignment:${id}:1`,
-      0,
-      20,
-      context,
+    expect(await kinds("thread:github:orion#42")).toEqual([
+      "thread-membership",
+      "thread-membership",
+    ]);
+    const ticketKinds = await kinds(`ticket:${id}`);
+    expect(ticketKinds.filter((kind) => kind === "assignment")).toHaveLength(
+      66,
     );
-    expect(assignmentGraph.items.map((event) => event.payload.kind)).toEqual([
+    expect(ticketKinds.filter((kind) => kind === "ticket-report")).toHaveLength(
+      65,
+    );
+    expect(
+      ticketKinds.filter((kind) => kind === "assignment-ended"),
+    ).toHaveLength(65);
+    expect(await kinds(`assignment:${id}:1`)).toEqual([
       "assignment",
       "ticket-report",
       "assignment-ended",
     ]);
-    expect(assignmentGraph.items[0]?.payload).toMatchObject({
-      kind: "assignment",
-      number: 1,
-    });
+    await history.close();
   } finally {
     await engine.close();
     await harness.close(context);

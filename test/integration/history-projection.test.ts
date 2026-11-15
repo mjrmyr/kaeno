@@ -64,7 +64,7 @@ it("projects public journal records, survives both databases reopening, and neve
     });
     expect(first.items[0]).toMatchObject({
       event: "history:1",
-      ref: "ticket:k1",
+      refs: ["report:k1:r0", "ticket:k1", "work:1"],
     });
     expect(first.status).toMatchObject({
       applied: 120,
