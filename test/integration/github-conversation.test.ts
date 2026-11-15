@@ -552,8 +552,23 @@ it("retains signed canonical EventFacts and deliberately ignores comment edits/d
       kind: "issue_comment.created",
       resources: [{ namespace: "github.repository", id: "34" }],
       occurredAt: Date.parse("2026-04-01T12:00:00Z"),
-      identity: "facts",
+      identity: expect.any(String),
     });
+    const repeated = await ingest(
+      core,
+      channel,
+      payload("observation"),
+      "another-delivery",
+    );
+    expect(
+      (await core.router.trigger(repeated.id, context)).facts?.identity,
+    ).toBe((await core.router.trigger(result.id, context)).facts?.identity);
+    const other = payload("observation");
+    other.comment.id = 56;
+    const distinct = await ingest(core, channel, other, "distinct-comment");
+    expect(
+      (await core.router.trigger(distinct.id, context)).facts?.identity,
+    ).not.toBe((await core.router.trigger(result.id, context)).facts?.identity);
     for (const action of ["edited", "deleted"]) {
       expect(
         decode(

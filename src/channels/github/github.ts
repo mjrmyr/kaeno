@@ -121,7 +121,7 @@ export function githubChannel(
                     },
                   ],
                   occurredAt: Date.parse(verified.occurredAt),
-                  identity: draft.key,
+                  identity: verified.identity,
                 },
               }
             : {}),

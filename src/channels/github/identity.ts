@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   githubAdapter,
@@ -18,6 +19,8 @@ export const githubContextSchema = z.object({
   addressed: z.boolean(),
   event: z.string(),
   action: z.string(),
+  /** Signed entity/revision identity, independent of webhook delivery IDs. */
+  identity: z.string(),
   occurredAt: z.string().optional(),
   target: githubTargetSchema.optional(),
 });
@@ -80,6 +83,7 @@ export function githubConversationAdapter(
             .optional(),
           review: z
             .object({
+              id: id.optional(),
               user: account,
               body: z.string().nullish(),
               submitted_at: z.string().optional(),
@@ -123,6 +127,21 @@ export function githubConversationAdapter(
           };
         }
       }
+      const occurredAt =
+        payload.comment?.updated_at ??
+        payload.review?.submitted_at ??
+        payload.issue?.updated_at ??
+        payload.pull_request?.updated_at;
+      const identity = JSON.stringify([
+        payload.repository.id,
+        kind,
+        payload.action,
+        payload.comment?.id ?? payload.review?.id ?? number,
+        occurredAt ?? null,
+        // A signed content fingerprint is a revision fallback for incomplete
+        // timestamps/IDs, never an assertion from comment prose.
+        createHash("sha256").update(text).digest("hex"),
+      ]);
       event.context = githubContextSchema.parse({
         repositoryId: payload.repository.id,
         repositoryName: payload.repository.full_name,
@@ -136,11 +155,8 @@ export function githubConversationAdapter(
         addressed: mention.test(text),
         event: kind,
         action: payload.action,
-        occurredAt:
-          payload.comment?.updated_at ??
-          payload.review?.submitted_at ??
-          payload.issue?.updated_at ??
-          payload.pull_request?.updated_at,
+        identity,
+        occurredAt,
         target,
       });
       if (payload.comment?.commit_id) {
