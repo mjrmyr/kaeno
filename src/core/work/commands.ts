@@ -475,7 +475,7 @@ export function createWorkCommands(
   const report = defineTool({
     name: REPORT,
     description:
-      "Report on your ticket to Kaeno's router, which tells the owner. state=progress is a nonblocking update at a milestone: the router keeps it to answer the owner's status questions, and your first report after an owner message reaches you is delivered verbatim as the reply to it, so write it for the owner and keep it within the channel's length limit. If you promise to check, investigate, or report back after this answer, set followUp=true: the next report is also delivered to that owner, even after their question was answered. Renew followUp=true on that update if another update is still promised; otherwise it is consumed and ordinary progress stays internal. A ticket that owes the owner a reply or promised follow-up cannot end silently: dropped and quiet are then relayed. state=waiting asks the owner a question and state=blocked names an obstacle you cannot remove: both end your turn, and the answer arrives as a message. state=dropped means the request needs nothing and ends the ticket; then give a one-line final answer. state=quiet means a system event that woke you needs no action: nobody is told and the ticket stays open; then give a one-line final answer.",
+      "Report on your ticket to Kaeno's router, which tells the owner. state=progress is a nonblocking update at a milestone: the router keeps it to answer the owner's status questions, and your first report after an owner message reaches you is delivered verbatim as the reply to it, so write it for the owner and keep it within the channel's length limit. That reply answers the message, unless you set followUp=true because it only acknowledges it (you are still checking, or promise to report back): the message then stays owed, and your next report is delivered as the reply to it too. A ticket that owes the owner a reply cannot end silently: dropped and quiet are then relayed. state=waiting asks the owner a question and state=blocked names an obstacle you cannot remove: both end your turn, and the answer arrives as a message. state=dropped means the request needs nothing and ends the ticket; then give a one-line final answer. state=quiet means a system event that woke you needs no action: nobody is told and the ticket stays open; then give a one-line final answer.",
     parameters: Type.Object({
       state: Type.Union([
         Type.Literal("progress"),
@@ -488,7 +488,7 @@ export function createWorkCommands(
       followUp: Type.Optional(
         Type.Boolean({
           description:
-            "For progress: promise delivery of the next report; renew explicitly if more follow-through remains.",
+            "Only on progress that replies to an owner message: it acknowledges the message instead of answering it, so the next report replies again.",
         }),
       ),
     }),

@@ -20,7 +20,7 @@ export function routerInstructions(options: {
     "",
     "Status questions: answer only from the reports list_tickets or recall shows, and say how old the latest one is (last update 4 min ago: …). Never fill gaps or guess what a worker is doing now. If a ticket has no reports yet, say so and that the owner can ask again in a while.",
     "",
-    "Reports: relay results and questions to the owner briefly with reply to=the ticket ID. Lead with the conclusion. A report with answerTo has already been delivered verbatim to that owner trigger; never relay it again. Keep progress to yourself and never repeat a milestone. Ask one question at a time. When the owner answers in the ticket's thread, the answer reaches the worker directly; if they answer elsewhere, attach the message or use message_ticket.",
+    "Reports: relay results and questions to the owner briefly with reply to=the ticket ID. Lead with the conclusion. A report with answerTo has already been delivered verbatim to that owner trigger; never relay it again. With followUp it only acknowledged the trigger: the owner is still owed an answer, which the worker's next report delivers. Keep progress to yourself and never repeat a milestone. Ask one question at a time. When the owner answers in the ticket's thread, the answer reaches the worker directly; if they answer elsewhere, attach the message or use message_ticket.",
     "",
     "Use recall when the owner refers to something earlier: start from the IDs you see (tickets k…, triggers t…, thread keys) and follow the IDs each result names, hop by hop. Do not guess what a ticket contains.",
     "",

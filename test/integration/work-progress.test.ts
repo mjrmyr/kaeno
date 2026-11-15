@@ -521,9 +521,22 @@ it.each(
           return call("report", {
             state: "progress",
             text: "Still implementing",
+            ...(followUp ? { followUp } : {}),
           });
         }
         if (turn === 5) {
+          return call("report", {
+            state: "progress",
+            text: "Implementation finished",
+          });
+        }
+        if (turn === 6) {
+          return call("report", {
+            state: "progress",
+            text: "Cleaning up",
+          });
+        }
+        if (turn === 7) {
           return call("hold", {});
         }
         return answer("Done");
@@ -573,7 +586,16 @@ it.each(
             requestId: "owner-question",
           }),
           ...(followUp
-            ? [expect.objectContaining({ text: "Still implementing" })]
+            ? [
+                expect.objectContaining({
+                  text: "Still implementing",
+                  requestId: expect.stringMatching(/^reply:report:/),
+                }),
+                expect.objectContaining({
+                  text: "Implementation finished",
+                  requestId: expect.stringMatching(/^reply:report:/),
+                }),
+              ]
             : []),
         ]),
       );
@@ -585,25 +607,41 @@ it.each(
             thread,
           },
           ...(followUp
-            ? [{ route: ownerRoute, text: "Still implementing", thread }]
+            ? [
+                { route: ownerRoute, text: "Still implementing", thread },
+                { route: ownerRoute, text: "Implementation finished", thread },
+              ]
             : []),
         ]),
       );
       expect(delivered[0]).toContain("your next report answers this message");
       const ticket = await lifecycle.core.router.ticket("k1", context);
       expect(ticket.status).toBe("running");
-      expect(ticket.reports.slice(-2)).toEqual([
+      const silent = expect.not.objectContaining({
+        answerTo: expect.anything(),
+      });
+      expect(ticket.reports.slice(-4)).toEqual([
         expect.objectContaining({
           state: "progress",
           summary: "Three workers, one testing and two implementing.",
           answerTo: ownerTrigger,
+          ...(followUp ? { followUp } : {}),
         }),
-        followUp
-          ? expect.objectContaining({ answerTo: ownerTrigger })
-          : expect.not.objectContaining({ answerTo: expect.anything() }),
+        ...(followUp
+          ? [
+              expect.objectContaining({ answerTo: ownerTrigger, followUp }),
+              expect.objectContaining({ answerTo: ownerTrigger }),
+            ]
+          : [silent, silent]),
+        silent,
       ]);
-      expect(lifecycle.sent).toHaveLength(followUp ? 2 : 1);
-      expect(ticket.followUp).toBeUndefined();
+      expect(lifecycle.sent).toHaveLength(followUp ? 3 : 1);
+      const { disposition } = await lifecycle.core.router.trigger(
+        ownerTrigger,
+        context,
+      );
+      expect(disposition?.answered).toBeDefined();
+      expect(disposition?.acknowledged !== undefined).toBe(followUp);
       expect(await lifecycle.inspect()).toMatchObject({ status: "running" });
       expect(ticket.owed).toEqual([]);
     } finally {
@@ -669,155 +707,31 @@ it("answers only messages the worker has seen and never ends silently while one 
   }
 });
 
-it("delivers promised follow-through, allows renewal, then returns to silent progress", async () => {
-  let turn = 0;
-  const lifecycle = await fixture({
-    worker: async () => {
-      turn++;
-      if (turn === 1) {
-        return call("report", {
-          state: "progress",
-          followUp: true,
-          text: "Four failed and two paused. I am checking the surviving work.",
-        });
-      }
-      if (turn === 2) {
-        return call("report", {
-          state: "progress",
-          followUp: true,
-          text: "Two trees resumed. I am checking the remaining workers.",
-        });
-      }
-      if (turn === 3) {
-        return call("report", {
-          state: "progress",
-          text: "Recovery verified: two resumed, four terminal workers cannot restart.",
-        });
-      }
-      if (turn === 4) {
-        return call("report", {
-          state: "progress",
-          text: "Internal bookkeeping",
-        });
-      }
-      return call("hold", {});
-    },
-  });
+it("rejects followUp on progress that answers no owner message", async () => {
+  const lifecycle = await fixture({ worker: async () => call("hold", {}) });
   try {
-    const ownerRoute = { channel: "test", address: "owner-chat" };
-    await lifecycle.core.harness.commit(
-      (tx) =>
-        lifecycle.core.router.receive(tx, {
-          key: "owner-channel",
-          source: "test",
-          threads: ["test:chat"],
-          actor: "owner",
-          authority: "owner",
-          content: "hello",
-          route: ownerRoute,
-        }),
-      context,
-    );
     await lifecycle.launch();
     await vi.waitFor(() => expect(lifecycle.entered).toHaveBeenCalledOnce());
-    await vi.waitFor(async () =>
-      expect(
-        (await replies(lifecycle.core, "test:chat"))
-          .filter((reply) => reply.ticket === "k1")
-          .map((reply) => reply.text),
-      ).toEqual([
-        "Four failed and two paused. I am checking the surviving work.",
-        "Two trees resumed. I am checking the remaining workers.",
-        "Recovery verified: two resumed, four terminal workers cannot restart.",
-      ]),
+    const workId = await assignment(lifecycle.core, "k1");
+    await expect(
+      lifecycle.core.harness.commit(
+        (tx) =>
+          lifecycle.core.router.report(tx, {
+            ticket: "k1",
+            workId,
+            key: "unprompted",
+            state: "progress",
+            text: "I will check and report back.",
+            followUp: true,
+          }),
+        context,
+      ),
+    ).rejects.toThrow("followUp acknowledges an owner message");
+    expect((await lifecycle.core.router.ticket("k1", context)).reports).toEqual(
+      [],
     );
-    await vi.waitFor(() =>
-      expect(
-        lifecycle.sent.filter(
-          (delivery) => delivery.text !== "RESULT OBSERVED",
-        ),
-      ).toEqual([
-        {
-          route: ownerRoute,
-          thread: "test:chat",
-          text: "Four failed and two paused. I am checking the surviving work.",
-        },
-        {
-          route: ownerRoute,
-          thread: "test:chat",
-          text: "Two trees resumed. I am checking the remaining workers.",
-        },
-        {
-          route: ownerRoute,
-          thread: "test:chat",
-          text: "Recovery verified: two resumed, four terminal workers cannot restart.",
-        },
-      ]),
-    );
-    expect(await replies(lifecycle.core, "test:ticket:progress")).toEqual([]);
-    const ticket = await lifecycle.core.router.ticket("k1", context);
-    expect(ticket.owed).toEqual([]);
-    expect(ticket.followUp).toBeUndefined();
-    expect(ticket.reports.slice(0, 3).map((report) => report.answerTo)).toEqual(
-      ["k1", "k1", "k1"],
-    );
-    expect(ticket.reports.at(-1)?.answerTo).toBeUndefined();
-    expect(await lifecycle.inspect()).toMatchObject({ status: "running" });
   } finally {
     lifecycle.busy.release();
     await lifecycle.core.close();
   }
 });
-
-it.each(["quiet", "dropped", "ready", "failed"] as const)(
-  "does not suppress %s while a follow-up is promised",
-  async (state) => {
-    const lifecycle = await fixture({ worker: async () => call("hold", {}) });
-    try {
-      await lifecycle.launch();
-      await vi.waitFor(() => expect(lifecycle.entered).toHaveBeenCalledOnce());
-      const workId = await assignment(lifecycle.core, "k1");
-      await lifecycle.core.harness.commit(async (tx) => {
-        await lifecycle.core.router.report(tx, {
-          ticket: "k1",
-          workId,
-          key: "promise",
-          state: "progress",
-          text: "I will check and report back.",
-          followUp: true,
-        });
-      }, context);
-      expect((await lifecycle.core.router.ticket("k1", context)).followUp).toBe(
-        "k1",
-      );
-      await lifecycle.core.harness.commit(
-        (tx) =>
-          lifecycle.core.router.report(tx, {
-            ticket: "k1",
-            workId,
-            key: "follow-through",
-            state,
-            text: "The recovery investigation is complete.",
-          }),
-        context,
-      );
-      await vi.waitFor(() =>
-        expect(
-          lifecycle.routerBatches.filter((batch) =>
-            batch.includes("The recovery investigation is complete."),
-          ),
-        ).toHaveLength(1),
-      );
-      expect(
-        (await lifecycle.core.router.ticket("k1", context)).followUp,
-      ).toBeUndefined();
-      expect(
-        (await lifecycle.core.router.ticket("k1", context)).reports.at(-1)
-          ?.state,
-      ).toBe(state === "quiet" ? "ready" : state);
-    } finally {
-      lifecycle.busy.release();
-      await lifecycle.core.close();
-    }
-  },
-);

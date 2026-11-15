@@ -40,6 +40,7 @@ export interface Disposition {
   kind: DispositionKind;
   tickets?: string[];
   at: number;
+  acknowledged?: number;
   answered?: number;
 }
 export interface TriggerRecord extends TriggerDraft {
@@ -76,6 +77,7 @@ export interface TicketReport {
   summary: string;
   at: number;
   answerTo?: string;
+  followUp?: true;
 }
 export interface TicketRecord {
   id: string;
@@ -98,7 +100,6 @@ export interface TicketRecord {
   }[];
   pending: TicketInput[];
   owed: { trigger: string; steer?: string }[];
-  followUp?: string;
   /** Wakes by system events since the owner's last input. */
   systemWakes: number;
   reports: TicketReport[];

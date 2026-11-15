@@ -530,7 +530,7 @@ export class Engine {
   /** Say something. `to` is a trigger (reply to that message), a ticket (its thread) or a thread key. */
   async reply(
     tx: Tx,
-    request: { to: string; text: string; key: string },
+    request: { to: string; text: string; key: string; followUp?: boolean },
   ): Promise<{ thread: string }> {
     let thread: string;
     let route: ChannelRoute | undefined;
@@ -540,11 +540,19 @@ export class Engine {
       const trigger = await tx.doc(TriggerDoc, request.to, null);
       thread = trigger.threads[0];
       route = trigger.route;
-      if (trigger.requestId !== undefined && !trigger.disposition?.answered) {
+      if (
+        trigger.requestId !== undefined &&
+        !trigger.disposition?.answered &&
+        !trigger.disposition?.acknowledged
+      ) {
         requestId = trigger.requestId;
       }
       trigger.disposition ??= { kind: "reply", at: this.now() };
-      trigger.disposition.answered ??= this.now();
+      if (request.followUp) {
+        trigger.disposition.acknowledged ??= this.now();
+      } else {
+        trigger.disposition.answered ??= this.now();
+      }
       ticketId = trigger.disposition.tickets?.[0] ?? null;
     } else if (/^k[0-9]+$/.test(request.to)) {
       const ticket = await tx.doc(TicketDoc, request.to, null);
@@ -738,16 +746,17 @@ export class Engine {
     const owed = await this.owed(tx, ticket);
     const seen = owed.filter((input) => input.seen);
     const answerTo =
-      reported.state === "progress"
-        ? (seen.at(-1)?.id ??
-          ticket.followUp ??
-          (reported.followUp && owed.length === 0 ? ticket.id : undefined))
-        : undefined;
+      reported.state === "progress" ? seen.at(-1)?.id : undefined;
+    const followUp = reported.followUp === true;
+    if (followUp && !answerTo) {
+      throw new Error(
+        "followUp acknowledges an owner message that this progress report answers; there is none, so report without it.",
+      );
+    }
     const now = this.now();
     const quiet =
       reported.state === "quiet" &&
       owed.length === 0 &&
-      !ticket.followUp &&
       ticket.assignments.some(
         (assignment) =>
           assignment.workId === reported.workId && assignment.system,
@@ -759,6 +768,7 @@ export class Engine {
       summary: reported.text,
       at: now,
       ...(answerTo ? { answerTo } : {}),
+      ...(followUp ? { followUp } : {}),
     };
     if (!quiet) {
       ticket.reports.push(report);
@@ -783,19 +793,14 @@ export class Engine {
         to: answerTo,
         text: reported.text,
         key: `report:${reported.key}`,
+        followUp,
       });
-    }
-    const promised = ticket.followUp;
-    if (reported.state === "progress" && reported.followUp && answerTo) {
-      ticket.followUp = answerTo;
-    } else {
-      delete ticket.followUp;
     }
     const silent =
       state === "progress" ||
       quiet ||
-      (state === "dropped" && owed.length === 0 && !promised);
-    const answered = answerTo || !silent ? seen : [];
+      (state === "dropped" && owed.length === 0);
+    const answered = (answerTo && !followUp) || !silent ? seen : [];
     for (const { disposition } of state === "dropped" ? owed : answered) {
       disposition.answered = now;
     }
