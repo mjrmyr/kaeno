@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { entryOf, windowOf, LIMITS } from "./memory.ts";
+import { entryOf, windowOf, LIMITS } from "./index.ts";
 it("validates transport content, not entry quotas", () => {
   expect(entryOf({ kind: "preference", text: "  Be  concise \n" }).text).toBe(
     "Be concise",

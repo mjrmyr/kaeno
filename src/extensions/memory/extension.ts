@@ -23,7 +23,7 @@ export function memoryExtension(
   const save = defineTool({
     name: MEMORY_SAVE,
     description:
-      "Save owner facts or contextual preferences without a corpus quota. Only explicitly alwaysActive preferences apply universally; activation exceeding the declared prompt budget fails without discarding content. Correct with replaces and expectedVersion.",
+      "Save owner facts or contextual preferences without a corpus quota. Only explicitly alwaysActive preferences apply universally; activation exceeding the declared prompt budget stores the entry inactive and reports the coverage conflict. Correct with replaces and expectedVersion.",
     parameters: Type.Object({
       kind: Type.Union([Type.Literal("preference"), Type.Literal("memory")]),
       title: Type.Optional(Type.String({ maxLength: LIMITS.title })),
@@ -39,11 +39,14 @@ export function memoryExtension(
         id: `m${api.taskId}`,
         savedAt: Date.now(),
       });
+      const entry = store.read(id, 0, 2);
       return {
         content: [
           {
             type: "text",
-            text: `Saved ${id}. Only explicitly activated preferences apply universally.`,
+            text: !entry
+              ? `Save ${id} was already processed and later forgotten; not resurrected.`
+              : `Saved ${id}; alwaysActive=${entry.alwaysActive}. ${content.alwaysActive && !entry.alwaysActive ? "ACTIVATION CONFLICT: active prompt budget exceeded. Stored as contextual guidance; owner must shorten/deactivate other preferences before activation." : "Only explicitly activated preferences apply universally."}`,
           },
         ],
       };
@@ -82,8 +85,9 @@ export function memoryExtension(
     }),
     replay: "safe",
     execute: async ({ id, ids, offset, maxChars, version }) => {
-      if ((id === undefined) === (ids === undefined))
+      if ((id === undefined) === (ids === undefined)) {
         throw new Error("Specify id or legacy ids, not both");
+      }
       const result =
         id !== undefined
           ? store.read(id, offset, maxChars, version)

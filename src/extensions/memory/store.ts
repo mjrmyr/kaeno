@@ -11,6 +11,7 @@ import {
   type MemoryQuery,
   type MemoryPage,
   type MemorySummary,
+  type MemoryWindow,
 } from "./memory.ts";
 
 const rowSchema = z.object({
@@ -25,17 +26,17 @@ const rowSchema = z.object({
   always_active: z.number(),
 });
 function record(row: unknown): MemoryEntry {
-  const r = rowSchema.parse(row);
+  const parsed = rowSchema.parse(row);
   return {
-    id: r.id,
-    kind: r.kind,
-    title: r.title,
-    text: r.text,
-    savedAt: r.saved_at,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    version: r.version,
-    alwaysActive: r.always_active === 1,
+    id: parsed.id,
+    kind: parsed.kind,
+    title: parsed.title,
+    text: parsed.text,
+    savedAt: parsed.saved_at,
+    createdAt: parsed.created_at,
+    updatedAt: parsed.updated_at,
+    version: parsed.version,
+    alwaysActive: parsed.always_active === 1,
   };
 }
 const cursorSchema = z.object({
@@ -51,8 +52,9 @@ export class MemoryStore {
   constructor(database: DatabaseSync) {
     this.database = database;
     const mode = database.prepare("PRAGMA journal_mode").get();
-    if (mode?.journal_mode === "wal")
+    if (mode?.journal_mode === "wal") {
       throw new Error("Owner memory requires rollback journaling, not WAL");
+    }
     database.exec("PRAGMA secure_delete = ON");
     this.transaction(() => {
       database.exec(`CREATE TABLE IF NOT EXISTS memory_entries (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('preference','memory')), title TEXT, text TEXT NOT NULL, saved_at INTEGER NOT NULL) STRICT;
@@ -87,8 +89,24 @@ export class MemoryStore {
             UPDATE memory_meta SET revision=revision+1; END;
           INSERT INTO memory_schema VALUES(1);`);
         this.assertActiveBudget();
-      } else if (schema.version !== 1)
+      } else if (schema.version !== 1 && schema.version !== 2) {
         throw new Error("Unsupported memory schema version");
+      }
+      if (!schema || schema.version === 1) {
+        database.exec(`ALTER TABLE memory_entries ADD COLUMN text_units INTEGER NOT NULL DEFAULT 0;
+          CREATE TABLE memory_offsets (id TEXT NOT NULL, utf16 INTEGER NOT NULL, codepoint INTEGER NOT NULL, PRIMARY KEY(id,utf16)) STRICT;
+          CREATE TRIGGER memory_offsets_delete AFTER DELETE ON memory_entries BEGIN DELETE FROM memory_offsets WHERE id=old.id; END;`);
+        // One-time streaming migration; ordinary reads/mutations never scan the corpus.
+        for (const row of database
+          .prepare("SELECT id,text FROM memory_entries")
+          .iterate()) {
+          database
+            .prepare("UPDATE memory_entries SET text_units=? WHERE id=?")
+            .run(String(row.text).length, row.id);
+          this.indexOffsets(String(row.id), String(row.text));
+        }
+        database.exec("UPDATE memory_schema SET version=2");
+      }
       // Fail closed on builds without FTS secure-delete support, including reopened stores.
       database.exec(
         "INSERT INTO memory_fts(memory_fts,rank) VALUES('secure-delete',1)",
@@ -115,16 +133,20 @@ export class MemoryStore {
           .get(),
       );
   }
-  private assertActiveBudget(): void {
+  private activeSize(): number {
     const row = this.database
       .prepare(
         "SELECT coalesce(sum(length(CAST(text AS BLOB))+length(CAST(id AS BLOB))+4),0) AS size FROM memory_entries WHERE always_active=1",
       )
       .get();
-    if (Number(row?.size) > LIMITS.active)
+    return Number(row?.size);
+  }
+  private assertActiveBudget(): void {
+    if (this.activeSize() > LIMITS.active) {
       throw new Error(
         `Always-active preferences exceed ${LIMITS.active} budget; deactivate or shorten preferences through the owner API. No preferences were discarded.`,
       );
+    }
   }
   get(id: string): MemoryEntry | undefined {
     const row = this.database
@@ -137,10 +159,84 @@ export class MemoryStore {
     offset = 0,
     maxChars: number = LIMITS.page,
     version?: number,
-  ) {
-    const entry = this.get(id);
-    return entry && windowOf(entry, offset, maxChars, version);
+  ): MemoryWindow | undefined {
+    if (
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      !Number.isSafeInteger(maxChars) ||
+      maxChars < 2 ||
+      maxChars > LIMITS.page
+    ) {
+      throw new Error("Invalid memory window");
+    }
+    const row = this.database
+      .prepare(
+        "SELECT id,kind,title,'' AS text,saved_at,created_at,updated_at,version,always_active,text_units FROM memory_entries WHERE id=?",
+      )
+      .get(id);
+    if (!row) {
+      return undefined;
+    }
+    const entry = record(row);
+    if (
+      (offset > 0 && version === undefined) ||
+      (version !== undefined && version !== entry.version)
+    ) {
+      throw new MemoryConflict(
+        "Continuation requires the current entry version",
+      );
+    }
+    const totalChars = Number(row.text_units);
+    if (offset >= totalChars) {
+      return { ...entry, text: "", offset, totalChars };
+    }
+    const anchor = this.database
+      .prepare(
+        "SELECT utf16,codepoint FROM memory_offsets WHERE id=? AND utf16<=? ORDER BY utf16 DESC LIMIT 1",
+      )
+      .get(id, offset);
+    if (!anchor) {
+      throw new Error("Missing memory offset index");
+    }
+    const base = Number(anchor.utf16);
+    // SQLite substr counts codepoints, JS counts UTF-16. Sparse numeric anchors permit bounded materialization without copying content into chunks.
+    const fragment = this.database
+      .prepare("SELECT substr(text,?,?) AS text FROM memory_entries WHERE id=?")
+      .get(Number(anchor.codepoint) + 1, maxChars + 4098, id);
+    const page = windowOf(
+      { ...entry, text: String(fragment?.text ?? "") },
+      offset - base,
+      maxChars,
+      entry.version,
+    );
+    const next = offset + page.text.length;
+    return {
+      ...entry,
+      text: page.text,
+      offset,
+      totalChars,
+      ...(next < totalChars ? { nextOffset: next } : {}),
+    };
   }
+  private indexOffsets(id: string, text: string): void {
+    this.database.prepare("DELETE FROM memory_offsets WHERE id=?").run(id);
+    const insert = this.database.prepare(
+      "INSERT INTO memory_offsets VALUES(?,?,?)",
+    );
+    insert.run(id, 0, 0);
+    let units = 0;
+    let points = 0;
+    let previous = 0;
+    for (const character of text) {
+      units += character.length;
+      points++;
+      if (units - previous >= 4096) {
+        insert.run(id, units, points);
+        previous = units;
+      }
+    }
+  }
+
   save(
     change: MemoryContent & {
       id: string;
@@ -154,12 +250,15 @@ export class MemoryStore {
       const receipt = this.database
         .prepare("SELECT result FROM memory_receipts WHERE operation=?")
         .get(operation);
-      if (receipt) return String(receipt.result);
+      if (receipt) {
+        return String(receipt.result);
+      }
       const content = entryOf(change);
       if (change.replaces !== undefined) {
-        const previous = this.get(change.replaces);
-        if (!previous)
+        const previous = this.read(change.replaces, 0, 2);
+        if (!previous) {
           throw new Error(`No entry ${change.replaces} to replace`);
+        }
         this.checkVersion(previous, change.expectedVersion);
         this.database
           .prepare("DELETE FROM memory_entries WHERE id=?")
@@ -167,7 +266,7 @@ export class MemoryStore {
       }
       this.database
         .prepare(
-          "INSERT INTO memory_entries(id,kind,title,text,saved_at,created_at,updated_at,version,always_active) VALUES(?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO memory_entries(id,kind,title,text,saved_at,created_at,updated_at,version,always_active,text_units) VALUES(?,?,?,?,?,?,?,?,?,?)",
         )
         .run(
           change.id,
@@ -179,7 +278,15 @@ export class MemoryStore {
           change.savedAt,
           this.stats().revision + 1,
           content.alwaysActive ? 1 : 0,
+          content.text.length,
         );
+      this.indexOffsets(change.id, content.text);
+      // Retain the new preference even when it cannot be activated. The tool reports the actual coverage.
+      if (this.activeSize() > LIMITS.active) {
+        this.database
+          .prepare("UPDATE memory_entries SET always_active=0 WHERE id=?")
+          .run(change.id);
+      }
       this.assertActiveBudget();
       this.database
         .prepare("INSERT INTO memory_receipts VALUES(?,?)")
@@ -187,11 +294,15 @@ export class MemoryStore {
       return change.id;
     });
   }
-  private checkVersion(entry: MemoryEntry, expected?: number): void {
-    if (expected === undefined || entry.version !== expected)
+  private checkVersion(
+    entry: Pick<MemoryEntry, "id" | "version">,
+    expected?: number,
+  ): void {
+    if (expected === undefined || entry.version !== expected) {
       throw new MemoryConflict(
         `Expected version ${entry.version} for ${entry.id}`,
       );
+    }
   }
   update(
     id: string,
@@ -203,8 +314,10 @@ export class MemoryStore {
     },
   ): boolean {
     return this.transaction(() => {
-      const current = this.get(id);
-      if (!current) return false;
+      const current = this.read(id, 0, 2);
+      if (!current) {
+        return false;
+      }
       this.checkVersion(current, content.expectedVersion);
       const next = entryOf({
         ...content,
@@ -213,7 +326,7 @@ export class MemoryStore {
       });
       this.database
         .prepare(
-          "UPDATE memory_entries SET title=?,text=?,saved_at=?,updated_at=?,version=?,always_active=? WHERE id=?",
+          "UPDATE memory_entries SET title=?,text=?,saved_at=?,updated_at=?,version=?,always_active=?,text_units=? WHERE id=?",
         )
         .run(
           next.title ?? null,
@@ -222,8 +335,10 @@ export class MemoryStore {
           Date.now(),
           this.stats().revision + 1,
           next.alwaysActive ? 1 : 0,
+          next.text.length,
           id,
         );
+      this.indexOffsets(id, next.text);
       this.assertActiveBudget();
       return true;
     });
@@ -234,15 +349,18 @@ export class MemoryStore {
         const previous = this.database
           .prepare("SELECT result FROM memory_receipts WHERE operation=?")
           .get(`forget:${operation}`);
-        if (previous) return previous.result === "true";
+        if (previous) {
+          return previous.result === "true";
+        }
       }
       const removed =
         this.database.prepare("DELETE FROM memory_entries WHERE id=?").run(id)
           .changes > 0;
-      if (operation)
+      if (operation) {
         this.database
           .prepare("INSERT INTO memory_receipts VALUES(?,?)")
           .run(`forget:${operation}`, String(removed));
+      }
       return removed;
     });
   }
@@ -250,29 +368,38 @@ export class MemoryStore {
     return this.page(query);
   }
   search(text: string, query: MemoryQuery = {}): MemoryPage {
-    if (text.length > 1000)
+    if (text.length > 1000) {
       throw new Error("Search query is at most 1000 characters");
+    }
     const terms = text.match(/[\p{L}\p{N}_]+/gu)?.slice(0, 16) ?? [];
-    if (!terms.length) return { items: [], revision: this.stats().revision };
+    if (!terms.length) {
+      return { items: [], revision: this.stats().revision };
+    }
     return this.page(query, terms.map((term) => `"${term}"`).join(" OR "));
   }
   private page(query: MemoryQuery, match?: string): MemoryPage {
     const limit = query.limit ?? 20;
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
       throw new Error("Memory page limit is 1–100");
+    }
     const revision = this.stats().revision;
     const identity = JSON.stringify([query.kind ?? null, match ?? null]);
+    if (query.cursor && query.cursor.length > 4000) {
+      throw new Error("Invalid cursor");
+    }
     const cursor = query.cursor
       ? cursorSchema.parse(
           JSON.parse(Buffer.from(query.cursor, "base64url").toString()),
         )
       : undefined;
-    if (query.cursor && query.cursor.length > 4000)
+    if (query.cursor && query.cursor.length > 4000) {
       throw new Error("Invalid cursor");
-    if (cursor && (cursor.revision !== revision || cursor.query !== identity))
+    }
+    if (cursor && (cursor.revision !== revision || cursor.query !== identity)) {
       throw new MemoryConflict(
         "Memory changed or query differs; restart pagination",
       );
+    }
     const where: string[] = [];
     const args: SQLInputValue[] = [];
     if (match) {
