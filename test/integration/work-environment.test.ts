@@ -25,7 +25,10 @@ import {
 import { ROUTER_ASSISTANT_TOOLS, startTicket } from "../mocks/router.ts";
 
 it.each([
-  { environment: undefined, reason: "no execution environment identity" },
+  {
+    environment: undefined,
+    reason: "Invalid input: expected string, received undefined",
+  },
   { environment: "old:backend", reason: "Execution environment changed" },
 ])(
   "rejects incompatible pending WORK before its conversation or environment exists ($reason)",
@@ -68,14 +71,7 @@ it.each([
             {
               ...(environment === undefined ? {} : { environment }),
               plan: {
-                root: "worker",
-                participants: {
-                  worker: {
-                    id: "worker",
-                    description: "Worker",
-                    setup: { model, instructions: "WORKER", tools: [] },
-                  },
-                },
+                setup: { model, instructions: "WORKER", tools: [] },
               },
             },
             {
@@ -93,7 +89,11 @@ it.each([
           models,
           assistant: { model, instructions: "CHAT" },
           work: {
-            agents: [],
+            setup: {
+              model: { provider: "faux", modelId: "faux-1" },
+              instructions: "WORKER",
+              tools: [],
+            },
             tools: [],
             environment: {
               identity: "new:backend",
@@ -192,17 +192,11 @@ it.each(["test:docker", "test:microsandbox", undefined])(
           tools: [...ROUTER_ASSISTANT_TOOLS],
         },
         work: {
-          agents: [
-            {
-              id: "worker",
-              description: "Worker",
-              setup: {
-                model,
-                instructions: "WORKER",
-                tools: ["message_parent"],
-              },
-            },
-          ],
+          setup: {
+            model,
+            instructions: "WORKER",
+            tools: ["message_parent"],
+          },
           tools: ["message_parent"],
           environment:
             target === undefined ? undefined : environmentFor(target),
@@ -212,7 +206,6 @@ it.each(["test:docker", "test:microsandbox", undefined])(
     const core = await open(identity);
     try {
       await startTicket(core, {
-        agent: "worker",
         title: "Pending",
         content: "Ask for input",
       });
