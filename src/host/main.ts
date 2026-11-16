@@ -6,6 +6,7 @@ import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { watchEvents, type ConversationId } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { Server } from "node:http";
+import { inspect } from "node:util";
 import { z } from "zod";
 import { openKaeno } from "../core/application/index.ts";
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
@@ -44,7 +45,7 @@ const memory = new MemoryStore(data.kaeno);
 // Owner memory belongs to the assistant only: workers get the facts they need in their brief.
 const memoryTools = composeMemory(memory);
 const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
-  console.error("routines:", error),
+  console.error("routines:", inspect(error, { depth: null })),
 );
 // Kaeno may list routines; only the owner creates, changes or runs them.
 const routineTools = { runtime: routines.extension() };
@@ -161,7 +162,8 @@ const core = await openKaeno({
   assistant: configuration.assistant,
   extensions: [...configuration.extensions, ...execution.extensions],
   work: { ...configuration.work, environment: execution.environment },
-  onReport: (error) => console.error("harness:", error),
+  onReport: (error) =>
+    console.error("harness:", inspect(error, { depth: null })),
 });
 const servers: Server[] = [];
 let closing: Promise<void> | undefined;
@@ -266,7 +268,7 @@ try {
       void close().then(
         () => process.exit(0),
         (error) => {
-          console.error(error);
+          console.error(inspect(error, { depth: null }));
           process.exit(1);
         },
       );
