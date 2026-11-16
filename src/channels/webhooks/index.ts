@@ -1,5 +1,6 @@
 export {
   authorityOf,
+  rejectWebhook,
   genericAdapter,
   WebhookServer,
   WebhookUnauthorized,

@@ -7,7 +7,12 @@ import {
   type Server,
 } from "node:http";
 import { z } from "zod";
-import type { Authority, Kaeno } from "../../core/application/index.ts";
+import type { Tx } from "@earendil-works/pi-durable";
+import type {
+  Authority,
+  Kaeno,
+  TriggerDraft,
+} from "../../core/application/index.ts";
 
 /** One event a source reported, in Kaeno's terms. `threads` are scoped to its source. */
 export interface WebhookEvent {
@@ -17,6 +22,7 @@ export interface WebhookEvent {
   text: string;
   /** The threads are finished, for example a merged pull request: their tickets end. */
   closes: boolean;
+  context?: unknown;
 }
 /**
  * Verifies that a request really comes from its system and turns it into an event, or into null when the
@@ -31,9 +37,18 @@ export interface WebhookSource {
   name: string;
   adapter: WebhookAdapter;
   trust: WebhookTrust;
+  prepare?(
+    tx: Tx,
+    event: WebhookEvent,
+    draft: TriggerDraft,
+  ): Promise<TriggerDraft | null>;
 }
 
 export class WebhookUnauthorized extends Error {}
+
+export function rejectWebhook(message: string): never {
+  throw new WebhookUnauthorized(message);
+}
 
 export const genericEventSchema = z
   .object({
@@ -133,23 +148,33 @@ export class WebhookServer {
           (thread) => `${source.name}:${thread}`,
         );
         const { received, works } = await core.harness.commit(async (tx) => {
-          const result = await core.router.receive(tx, {
+          const draft: TriggerDraft = {
             key: `${source.name}:${id}`,
             source: source.name,
             threads,
             actor,
             authority: authorityOf(source.trust, actor),
             content: text,
-          });
+          };
+          const prepared = source.prepare
+            ? await source.prepare(tx, event, draft)
+            : draft;
+          if (!prepared) {
+            return { received: null, works: [] };
+          }
+          const result = await core.router.receive(tx, prepared);
           const works = [];
           if (closes && !result.duplicate) {
-            for (const thread of threads) {
+            for (const thread of prepared.threads) {
               works.push(...(await core.router.closeThread(tx, thread)));
             }
           }
           return { received: result, works };
         }, BACKGROUND_CONTEXT);
         await core.router.abortWorks(works, BACKGROUND_CONTEXT);
+        if (!received) {
+          return json(202, { ignored: true });
+        }
         return json(202, {
           trigger: received.id,
           duplicate: received.duplicate,

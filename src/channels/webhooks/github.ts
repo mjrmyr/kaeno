@@ -8,7 +8,6 @@ import {
 
 /** GitHub's own CI reports as this actor, so trust can name it like any other account. */
 export const GITHUB_ACTIONS = "github-actions";
-const EXCERPT = 4000;
 
 type Reported = Omit<WebhookEvent, "id">;
 
@@ -44,9 +43,8 @@ const PULL_ACTIONS = new Map([
   ["converted_to_draft", "converted to a draft"],
 ]);
 
-function excerpt(text: string | null | undefined): string {
-  const trimmed = (text ?? "").trim();
-  return trimmed.length > EXCERPT ? `${trimmed.slice(0, EXCERPT)}…` : trimmed;
+function trimmed(text: string | null | undefined): string {
+  return (text ?? "").trim();
 }
 
 function lines(...parts: string[]): string {
@@ -114,7 +112,7 @@ function describeIssue(payload: unknown): Reported | null {
       thread,
       lines(
         `${sender.login} opened ${name}:`,
-        excerpt(subject.body),
+        trimmed(subject.body),
         subject.html_url,
       ),
     );
@@ -145,7 +143,7 @@ function describeComment(payload: unknown): Reported | null {
     thread,
     lines(
       `${parsed.sender.login} commented on ${kind} ${thread}:`,
-      excerpt(parsed.comment.body),
+      trimmed(parsed.comment.body),
       parsed.comment.html_url,
     ),
   );
@@ -172,7 +170,7 @@ function describeReview(payload: unknown): Reported | null {
     thread,
     lines(
       `${parsed.sender.login} reviewed pull request ${thread}: ${verdict}.`,
-      excerpt(parsed.review.body),
+      trimmed(parsed.review.body),
       parsed.review.html_url,
     ),
   );
@@ -201,7 +199,7 @@ function describeReviewComment(payload: unknown): Reported | null {
     thread,
     lines(
       `${parsed.sender.login} commented on ${place} in pull request ${thread}:`,
-      excerpt(parsed.comment.body),
+      trimmed(parsed.comment.body),
       parsed.comment.html_url,
     ),
   );
