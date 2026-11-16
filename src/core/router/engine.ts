@@ -263,9 +263,7 @@ export class Engine {
     const id = `t${router.nextTrigger++}`;
     key.id = id;
     const now = this.now();
-    const gated = this.options.gate?.(draft) ?? "explicit";
-    const mode =
-      gated === "candidate" && draft.authority === "owner" ? "explicit" : gated;
+    const mode = this.options.gate?.(draft) ?? "explicit";
     const record = await tx.doc(TriggerDoc, id, {
       ...structuredClone(draft),
       id,

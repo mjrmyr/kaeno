@@ -130,7 +130,7 @@ export interface OpenKaenoOptions {
   history: DatabaseSync;
   models: HarnessOptions["models"];
   assistant: ConversationSetup;
-  /** The programmatic gate per trigger source; unlisted sources are explicit. */
+  /** The programmatic gate per trigger source for triggers without owner authority; owner triggers and unlisted sources are explicit. */
   sources?: Readonly<Record<string, GateMode>>;
   extensions?: readonly KaenoExtension[];
   channels?: readonly KaenoChannel[];
@@ -265,7 +265,9 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const engine = new Engine({
     harness: reference.getHarness,
     gate: (trigger: TriggerDraft) =>
-      options.sources?.[trigger.source] ?? "explicit",
+      trigger.authority === "owner"
+        ? "explicit"
+        : (options.sources?.[trigger.source] ?? "explicit"),
     channel: (name) => deliveries.get(name),
     notifier: () => notifier,
     delivery,
