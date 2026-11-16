@@ -528,7 +528,9 @@ export function createWorkTask(
             .length === 0 &&
           !(await harness().commit(
             async (tx) =>
-              (await settings.activity?.pending(tx, task.id)) ?? false,
+              (await settings.activity
+                ?.pending(tx, task.id)
+                .catch(() => true)) ?? false,
             context,
           ));
         await deliverReport(

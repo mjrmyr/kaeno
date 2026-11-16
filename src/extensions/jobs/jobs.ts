@@ -88,7 +88,10 @@ function result(value: unknown) {
 }
 
 /** Managed command intent, reconciliation and exact completion-consumption fence. */
-export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
+export function jobsExtension(
+  options: { unreachableAfterMs?: number } = {},
+): KaenoExtension & { activity: WorkActivity } {
+  const unreachableAfterMs = options.unreachableAfterMs ?? 60_000;
   const activity: WorkActivity = {
     async pending(tx, workId) {
       const ledger = await workJobs(tx, workId);
@@ -142,6 +145,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
         const id = task.input.id;
         const workId = parseTaskId(task.input.workId);
         const commands = transport(await runtime.env(context));
+        let unreachableSince: number | undefined;
         for (;;) {
           const saved = (
             await runtime.snapshot(WorkJobs, String(workId), context)
@@ -173,6 +177,7 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
               if (!terminal(status)) {
                 status = (await commands.inspect(saved.identity)).status;
               }
+              unreachableSince = undefined;
               await runtime.commit(async (tx) => {
                 requireJob(await workJobs(tx, workId), id).status = {
                   ...status,
@@ -180,29 +185,34 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
                 return undefined;
               }, context);
             } catch (error) {
-              if (error instanceof ManagedCommandRejection) {
-                status = {
-                  state: "uncertain",
-                  reason: error.message,
-                  finishedAt: Date.now(),
-                };
-                await runtime.commit(async (tx) => {
-                  requireJob(await workJobs(tx, workId), id).status = {
-                    ...status,
-                  };
-                  return undefined;
-                }, context);
-              } else {
-                // Transport loss cannot prove either exit or cancellation. Preserve reservation,
-                // retry the same identity, and expose uncertainty via owner inspection.
-                runtime.report(
-                  new Error(`Command ${id} reconciliation deferred`, {
-                    cause: error,
-                  }),
-                );
-                await runtime.sleep(runtime.now() + 500, context);
-                continue;
+              if (!(error instanceof ManagedCommandRejection)) {
+                unreachableSince ??= runtime.now();
+                if (runtime.now() - unreachableSince < unreachableAfterMs) {
+                  // Transport loss cannot prove either exit or cancellation. Retry the same
+                  // identity for a bounded window, then give up as uncertain so WORK can end.
+                  runtime.report(
+                    new Error(`Command ${id} reconciliation deferred`, {
+                      cause: error,
+                    }),
+                  );
+                  await runtime.sleep(runtime.now() + 500, context);
+                  continue;
+                }
               }
+              status = {
+                state: "uncertain",
+                reason:
+                  error instanceof ManagedCommandRejection
+                    ? error.message
+                    : `Environment unreachable for ${unreachableAfterMs}ms: ${String(error)}`,
+                finishedAt: Date.now(),
+              };
+              await runtime.commit(async (tx) => {
+                requireJob(await workJobs(tx, workId), id).status = {
+                  ...status,
+                };
+                return undefined;
+              }, context);
             }
           }
           if (!terminal(status)) {
@@ -304,10 +314,19 @@ export function jobsExtension(): KaenoExtension & { activity: WorkActivity } {
         await runtime.snapshot(WorkJobs, String(workId), context),
         task.input.id,
       );
+      const giveUpAt = runtime.now() + unreachableAfterMs;
       for (;;) {
-        const status = await commands.stop(saved.identity);
-        if (terminal(status)) {
-          break;
+        try {
+          if (terminal(await commands.stop(saved.identity))) {
+            break;
+          }
+        } catch (error) {
+          if (
+            error instanceof ManagedCommandRejection ||
+            runtime.now() >= giveUpAt
+          ) {
+            break;
+          }
         }
         await runtime.sleep(runtime.now() + 250, context);
       }

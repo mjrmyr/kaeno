@@ -43,6 +43,7 @@ function required<T>(value: T | undefined): T {
 }
 async function sandbox() {
   const root = await mkdtemp(join(tmpdir(), "kaeno-jobs-"));
+  let lost = false;
   let envd = new EnvironmentServer(
     "jobs-test-token",
     (cwd) => new NodeExecutionEnv({ cwd }),
@@ -77,11 +78,21 @@ async function sandbox() {
     },
     remote: () =>
       new RemoteExecutionEnv(url, "jobs-test-token", "test", root, fetch),
-    async close() {
+    async lose() {
+      lost = true;
       await envd.managedCommands.close();
+      envd.server.closeAllConnections();
       await new Promise<void>((resolve, reject) =>
         envd.server.close((error) => (error ? reject(error) : resolve())),
       );
+    },
+    async close() {
+      if (!lost) {
+        await envd.managedCommands.close();
+        await new Promise<void>((resolve, reject) =>
+          envd.server.close((error) => (error ? reject(error) : resolve())),
+        );
+      }
       await rm(root, { recursive: true, force: true });
     },
   };
@@ -93,12 +104,15 @@ async function host(
     command: string;
     onCompletion?: () => Promise<void>;
     failCompletion?: boolean;
+    unreachableAfterMs?: number;
   },
 ) {
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
-  const jobs = jobsExtension();
+  const jobs = jobsExtension({
+    unreachableAfterMs: options.unreachableAfterMs,
+  });
   let started = false;
   let stopped = false;
   let turns = 0;
@@ -516,6 +530,69 @@ it("daemon incarnation loss fails the saved Assignment without replay or backend
   } finally {
     await first.core.close();
     await reopened?.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("a vanished environment fails the Assignment instead of waiting forever", async () => {
+  const box = await sandbox();
+  const fixture = await host(box, {
+    command: "sleep 10",
+    unreachableAfterMs: 1000,
+  });
+  try {
+    const ticket = await startTicket(fixture.core, {
+      content: "Run command",
+      key: "vanished",
+    });
+    const work = await assignment(fixture.core, ticket);
+    await until(() => fixture.turns >= 2, "command to start");
+    await box.lose();
+    const receipt = await fixture.core.harness.waitForTask(work, context);
+    expect(JSON.stringify(receipt)).toContain("failed");
+    expect(JSON.stringify(receipt)).toContain("Environment unreachable");
+    const job = required(
+      Object.values(
+        required(
+          await fixture.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
+      )[0],
+    );
+    expect(job.status.state).toBe("uncertain");
+    expect(job.settled).toBe(true);
+  } finally {
+    await fixture.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("owner abort finishes after the environment vanished mid-command", async () => {
+  const box = await sandbox();
+  const fixture = await host(box, {
+    command: "sleep 10",
+    unreachableAfterMs: 1000,
+  });
+  try {
+    const ticket = await startTicket(fixture.core, {
+      content: "Run command",
+      key: "vanished-abort",
+    });
+    const work = await assignment(fixture.core, ticket);
+    await until(() => fixture.turns >= 2, "command to start");
+    await box.lose();
+    await fixture.core.harness.abortTask(work, context);
+    await fixture.core.harness.waitForTask(work, context);
+    const job = required(
+      Object.values(
+        required(
+          await fixture.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
+      )[0],
+    );
+    expect(job.cancel).not.toBeNull();
+    expect(job.settled).toBe(true);
+  } finally {
+    await fixture.core.close();
     await box.close();
   }
 }, 20_000);
