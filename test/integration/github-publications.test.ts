@@ -8,7 +8,6 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
-  defineDocFamily,
   defineTask,
   defineExtension,
   type ConversationId,
@@ -368,52 +367,6 @@ it("selects parallel publications explicitly, ignores closed PRs, and never tran
     );
     await writeFile(join(nextWorker.path, "next.txt"), "next\n");
     expect((await nextWorker.publish()).number).toBe(77);
-  } finally {
-    await fixtureState.close();
-  }
-});
-
-it("internally migrates legacy records without needing the publisher's files or granting authorization", async () => {
-  const fixtureState = await fixture();
-  try {
-    const firstWorker = await fixtureState.worker();
-    await firstWorker.call("github_checkout");
-    await writeFile(join(firstWorker.path, "legacy.txt"), "legacy\n");
-    const first = await firstWorker.publish();
-    const Publications = defineDocFamily<JsonObject, null>({
-      kind: "kaeno.github-publications",
-      version: 1,
-      scope: "session",
-      family: true,
-      initial: () => ({ publications: {} }),
-    });
-    await fixtureState.core.harness.commit(async (tx) => {
-      (await tx.doc(Publications, "k1", null)).publications = {};
-    }, context);
-    await rm(firstWorker.path, { recursive: true, force: true });
-    await fixtureState.extension.runtime.start?.(
-      fixtureState.core,
-      new AbortController().signal,
-    );
-    await fixtureState.extension.runtime.start?.(
-      fixtureState.core,
-      new AbortController().signal,
-    );
-    const secondWorker = await fixtureState.worker();
-    expect(
-      (
-        await secondWorker.call("github_checkout", {
-          pullRequest: first.number,
-        })
-      ).sha,
-    ).toBe(first.sha);
-    expect(await readFile(join(secondWorker.path, "legacy.txt"), "utf8")).toBe(
-      "legacy\n",
-    );
-    const denied = await fixtureState.worker("k1", false);
-    await expect(
-      denied.call("github_checkout", { pullRequest: first.number }),
-    ).rejects.toThrow("installation is not assigned");
   } finally {
     await fixtureState.close();
   }

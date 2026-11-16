@@ -40,12 +40,6 @@ cross-ticket transfer is not part of this interface.
 - Every call still checks the calling worker's assigned installation and obtains
   repository-scoped authorization. Sharing metadata never grants permissions.
 
-Startup internally converts saved published/pending workspace records into
-missing ticket publication records, even if the original worker environment no
-longer exists. Conversion is idempotent and does not copy files, overwrite newer
-publication metadata, or pretend a replacement worker has integrated anything.
-No model migration tool or manual credential-based operation is required.
-
 ## Scope and verification
 
 The Kubernetes ticket-workspace persistence introduced by #78 remains unchanged.
@@ -57,8 +51,7 @@ standalone work, cycles, and child auto-follow resolution.
 `github-publications.test.ts` uses real durable conversation documents, isolated
 worker environments, and real Git repositories to cover child continuation,
 stale-worker fetch/integration, parallel PR selection, closed-PR succession,
-cross-ticket rejection, authorization, idempotent legacy conversion without the
-publisher's files, pinned response-loss intent, and concurrent ordinary pushes.
+cross-ticket rejection, authorization, pinned response-loss intent, and concurrent ordinary pushes.
 The existing real-Git integration tests continue to cover dirty files, external
 push races, interrupted imports, response loss, and ticket auto-follow. These use
 mocked GitHub HTTP APIs; they do not establish live deployment compatibility.

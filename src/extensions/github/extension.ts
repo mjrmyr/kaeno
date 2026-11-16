@@ -8,10 +8,8 @@ import {
   section,
   type ToolExecutionApi,
   type JsonObject,
-  type Cursor,
 } from "@earendil-works/pi-durable";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord";
 import { z } from "zod";
 import { readBinding, type Kaeno } from "../../core/application/index.ts";
@@ -753,49 +751,6 @@ export function githubExtension(
       start: async (core) => {
         followThread = core.followThread;
         ticketOf = core.ticketOf;
-        // One internal, idempotent conversion of saved records at startup. This
-        // discovers legacy PRs even when their publisher environment is gone.
-        let cursor: Cursor | undefined;
-        do {
-          const page = await core.harness.commit(
-            (tx) => tx.scanConversations({}, 100, cursor),
-            BACKGROUND_CONTEXT,
-          );
-          for (const conversation of page.items) {
-            const legacy = await core.harness.snapshot(
-              Workspace,
-              conversation.id,
-              BACKGROUND_CONTEXT,
-            );
-            if (!legacy) {
-              continue;
-            }
-            const local = stateSchema.parse(legacy);
-            await core.harness.commit(async (tx) => {
-              const ticket = await core.ticketOf(tx, conversation.id);
-              if (!ticket) {
-                return;
-              }
-              const doc = await tx.doc(Publications, ticket, null);
-              const current = publicationsSchema.parse(doc);
-              for (const [repository, saved] of Object.entries(
-                local.checkouts,
-              )) {
-                if (!saved.published && !saved.pending) {
-                  continue;
-                }
-                current.publications[saved.branch] ??= {
-                  repository: Number(repository),
-                  branch: saved.branch,
-                  base: saved.base,
-                  head: saved.published,
-                };
-              }
-              doc.publications = current.publications;
-            }, BACKGROUND_CONTEXT);
-          }
-          cursor = page.next;
-        } while (cursor);
         return async () => {
           followThread = undefined;
           ticketOf = undefined;
