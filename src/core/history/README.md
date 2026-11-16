@@ -18,7 +18,8 @@ Each batch of at most 100 events writes rows, FTS rows and the checkpoint in one
 transaction. A wake processes at most ten batches; a one-second poll catches up
 after restarts, and search triggers one bounded wake. Failures keep prior
 results searchable and show in `status`, with applied/observed watermarks and
-lag. `rebuild()` resets the projection transactionally and replays.
+lag. The projection is disposable: dropping the `history_projection*` tables
+makes the next start rebuild it from the journal.
 
 ## Tools
 

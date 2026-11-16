@@ -185,12 +185,6 @@ export class History<Event> {
     };
   }
 
-  async rebuild(): Promise<void> {
-    await this.active;
-    this.store.reset();
-    await this.catchUp();
-  }
-
   async page(after = 0, limit = 20): Promise<ReferencePage> {
     natural(after, Number.MAX_SAFE_INTEGER);
     natural(limit, 50);

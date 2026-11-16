@@ -75,19 +75,6 @@ export class HistoryStore {
     `);
   }
 
-  reset(): void {
-    this.database.exec("BEGIN IMMEDIATE");
-    try {
-      this.database.exec(
-        "DELETE FROM history_projection; DELETE FROM history_projection_refs; DELETE FROM history_projection_fts; UPDATE history_projection_state SET sequence = 0 WHERE id = 1;",
-      );
-      this.database.exec("COMMIT");
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-  }
-
   checkpoint(): number {
     return Number(
       this.database
