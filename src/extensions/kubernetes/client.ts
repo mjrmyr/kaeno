@@ -136,7 +136,18 @@ export class KubernetesClient {
             new URL(url).protocol === "https:" ? httpsRequest : httpRequest;
           const request = transport(
             url,
-            { method, headers, ca: this.options.ca, signal: requestSignal },
+            {
+              method,
+              headers:
+                textBody === undefined
+                  ? headers
+                  : {
+                      ...headers,
+                      "content-length": Buffer.byteLength(textBody),
+                    },
+              ca: this.options.ca,
+              signal: requestSignal,
+            },
             (response) => {
               const chunks: Buffer[] = [];
               let bytes = 0;
