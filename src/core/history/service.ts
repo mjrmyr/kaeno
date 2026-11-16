@@ -1,3 +1,4 @@
+import { references, type HistoryEvent, type HistoryPage } from "./journal.ts";
 import type {
   HistorySearch,
   HistoryStore,
@@ -5,14 +6,18 @@ import type {
   SearchPage,
 } from "./store.ts";
 
-export interface JournalPage<Event> {
-  items: readonly Event[];
-  nextCursor?: number;
-  watermark: number;
-}
-export interface JournalSource<Event> {
-  read(after: number, limit: number): Promise<JournalPage<Event>>;
-  project(event: Event): IndexEvent;
+export type JournalReader = (
+  after: number,
+  limit: number,
+) => Promise<HistoryPage>;
+export function indexEventOf(event: HistoryEvent): IndexEvent {
+  return {
+    sequence: event.sequence,
+    at: event.at,
+    kind: event.payload.kind,
+    refs: references(event.payload),
+    text: JSON.stringify(event.payload),
+  };
 }
 export interface HistoryStatus {
   applied: number;
@@ -48,18 +53,18 @@ function natural(value: number, max: number): number {
   return value;
 }
 
-export class History<Event> {
+export class History {
   private readonly store: HistoryStore;
-  private readonly source: JournalSource<Event>;
+  private readonly journal: JournalReader;
   private active: Promise<void> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private stopped = false;
   private observedWatermark = 0;
   private failure: string | undefined;
 
-  constructor(store: HistoryStore, source: JournalSource<Event>) {
+  constructor(store: HistoryStore, journal: JournalReader) {
     this.store = store;
-    this.source = source;
+    this.journal = journal;
     this.observedWatermark = store.checkpoint();
   }
 
@@ -76,9 +81,9 @@ export class History<Event> {
   private async pump(): Promise<void> {
     try {
       for (let batch = 0; batch < 10 && !this.stopped; batch++) {
-        const page = await this.source.read(this.store.checkpoint(), 100);
+        const page = await this.journal(this.store.checkpoint(), 100);
         this.observedWatermark = page.watermark;
-        const events = page.items.map((item) => this.source.project(item));
+        const events = page.items.map(indexEventOf);
         const last = events.at(-1);
         if (!last) {
           break;
@@ -151,9 +156,9 @@ export class History<Event> {
     if (maxChars < 2) {
       throw new Error("History maxChars must be at least 2");
     }
-    const page = await this.source.read(sequence - 1, 1);
+    const page = await this.journal(sequence - 1, 1);
     const event = page.items[0];
-    if (!event || this.source.project(event).sequence !== sequence) {
+    if (!event || event.sequence !== sequence) {
       return { found: false };
     }
     const text = JSON.stringify(event);
@@ -191,14 +196,14 @@ export class History<Event> {
     if (limit < 1) {
       throw new Error("History page limit starts at 1");
     }
-    return this.references(await this.source.read(after, limit));
+    return this.references(await this.journal(after, limit));
   }
 
-  private references(page: JournalPage<Event>): ReferencePage {
+  private references(page: HistoryPage): ReferencePage {
     return {
       ...page,
       items: page.items.map((event) => {
-        const row = this.source.project(event);
+        const row = indexEventOf(event);
         return {
           event: `history:${row.sequence}`,
           refs: row.refs,

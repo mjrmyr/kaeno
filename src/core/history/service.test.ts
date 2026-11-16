@@ -5,8 +5,8 @@ import {
   HistoryStore,
   historyExtension,
   HISTORY_TOOLS,
-  type IndexEvent,
-  type JournalSource,
+  type HistoryEvent,
+  type JournalReader,
 } from "./index.ts";
 
 const databases: DatabaseSync[] = [];
@@ -15,29 +15,33 @@ afterEach(() => {
     database.close();
   }
 });
-function setup(events: IndexEvent[]) {
+function setup(events: HistoryEvent[]) {
   const database = new DatabaseSync(":memory:");
   databases.push(database);
   const store = new HistoryStore(database);
-  const read = vi.fn<JournalSource<IndexEvent>["read"]>(
-    async (after: number, limit: number) => ({
-      items: events.filter((event) => event.sequence > after).slice(0, limit),
+  const read = vi.fn<JournalReader>(async (after, limit) => {
+    const items = events
+      .filter((event) => event.sequence > after)
+      .slice(0, limit);
+    return {
+      items,
+      nextCursor: items.at(-1)?.sequence ?? after,
       watermark: events.length,
-    }),
-  );
-  const source: JournalSource<IndexEvent> = {
-    read,
-    project: (event) => event,
-  };
-  return { history: new History(store, source), store, read };
+    };
+  });
+  return { history: new History(store, read), store, read };
 }
-function journal(sequence: number, text = "Orion report"): IndexEvent {
+function journal(sequence: number, text = "Orion report"): HistoryEvent {
   return {
     sequence,
     at: sequence,
-    kind: "ticket-report",
-    refs: ["ticket:k1", "work:7"],
-    text,
+    payload: {
+      kind: "ticket-report",
+      ticket: "k1",
+      key: `r${sequence}`,
+      workId: 7,
+      report: { state: "ready", summary: text, at: sequence },
+    },
   };
 }
 
@@ -70,7 +74,7 @@ describe("history journal service", () => {
     expect(await history.read(2)).toEqual({ found: false });
     expect((await history.page(0, 1)).items[0]).toMatchObject({
       event: "history:1",
-      refs: ["ticket:k1", "work:7"],
+      refs: ["ticket:k1", "report:k1:r1", "work:7"],
     });
     await history.close();
   });

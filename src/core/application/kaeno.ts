@@ -34,8 +34,7 @@ import {
   HistoryStore,
   HISTORY_TOOLS,
   historyExtension,
-  journalSource,
-  type HistoryEvent,
+  journalReader,
 } from "../history/index.ts";
 import { defineDelivery, type ChannelRoute } from "../outbox/index.ts";
 import {
@@ -59,7 +58,7 @@ import {
 export interface Kaeno {
   harness: Harness;
   router: Engine;
-  history: History<HistoryEvent>;
+  history: History;
   work: Work;
   /** Authoritative owning ticket, including WORK ancestry, in the caller's transaction. */
   ticketOf(tx: Tx, conversation: ConversationId): Promise<string | undefined>;
@@ -265,7 +264,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   });
   const history = new History(
     new HistoryStore(options.history),
-    journalSource(reference.getHarness),
+    journalReader(reference.getHarness),
   );
   const workEnvironment = workOptions.environment;
   const routerExtension = defineExtension({

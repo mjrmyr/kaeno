@@ -11,7 +11,8 @@ import {
   appendHistory,
   History,
   HistoryStore,
-  journalSource,
+  indexEventOf,
+  journalReader,
 } from "../../src/core/history/index.ts";
 
 it("projects public journal records, survives both databases reopening, and never scans unrelated documents", async () => {
@@ -25,8 +26,8 @@ it("projects public journal records, survives both databases reopening, and neve
   }
   let harness = await open();
   let database = new DatabaseSync(join(directory, "kaeno.sqlite"));
-  const source = journalSource(() => harness);
-  let history = new History(new HistoryStore(database), source);
+  const journal = journalReader(() => harness);
+  let history = new History(new HistoryStore(database), journal);
   try {
     const UnrelatedDoc = defineDoc({
       kind: "test.private-memory-transcript",
@@ -79,7 +80,7 @@ it("projects public journal records, survives both databases reopening, and neve
     await harness.close(context);
     harness = await open();
     database = new DatabaseSync(join(directory, "kaeno.sqlite"));
-    history = new History(new HistoryStore(database), source);
+    history = new History(new HistoryStore(database), journal);
     expect(history.status().applied).toBe(120);
     await harness.commit(async (tx) => {
       await appendHistory(tx, {
@@ -113,13 +114,13 @@ it("projects public journal records, survives both databases reopening, and neve
     database.close();
     database = new DatabaseSync(join(directory, "partial.sqlite"));
     const partial = new HistoryStore(database);
-    const batch = await source.read(0, 50);
-    partial.apply(batch.items.map(source.project), 50);
+    const batch = await journal(0, 50);
+    partial.apply(batch.items.map(indexEventOf), 50);
     database.close();
     await harness.close(context);
     harness = await open();
     database = new DatabaseSync(join(directory, "partial.sqlite"));
-    history = new History(new HistoryStore(database), source);
+    history = new History(new HistoryStore(database), journal);
     expect(history.status().applied).toBe(50);
     const resumed = await history.search({ query: "Orion", limit: 50 });
     expect(resumed.status).toMatchObject({ applied: 121, lag: 0 });

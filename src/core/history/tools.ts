@@ -19,7 +19,7 @@ function result(value: unknown) {
   };
 }
 
-export function historyExtension<Event>(history: History<Event>): Extension {
+export function historyExtension(history: History): Extension {
   return defineExtension({
     name: HISTORY_EXTENSION,
     tools: [

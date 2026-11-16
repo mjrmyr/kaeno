@@ -18,7 +18,7 @@ import {
   appendHistory,
   History,
   HistoryStore,
-  journalSource,
+  journalReader,
   readHistory,
 } from "../../src/core/history/index.ts";
 import { Engine, TicketDoc } from "../../src/core/router/index.ts";
@@ -169,7 +169,7 @@ it("does not reuse Assignment identities after cache trimming", async () => {
     }, context);
     const history = new History(
       new HistoryStore(new DatabaseSync(":memory:")),
-      journalSource(() => harness),
+      journalReader(() => harness),
     );
     await history.catchUp();
     async function kinds(ref: string): Promise<string[]> {
