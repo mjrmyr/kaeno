@@ -149,11 +149,6 @@ models.setProvider(openrouterProvider());
 const telegram = await loadTelegram(process.env);
 let webhooks = await loadWebhooks(process.env);
 if (github.webhooks) {
-  if (webhooks?.sources.some((source) => source.name === "github")) {
-    throw new Error(
-      "Configure GitHub conversation webhooks only in KAENO_GITHUB_CONFIG, not also in KAENO_WEBHOOKS_CONFIG",
-    );
-  }
   if (webhooks && webhooks.port !== github.webhooks.port) {
     throw new Error("GitHub and generic webhook listener ports must match");
   }

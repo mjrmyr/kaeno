@@ -203,6 +203,7 @@ it("configures GitHub through role policy without agent profiles", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-github-config-"));
   try {
     await writeFile(join(directory, "app.pem"), privateKey, { mode: 0o600 });
+    await writeFile(join(directory, "hook.secret"), "s".repeat(32));
     const path = join(directory, "github.json");
     await writeFile(
       path,
@@ -210,6 +211,14 @@ it("configures GitHub through role policy without agent profiles", async () => {
         appId: "123",
         privateKeyFile: "app.pem",
         installationId,
+        conversation: {
+          ownerId: 7,
+          botId: 42,
+          botLogin: "kaeno[bot]",
+          repositoryIds: [34],
+          webhookSecretFile: "hook.secret",
+          port: 8080,
+        },
       }),
     );
     const github = await loadGitHubConfiguration(path);

@@ -1,13 +1,12 @@
 import { z } from "zod";
 import {
+  rejectWebhook,
   signed,
-  WebhookUnauthorized,
   type WebhookAdapter,
   type WebhookEvent,
-} from "./webhooks.ts";
+} from "../webhooks/index.ts";
 
-/** GitHub's own CI reports as this actor, so trust can name it like any other account. */
-export const GITHUB_ACTIONS = "github-actions";
+const GITHUB_ACTIONS = "github-actions";
 
 type Reported = Omit<WebhookEvent, "id">;
 
@@ -245,17 +244,11 @@ const DESCRIBERS = new Map([
   ["workflow_run", describeWorkflow],
 ]);
 
-/**
- * GitHub's webhook deliveries, signed by GitHub with `X-Hub-Signature-256`. Threads are `<owner>/<repo>#<number>`,
- * shared by an issue or pull request and its comments, reviews and CI runs. The actor is the GitHub account
- * that acted, so a push to a pull request is attributed to whoever pushed, not to the commit's author.
- * Events by `self`, the account Kaeno itself acts as, are dropped: Kaeno already knows what it did.
- */
-export function githubAdapter(secret: string, self?: string): WebhookAdapter {
+export function githubAdapter(secret: string): WebhookAdapter {
   return {
     read(headers, body) {
       if (!signed(headers["x-hub-signature-256"], secret, body)) {
-        throw new WebhookUnauthorized("Invalid signature");
+        rejectWebhook("Invalid signature");
       }
       const id = z
         .string()
@@ -265,10 +258,7 @@ export function githubAdapter(secret: string, self?: string): WebhookAdapter {
         z.string().parse(headers["x-github-event"]),
       );
       const event = describe?.(JSON.parse(body.toString("utf8"))) ?? null;
-      if (!event || event.actor === self) {
-        return null;
-      }
-      return { id, ...event };
+      return event ? { id, ...event } : null;
     },
   };
 }

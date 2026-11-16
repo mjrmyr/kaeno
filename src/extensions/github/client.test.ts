@@ -184,52 +184,6 @@ it.each([{ state: "closed" }, { base: { ref: "other" } }])(
   },
 );
 
-it("finds a prior comment on later pages without posting again", async () => {
-  const marker = "<!-- kaeno-comment:invocation -->";
-  const comment = {
-    id: 1,
-    html_url: "https://github.com/owner/private/pull/12#issuecomment-1",
-    body: "Other comment",
-  };
-  const { client, fetch } = setup((url, init) => {
-    expect(init?.method).toBe("GET");
-    if (url.pathname.endsWith("/pulls/12")) {
-      return Response.json({
-        ...pull,
-        title: "Changes",
-        merged: false,
-        head: { ref: "work", sha: "a".repeat(40), repo: repository },
-        base: { ref: "main", sha: "b".repeat(40), repo: repository },
-      });
-    }
-    if (url.searchParams.get("page") === "1") {
-      return Response.json(
-        Array.from({ length: 100 }, (_, index) => ({
-          ...comment,
-          id: index + 1,
-        })),
-      );
-    }
-    return Response.json([
-      { ...comment, id: 101, body: `Already posted\n\n${marker}` },
-    ]);
-  });
-  expect(
-    await client.comment("host-token", repository, 12, "Retry", marker),
-  ).toMatchObject({ id: 101 });
-  expect(fetch).toHaveBeenCalledTimes(3);
-});
-
-it("does not post an issue comment when the target is not an accessible pull request", async () => {
-  const { client, fetch } = setup(
-    () => new Response("private error", { status: 404 }),
-  );
-  await expect(
-    client.comment("host-token", repository, 12, "Reply", "marker"),
-  ).rejects.toThrow("HTTP 404");
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
-
 it("conversation reconciliation ignores outsider marker copies and never recreates an uncertain send", async () => {
   const marker = "<!-- test-operation -->";
   const beforeCreate = vi.fn<() => Promise<void>>(async () => {});

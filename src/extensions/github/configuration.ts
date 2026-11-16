@@ -29,7 +29,7 @@ const configSchema = z
     appId: z.string().regex(/^\d+$/),
     privateKeyFile: z.string().min(1),
     installationId: id,
-    conversation: conversationSchema.optional(),
+    conversation: conversationSchema,
   })
   .strict();
 
@@ -44,7 +44,7 @@ export interface GitHubConversationConfiguration {
   transport: ConversationTransport;
 }
 export type ConfiguredGitHub = AgentExtension & {
-  conversation?: GitHubConversationConfiguration;
+  conversation: GitHubConversationConfiguration;
 };
 
 /** Optional owner-controlled CLI composition. No core or Markdown GitHub configuration. */
@@ -63,11 +63,7 @@ export async function loadGitHubConfiguration(
     appId: config.appId,
     privateKey,
     installationId: config.installationId,
-    conversation: config.conversation !== undefined,
   });
-  if (!config.conversation) {
-    return extension;
-  }
   const { webhookSecretFile, ...conversation } = config.conversation;
   const secret = (
     await readFile(resolve(dirname(absolute), webhookSecretFile), "utf8")

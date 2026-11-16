@@ -332,49 +332,6 @@ export class GitHubClient {
     }
   }
 
-  /** Reconcile a lost POST response using an invocation-specific marker before posting again. */
-  async comment(
-    token: string,
-    repository: GitHubRepository,
-    number: number,
-    body: string,
-    marker: string,
-    signal?: AbortSignal,
-  ): Promise<{ id: number; html_url: string }> {
-    // Issue comments share this endpoint; verify the target really is a pull request.
-    await this.pull(token, repository, number, signal);
-    const schema = z.object({
-      id: z.number().int().positive(),
-      html_url: z.string().url(),
-      body: z.string().nullish(),
-    });
-    const path = `/repos/${repository.full_name}/issues/${number}/comments`;
-    for (let page = 1; ; page++) {
-      const comments = z
-        .array(schema)
-        .parse(
-          await this.request(
-            `${path}?per_page=100&page=${page}`,
-            token,
-            signal,
-          ),
-        );
-      const existing = comments.find((comment) =>
-        comment.body?.endsWith(marker),
-      );
-      if (existing) {
-        return { id: existing.id, html_url: existing.html_url };
-      }
-      if (comments.length < 100) {
-        break;
-      }
-    }
-    const created = schema.parse(
-      await this.request(path, token, signal, { body: `${body}\n\n${marker}` }),
-    );
-    return { id: created.id, html_url: created.html_url };
-  }
-
   /** Reconcile by marker, numeric bot author and discussion; only then create, announced by `beforeCreate`. */
   async conversationComment(
     token: string,

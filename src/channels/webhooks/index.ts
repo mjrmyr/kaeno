@@ -2,6 +2,7 @@ export {
   authorityOf,
   rejectWebhook,
   genericAdapter,
+  signed,
   WebhookServer,
   WebhookUnauthorized,
 } from "./webhooks.ts";
@@ -11,5 +12,4 @@ export type {
   WebhookSource,
   WebhookTrust,
 } from "./webhooks.ts";
-export { GITHUB_ACTIONS, githubAdapter } from "./github.ts";
 export { loadWebhooks } from "./configuration.ts";

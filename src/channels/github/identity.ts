@@ -1,9 +1,6 @@
 import { z } from "zod";
-import {
-  githubAdapter,
-  rejectWebhook,
-  type WebhookAdapter,
-} from "../webhooks/index.ts";
+import { rejectWebhook, type WebhookAdapter } from "../webhooks/index.ts";
+import { githubAdapter } from "./events.ts";
 import { githubTargetSchema, type GitHubTarget } from "./ports.ts";
 
 const id = z.number().int().positive().safe();

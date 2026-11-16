@@ -14,9 +14,6 @@ export async function loadGitHub(path?: string): Promise<{
     return { extension: githubExtension() };
   }
   const extension = await loadGitHubConfiguration(path);
-  if (!extension.conversation) {
-    return { extension };
-  }
   const { githubChannel } = await import("../../channels/github/index.ts");
   const channel = githubChannel(extension.conversation);
   return {

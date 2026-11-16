@@ -78,13 +78,8 @@ const checkoutSchema = z.object({
   fetched: commitSchema.optional(),
   pending: intentSchema.optional(),
 });
-const commentIntentSchema = z.object({
-  key: z.string().uuid(),
-  body: z.string(),
-});
 const stateSchema = z.object({
   checkouts: z.record(z.string(), checkoutSchema),
-  pendingComments: z.record(z.string(), commentIntentSchema).optional(),
 });
 const Workspace = defineDoc<JsonObject>({
   kind: "kaeno.github-workspace",
@@ -119,8 +114,6 @@ export interface GitHubExtensionOptions {
   privateKey: string;
   installationId: number;
   fetch?: typeof globalThis.fetch;
-  /** The router speaks on GitHub through the conversation channel; workers get no comment tool. */
-  conversation?: boolean;
   /** Host-side repository transport; default is authenticated Git over HTTPS. */
   transport?: RepositoryTransport;
 }
@@ -463,66 +456,6 @@ export function githubExtension(
       });
     },
   });
-  const comment = defineTool({
-    name: "github_comment",
-    description:
-      "Post a reply or update on a GitHub pull request. Use this to respond on the PR after addressing review feedback. Does not submit a review or merge the PR.",
-    parameters: Type.Object({
-      repository: Type.Integer({ minimum: 1 }),
-      pullRequest: Type.Integer({ minimum: 1 }),
-      body: Type.String({ minLength: 1, maxLength: 60_000 }),
-    }),
-    replay: "safe",
-    executionMode: "sequential",
-    execute: async (args, api, context) => {
-      const token = await tokenFor(api, context, args.repository);
-      const repository = await client.repository(
-        token,
-        args.repository,
-        context.abortSignal,
-      );
-      const target = `${args.repository}:${args.pullRequest}`;
-      const state = stateSchema.parse(
-        (await api.snapshot(Workspace, api.conversationId, context)) ?? {
-          checkouts: {},
-        },
-      );
-      const saved = await api.memo("github-comment", context);
-      const intent = commentIntentSchema.parse(
-        saved ??
-          (await api.memo(
-            "github-comment",
-            state.pendingComments?.[target] ?? {
-              key: randomUUID(),
-              body: args.body,
-            },
-            context,
-          )),
-      );
-      await api.commit(async (tx) => {
-        const doc = await tx.doc(Workspace, api.conversationId);
-        const current = stateSchema.parse(doc);
-        doc.pendingComments = { ...current.pendingComments, [target]: intent };
-      }, context);
-      const result = await client.comment(
-        token,
-        repository,
-        args.pullRequest,
-        intent.body,
-        `<!-- kaeno-comment:${intent.key} -->`,
-        context.abortSignal,
-      );
-      await api.commit(async (tx) => {
-        const doc = await tx.doc(Workspace, api.conversationId);
-        const current = stateSchema.parse(doc);
-        const pending = current.pendingComments ?? {};
-        delete pending[target];
-        doc.pendingComments = pending;
-      }, context);
-      return text(result);
-    },
-  });
-
   const publish = defineTool({
     name: GITHUB_TOOLS[2],
     description:
@@ -704,7 +637,7 @@ export function githubExtension(
         thread,
         following,
         draft: false,
-        note: `Published the saved snapshot, ready for review. Edits made after a failed publish require another publish call. Ticket workers automatically follow this PR; ${options.conversation ? "report to Kaeno, which replies on GitHub" : "use github_comment to reply on GitHub"}.`,
+        note: "Published the saved snapshot, ready for review. Edits made after a failed publish require another publish call. Ticket workers automatically follow this PR; report to Kaeno, which replies on GitHub.",
       });
     },
   });
@@ -731,7 +664,6 @@ export function githubExtension(
           checkout,
           publish,
           fetchWork,
-          ...(options.conversation ? [] : [comment]),
           ...githubReadTools(client, tokenFor),
         ],
         sections: [

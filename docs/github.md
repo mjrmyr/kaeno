@@ -1,20 +1,21 @@
 # GitHub App extension
 
-The optional `src/extensions/github` extension lets a worker discover private repositories, check out code in its existing execution environment, inspect pull request/CI diagnostics, and propose changes through a ready-for-review pull request. GitHub is not a core service or an agent-definition field. Other platforms can supply independent native extensions using the same composition seam.
+The optional `src/extensions/github` extension lets a worker discover private repositories, check out code in its existing execution environment, inspect pull request/CI diagnostics, and propose changes through a ready-for-review pull request. Its companion channel, `src/channels/github`, makes GitHub a [conversation](#conversation-on-github): the owner requests and steers work in issues and reviews, and Kaeno answers there. GitHub is not a core service or an agent-definition field. Other platforms can supply independent native extensions using the same composition seam.
 
 ## Owner setup
 
 1. Create a GitHub App with these repository permissions:
    - **Contents: read and write**
+   - **Issues: read and write**
    - **Pull requests: read and write**
    - **Checks: read-only**
    - **Actions: read-only**
    - **Commit statuses: read-only**
    - **Metadata: read-only** (automatic)
 
-   The diagnostic tools require **Pull requests: read**, **Checks: read**, **Actions: read**, **Commit statuses: read**, and **Metadata: read**; existing checkout uses Contents access. Retain Contents/Pull requests write only for the existing publishing workflow. No Workflows write permission is needed for these reads. After changing App permissions, approve the installation's updated permission request on GitHub. No additional Kaeno config keys or credentials are needed.
+   The diagnostic tools require **Pull requests: read**, **Checks: read**, **Actions: read**, **Commit statuses: read**, and **Metadata: read**; existing checkout uses Contents access. Contents/Pull requests write are for publishing; Issues/Pull requests write let Kaeno reply in issue conversations and inline review discussions. No Workflows write permission is needed. After changing App permissions, approve the installation's updated permission request on GitHub.
 
-2. Webhooks are optional. Without them, the tools work as described here and Kaeno hears nothing from GitHub on its own. To let workers hear about reviews, comments, CI results and pushes on their pull requests, see [Events from GitHub](#events-from-github).
+2. Turn on the App's webhook as described in [Conversation on GitHub](#conversation-on-github).
 3. Install the app on **selected repositories**. Start with a disposable private test repository.
 4. Generate an RSA private key and store it on the Kaeno host, outside repositories and sandboxes, for example `~/.kaeno/github-app.pem`. Restrict its permissions to the host owner (`chmod 600`). Do not paste it into chat or commit it.
 5. Create an owner-controlled file such as `~/.kaeno/github.json`:
@@ -23,11 +24,19 @@ The optional `src/extensions/github` extension lets a worker discover private re
 {
   "appId": "123456",
   "privateKeyFile": "github-app.pem",
-  "installationId": 12345678
+  "installationId": 12345678,
+  "conversation": {
+    "ownerId": 123456,
+    "botId": 987654,
+    "botLogin": "kaeno-app[bot]",
+    "repositoryIds": [1410825200],
+    "webhookSecretFile": "github-webhook.secret",
+    "port": 8080
+  }
 }
 ```
 
-`appId` is the numeric App ID, not the client ID. `installationId` identifies your installation. `privateKeyFile` resolves relative to this configuration file.
+`appId` is the numeric App ID, not the client ID. `installationId` identifies your installation. `privateKeyFile` and `webhookSecretFile` resolve relative to this configuration file. The `conversation` block is required; see [Conversation on GitHub](#conversation-on-github).
 
 GitHub is the source of truth for accessible repositories and permissions. There are no local permission lists or per-agent repository policies. Root and nested generic workers use the same installation. GitHub tools are worker defaults when configured; Kaeno itself remains a router without execution tools. Embedders may narrow worker-role defaults and availability for discovery/checkout-only use.
 
@@ -41,7 +50,7 @@ description: Implement and test changes in authorized repositories.
 
 Discover the requested repository, check it out, make the change, and run relevant
 checks. Publish a ready-for-review PR and report its URL and verification evidence.
-When review feedback wakes you, address it and reply on the PR with github_comment.
+When review feedback wakes you, address it, publish again and report what changed.
 ```
 
 Add `skills: [your-engineering-skill]` if you have installed an engineering workflow skill. Skills provide instructions, not permissions. Explicit tool lists remain exact; include WORK tools such as `start_work` and `message_parent` if this worker needs them.
@@ -57,7 +66,7 @@ Git must be installed on both the host and worker image. The provided Dockerfile
 
 The owner configuration is loaded at startup, not watched. The CLI explicitly permits and defaults GitHub contributions for both roles. Agents that actually select GitHub contributions receive the extension-owned installation binding; an explicit empty tool list with no GitHub skills receives none. Already-admitted work retains its frozen bindings and tools. Start new work to pick up newly enabled capabilities. Revoke installation access, repository access, or permissions on GitHub to deny subsequent operations for saved work too. Changing the configured installation does not silently redirect saved work to another installation: mismatched saved bindings fail recovery closed.
 
-Leaving `KAENO_GITHUB_CONFIG` unset installs no GitHub tools and needs no GitHub secrets. Removing the entire extension while saved conversations depend on it fails recovery closed. Old version-1 GitHub bindings are intentionally unsupported rather than automatically broadening their previously restricted access. Back up and explicitly migrate existing bound data, or use a fresh development database, before adopting this binding change.
+Leaving `KAENO_GITHUB_CONFIG` unset installs no GitHub tools, no GitHub channel and needs no GitHub secrets. Removing the entire extension while saved conversations depend on it fails recovery closed. Old version-1 GitHub bindings are intentionally unsupported rather than automatically broadening their previously restricted access. Back up and explicitly migrate existing bound data, or use a fresh development database, before adopting this binding change.
 
 The assistant receives the capability too. Set an explicit `tools` list containing only `github_list_repositories` (plus any other desired assistant tools) if it should only discover projects before delegating. Otherwise it can delegate by project name and let the worker discover the repository. Mention authorized-repository work in the worker's description so Kaeno can choose it.
 
@@ -66,7 +75,6 @@ The assistant receives the capability too. Set an explicit `tools` list containi
 - `github_list_repositories {}` returns IDs, current names, and default branches for repositories currently accessible to the installation.
 - `github_checkout { repository, branch? }` prepares one branch per repository in the existing worker environment. It returns the absolute checkout path and initial commit SHA. Repeated calls do not reset files. A different branch needs new work.
 - `github_publish { repository, title, body }` snapshots tracked and non-ignored local files, preserving binary files, deletions, executable bits, and symlinks. It publishes a work-specific branch and creates or reuses its ready-for-review PR, converting an existing draft to ready. It does not run tests or move local HEAD. When the caller is a ticket worker, publishing atomically subscribes its ticket to the PR thread alongside recording publish completion. The result includes `thread`, `following`, and `draft: false`; `following` is false for conversations outside a ticket.
-- `github_comment { repository, pullRequest, body }` posts a top-level PR comment, for example a reply describing how review feedback was addressed. It does not submit a review or an inline review reply. Router calls require owner basis like other write tools; worker calls use the existing frozen tool selection and installation assignment. Ordinary final answers still report through Kaeno, not GitHub.
 - `github_fetch { repository }` fetches the existing work branch into `refs/remotes/kaeno/work`, returning its SHA and checkout path. It does not change HEAD, the index or working files, and does not fetch the PR's base branch. The worker integrates changes using ordinary Git commands; publishing requires the fetched commit to be an ancestor of HEAD. GitHub credentials remain on the host.
 
 ### Incorporating pushes to a work branch
@@ -139,8 +147,6 @@ Checkout saves its base SHA before materializing files. It stages a clone separa
 
 Publish saves an immutable intent before network writes. It uses a stable conversation/repository branch, checks the expected remote head, performs ordinary non-force Git pushes, and reconciles an existing PR before creating another. A lost response after pushing or creating a PR can be retried, including after restart. A retry completes the saved snapshot: edits made since that attempt need another publish call. The expected remote head is the last published commit, or the fetched head after the worker integrates it. Unexpected updates are rejected until explicitly fetched and integrated. Closed work PRs and PRs with a different base are rejected before updating their branch; start new work for another proposal. Ready-for-review work PRs remain publishable. Existing drafts are marked ready through GitHub's GraphQL mutation; failed conversion leaves publication incomplete and retryable.
 
-Comments save an immutable pending intent before sending. A hidden invocation-specific HTML marker lets a retry reconcile a posted comment after response loss, including a fresh tool call after restart. Retrying a failed comment for the same repository/PR completes the saved body, not new text passed with the retry; use another call afterward for a different reply. This reconciliation assumes GitHub exposes the posted comment and its marker remains intact; it is not a cross-system exactly-once guarantee. Comment listing is paginated and all authentication remains on the host.
-
 Fetch pins its SHA in the invocation memo before importing objects. Recovery fetches that exact commit and repeats the import without changing workspace files. The fetched SHA is saved with the existing conversation-owned checkout, so publishing after a restart uses the same expected head. Unfinished merges/rebases and unmerged index entries cannot be published.
 
 These are external side effects, not SQLite transactions. GitHub access or PR changes can race an already-authorized in-flight request. There is no claim of exactly-once execution across external systems. **Idempotent operations** provide stable intent and reconciliation instead.
@@ -156,47 +162,6 @@ V1 deliberately excludes:
 - Windows host support for this adapter (Git configuration uses `/dev/null`).
 
 The extension requires supported, patched host/worker Git versions. Git bundles are untrusted input; credentials never enter the worker, but host Git still parses objects supplied by it. Repository isolation does not make repository code or native extensions trusted.
-
-## Events from GitHub
-
-Kaeno's webhook channel has a `github` source kind (`src/channels/webhooks/github.ts`). It needs Kaeno's webhook listener to be reachable from GitHub, for example through Tailscale Funnel.
-
-1. In the App settings, turn on **Webhook**, set the URL to `https://<public host>/hooks/github`, and set a secret of at least 32 characters (`openssl rand -hex 32`). Choose content type `application/json` if asked; App webhooks always send JSON.
-2. Under **Subscribe to events**, select **Pull request**, **Pull request review**, **Pull request review comment**, **Issue comment**, **Issues** and **Workflow run**. Workflow runs need **Actions: read-only**, which the diagnostic tools already ask for. Approve the installation's updated permission request.
-3. Add the source to `KAENO_WEBHOOKS_CONFIG`, with the secret in a file next to it:
-
-   ```json
-   {
-     "name": "github",
-     "kind": "github",
-     "secretFile": "github.secret",
-     "self": "<app-slug>[bot]",
-     "trust": { "actors": ["<your-login>", "github-actions"] }
-   }
-   ```
-
-   The source must be named `github`. `self` is the account Kaeno acts as on GitHub: the App's bot login, shown as the author of its pull requests. `trust` lists the GitHub accounts whose activity may reach workers. CI results report as the actor `github-actions`.
-
-Kaeno checks GitHub's `X-Hub-Signature-256` signature and uses `X-GitHub-Delivery` to skip redeliveries. It turns these deliveries into events on the thread `github:<owner>/<repo>#<number>`:
-
-| Delivery                              | Actions                                                                                             | Actor            | Notes                                                             |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------- |
-| Pull request                          | opened, reopened, ready for review, converted to draft, pushed to (`synchronize`), closed or merged | Who acted        | Closing or merging ends every ticket's subscription to the thread |
-| Issues                                | opened, reopened, closed                                                                            | Who acted        | Closing ends subscriptions                                        |
-| Issue comment, review, review comment | created or submitted                                                                                | Who wrote it     | Full bodies are kept; `recall` reads them in windows              |
-| Workflow run                          | completed, for runs that belong to pull requests                                                    | `github-actions` | One event on every pull request the run belongs to                |
-
-Anything else, including GitHub's `ping`, is acknowledged and ignored. So are events by `self`: a worker isn't woken by its own pushes and comments.
-
-A push is attributed to the GitHub account that pushed it, as reported by GitHub, not to the commit's author, which anyone can set. The owner pushing to a worker's pull request is a trusted account and wakes the worker; a stranger's push is only recorded and never reaches it.
-
-`github_publish` returns the pull request's `thread` and automatically follows it for the publishing ticket. No separate model-selected `follow_thread` call is required. Trusted events wake the idle ticket, with the limits in [who can reach a worker](routing.md#who-can-reach-a-worker). `follow_thread` is still available for other dependencies, and `unsubscribe_thread` opts out. Republishing follows the work PR again.
-
-The subscription is established after GitHub confirms the PR and in the same durable transaction as local publish completion. Remote writes and SQLite are not one transaction: an event arriving before that subscription commits can still reach the router instead. This does not change core's owner-authority checks for accepting or attaching unsolicited system events.
-
-Without [conversation mode](#conversation-on-github), use `github_comment` to reply on GitHub after addressing feedback. The bot's resulting webhook is ignored by `self`, preventing self-wake loops. Newly admitted work gets the comment tool through default composition; saved work retains its frozen selection. Existing tickets are not retroactively subscribed merely by upgrading: their next successful publish establishes the subscription, or their worker can explicitly follow the thread.
-
-After someone else pushes to the work branch, the worker can call `github_fetch`, integrate the fetched ref using its coding tools, and publish on top of it. See [incorporating pushes](#incorporating-pushes-to-a-work-branch). The webhook only delivers the notification; it never mutates the worker's workspace.
 
 ## Ticket-owned publications
 
@@ -236,35 +201,34 @@ Without App configuration, install `githubExtension()` (no arguments) in the sam
 
 ## Conversation on GitHub
 
-With conversation mode, GitHub is a channel like Telegram: the owner can request work in an issue or pull request, steer it in a review, and hear back in the exact discussion, while workers stay silent and report to the router. Add `conversation` to `KAENO_GITHUB_CONFIG` (paths are relative to that file):
+GitHub is a channel like Telegram: the owner requests work in an issue or pull request, steers it in a review, and hears back in the exact discussion. Workers have no GitHub comment tool; they report to the router, which replies on GitHub.
 
-```json
-{
-  "appId": "123",
-  "privateKeyFile": "github-app.pem",
-  "installationId": 456,
-  "conversation": {
-    "ownerId": 123456,
-    "botId": 987654,
-    "botLogin": "kaeno-app[bot]",
-    "repositoryIds": [1410825200],
-    "webhookSecretFile": "github-webhook.secret",
-    "port": 8080
-  }
-}
-```
+1. In the App settings, turn on **Webhook**, set the URL to `https://<public host>/hooks/github`, and set a secret of at least 32 characters (`openssl rand -hex 32`) stored in `webhookSecretFile`. Choose content type `application/json` if asked. The listener must be reachable from GitHub, for example through Tailscale Funnel.
+2. Under **Subscribe to events**, select **Issues**, **Issue comment**, **Pull request**, **Pull request review**, **Pull request review comment** and **Workflow run**. Approve the installation's updated permission request.
+3. Fill in `conversation` in `KAENO_GITHUB_CONFIG` (see [owner setup](#owner-setup)). `ownerId` is the owner's numeric GitHub user ID and `botId` the App bot's numeric user ID (`https://api.github.com/users/<login>`); `botLogin` is the name the owner mentions. `repositoryIds` lists the repositories Kaeno converses in.
 
-`ownerId` is the owner's numeric GitHub user ID and `botId` the App bot's numeric user ID (`https://api.github.com/users/<login>`); `botLogin` is the name the owner mentions. The secret must have at least 32 characters. GitHub delivers to `POST /hooks/github` on `port`. This replaces the `github` source in `KAENO_WEBHOOKS_CONFIG`: configuring both fails at startup, and other webhook sources must use the same port.
+GitHub delivers to `POST /hooks/github` on `port`. Kaeno serves it on the same listener as `KAENO_WEBHOOKS_CONFIG`, so when both are set their ports must match; the name `github` is reserved there.
 
-**Identity.** Authority comes from signed numeric IDs, never logins or prose. Events from other installations or repositories outside `repositoryIds` are rejected. The owner's sender and content author must both be the owner's user ID. An owner comment, review or new issue/PR that mentions `@<botLogin>` is an owner request; any owner comment on a thread a ticket follows steers that ticket without a mention. Other owner activity and every other account stay `authority: none` and reach the router as candidates, which it ignores unless a preference asks for them. Completed workflow runs associated with a followed PR wake its tickets as system events, at most once per run attempt; CI for threads nobody follows is dropped. Events by `botId` are echoes and are ignored. Edits and deletions are ignored, so a late edit never replays as a new command.
+Kaeno checks GitHub's `X-Hub-Signature-256` signature and uses `X-GitHub-Delivery` to skip redeliveries. It turns these deliveries into events on the thread `github:<owner>/<repo>#<number>`:
+
+| Delivery                              | Actions                                                                                             | Notes                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Pull request                          | opened, reopened, ready for review, converted to draft, pushed to (`synchronize`), closed or merged | Closing or merging ends every ticket's subscription and aborts its run    |
+| Issues                                | opened, reopened, closed                                                                            | Closing ends subscriptions                                                |
+| Issue comment, review, review comment | created or submitted                                                                                | Full bodies are kept; `recall` reads them in windows                      |
+| Workflow run                          | completed, for runs that belong to pull requests                                                    | One system event on every followed pull request, at most once per attempt |
+
+Anything else, including GitHub's `ping`, is acknowledged and ignored.
+
+**Identity.** Authority comes from signed numeric IDs, never logins or prose. Events from other installations or repositories outside `repositoryIds` are rejected. The owner's sender and content author must both be the owner's user ID. An owner comment, review or new issue/PR that mentions `@<botLogin>` is an owner request; any owner comment on a thread a ticket follows steers that ticket without a mention. Other owner activity and every other account stay `authority: none` and reach the router as candidates, which it ignores unless a preference asks for them. Completed workflow runs associated with a followed PR wake its tickets as system events; CI for threads nobody follows is dropped. Events by `botId` are echoes and are ignored. Edits and deletions are ignored, so a late edit never replays as a new command.
+
+**Following.** `github_publish` returns the pull request's `thread` and automatically follows it for the publishing ticket, in the same durable transaction as local publish completion. Remote writes and SQLite are not one transaction: an event arriving before that subscription commits can still reach the router instead. `follow_thread` is still available for other dependencies, and `unsubscribe_thread` opts out. Republishing follows the work PR again. After someone else pushes to the work branch, the worker can call `github_fetch`, integrate the fetched ref and publish on top of it; see [incorporating pushes](#incorporating-pushes-to-a-work-branch). The webhook never mutates the worker's workspace.
 
 **Context.** The trigger keeps the full body, inline review commit and diff hunk, and the verified metadata; `recall` reads past 4,000 characters. Repository names are pinned to numeric IDs on first sight: a renamed repository keeps its original thread names, and a pinned name reused by another repository is rejected until migrated by hand.
 
-**Replies.** An owner request carries its exact destination as its route: the issue or PR conversation for comments, reviews and new issues/PRs, or a reply to the root of the inline review discussion. Ticket replies go to the latest owner message the ticket received, so a review comment gets its answer in that review thread; CI and other system events never move it. There is no double-post to other channels. Conversation mode removes `github_comment` from workers.
+**Replies.** An owner request carries its exact destination as its route: the issue or PR conversation for comments, reviews and new issues/PRs, or a reply to the root of the inline review discussion. Ticket replies go to the latest owner message the ticket received, so a review comment gets its answer in that review thread; CI and other system events never move it. There is no double-post to other channels.
 
 **Delivery.** Every outbox send has a stable operation ID. The channel saves body and target immutably per ID, lists the destination for a comment by the bot's numeric ID carrying the operation's marker, and only then creates one. Just before creating, it marks the send uncertain; after that, retries and restarts only reconcile and never create again, so a lost response cannot produce a duplicate but may need manual reconciliation (the outbox records the failure). A failure before creation retries normally. Each send revalidates installation access to the repository by ID. Run one Kaeno host per database.
-
-**App permissions and events.** Issues **read and write** (issue conversations), Pull requests **read and write** (inline replies and publishing), Metadata **read**, plus the existing permissions of the selected tools. Subscribe to **Issues**, **Issue comment**, **Pull request**, **Pull request review**, **Pull request review comment** and, for CI wake-ups, **Workflow run**.
 
 ## Verification
 

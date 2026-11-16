@@ -99,7 +99,7 @@ sig=$(printf %s "$body" | node -e 'const { readFileSync } = require("node:fs"); 
 curl -X POST localhost:8081/hooks/homelab -H "X-Kaeno-Signature-256: sha256=$sig" -d "$body"
 ```
 
-A `github` source takes GitHub's own webhook deliveries for pull requests, reviews, comments, issues and CI runs; see [Events from GitHub](docs/github.md#events-from-github). With [conversation mode](docs/github.md#conversation-on-github) in `KAENO_GITHUB_CONFIG` instead, GitHub becomes a channel: verified owner mentions request work, review comments steer it, and Kaeno replies in the exact issue or review discussion.
+GitHub is not a webhook source but a channel of its own, configured in `KAENO_GITHUB_CONFIG` and served at `/hooks/github` on the same listener; see [Conversation on GitHub](docs/github.md#conversation-on-github).
 
 `trust` decides who counts as one of your systems: `"all"` for a source only you send to, or `{ "actors": [...] }` for a source that also relays other people's events. Your systems' events reach and wake the tickets following their thread (`homelab:backups`), labelled as data: they grant nothing and answer no question. Anyone else's never reach a worker. `id` deduplicates redeliveries; `"closes": true` ends every ticket's subscription to the thread after delivering the event. See [who can reach a worker](docs/routing.md#who-can-reach-a-worker).
 
@@ -113,7 +113,7 @@ Native extensions are trusted process code, fixed before the harness opens. Ther
 
 ## Private repository work
 
-The optional [GitHub App extension](docs/github.md) gives all agents installation-wide repository discovery, credential-free sandbox checkout, and draft-PR publishing. Configure `KAENO_GITHUB_CONFIG` with an owner-controlled App/installation file; GitHub tools become worker defaults through host role policy; no GitHub credentials are needed when the extension is disabled. GitHub controls repository access and permissions, with no duplicated per-agent policies. Other platforms can supply independent extensions through the same tool/binding/prompt-section composition.
+The optional [GitHub App extension](docs/github.md) gives all agents installation-wide repository discovery, credential-free sandbox checkout, and ready-for-review PR publishing, and makes GitHub a conversation channel: verified owner mentions request work, review comments steer it, and Kaeno replies in the exact issue or review discussion. Configure `KAENO_GITHUB_CONFIG` with an owner-controlled App/installation file; GitHub tools become worker defaults through host role policy; no GitHub credentials are needed when the extension is disabled. GitHub controls repository access and permissions, with no duplicated per-agent policies. Other platforms can supply independent extensions through the same tool/binding/prompt-section composition.
 
 ## Data directory
 

@@ -363,7 +363,7 @@ it("retries a failure before creation, then durably reconciles response loss aft
   }
 });
 
-it("host loadGitHub returns the real injected channel and removes direct worker comment registration in conversation mode", async () => {
+it("host loadGitHub requires the conversation block and returns the real injected channel", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-github-composition-"));
   try {
     const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
@@ -371,12 +371,13 @@ it("host loadGitHub returns the real injected channel and removes direct worker 
       .toString();
     await writeFile(join(directory, "app.pem"), privateKey);
     await writeFile(join(directory, "hook.secret"), secret);
+    const app = { appId: "123", privateKeyFile: "app.pem", installationId: 10 };
+    await writeFile(join(directory, "config.json"), JSON.stringify(app));
+    await expect(loadGitHub(join(directory, "config.json"))).rejects.toThrow();
     await writeFile(
       join(directory, "config.json"),
       JSON.stringify({
-        appId: "123",
-        privateKeyFile: "app.pem",
-        installationId: 10,
+        ...app,
         conversation: {
           ownerId: 7,
           botId: 42,
@@ -390,9 +391,6 @@ it("host loadGitHub returns the real injected channel and removes direct worker 
     const composed = await loadGitHub(join(directory, "config.json"));
     expect(composed.channel?.delivery?.channel).toBe("github");
     expect(composed.webhooks?.source.name).toBe("github");
-    expect(
-      composed.extension.runtime?.durable.tools?.map((tool) => tool.name),
-    ).not.toContain("github_comment");
     expect(
       composed.extension.runtime?.durable.tools?.map((tool) => tool.name),
     ).toContain("github_publish");
@@ -933,6 +931,74 @@ it("fans verified workflow associations out only to the exact live native PR sub
     );
     expect(trigger.disposition?.tickets).not.toContain(tickets[2]);
   } finally {
+    await core.close();
+  }
+});
+
+it("ends the following tickets when a signed pull request closes", async () => {
+  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const core = await open(channel);
+  const server = new WebhookServer(core, [channel.source]).server;
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("No port");
+    }
+    const requested = await ingest(
+      core,
+      channel,
+      payload("@kaeno[bot] fix it"),
+      "close-request",
+    );
+    const ticket = await core.harness.commit(async (tx) => {
+      const id = await core.router.accept(tx, {
+        trigger: requested.id,
+        title: "Fix",
+        ack: "Working",
+      });
+      await core.router.follow(tx, id, "github:owner/private#12");
+      return id;
+    }, context);
+    const body = JSON.stringify({
+      action: "closed",
+      sender: user,
+      installation: { id: 10 },
+      repository: { id: 34, full_name: "owner/private" },
+      pull_request: {
+        number: 12,
+        title: "Fix",
+        html_url: "https://github.com/owner/private/pull/12",
+        merged: true,
+        user,
+        head: { ref: "kaeno/fix", sha: "a".repeat(40) },
+      },
+    });
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/hooks/github`,
+      {
+        method: "POST",
+        headers: {
+          "x-github-delivery": "close-1",
+          "x-github-event": "pull_request",
+          "x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+        },
+        body,
+      },
+    );
+    expect(response.status).toBe(202);
+    expect(await core.router.ticket(ticket, context)).toMatchObject({
+      status: "ended",
+      ended: { by: "host", reason: "thread github:owner/private#12 closed" },
+    });
+    expect(
+      (await core.router.thread("github:owner/private#12", context))
+        ?.subscribers,
+    ).toEqual([]);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
     await core.close();
   }
 });
