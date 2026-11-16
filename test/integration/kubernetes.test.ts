@@ -1335,6 +1335,73 @@ it("loads explicit configuration with relative token paths and uses the real HTT
   await loaded.environment.reconcile([], rig.harness, []);
 });
 
+it("frames PVC deletion bodies on the real HTTP transport so keep-alive requests stay in sync", async () => {
+  let api = fetch;
+  const received: {
+    method: string;
+    path: string;
+    contentLength: string | undefined;
+    body: string;
+    socket: number | undefined;
+  }[] = [];
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) {
+      chunks.push(chunk);
+    }
+    const body = Buffer.concat(chunks).toString("utf8");
+    received.push({
+      method: request.method ?? "",
+      path: request.url ?? "",
+      contentLength: request.headers["content-length"],
+      body,
+      socket: request.socket.remotePort,
+    });
+    const reply = await api(`http://cluster${request.url}`, {
+      method: request.method,
+      headers: { authorization: request.headers.authorization ?? "" },
+      body: body || undefined,
+    });
+    response.writeHead(reply.status, { "content-type": "application/json" });
+    response.end(await reply.text());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        server.closeAllConnections();
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  );
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Missing address");
+  }
+  const rig = await fixture({
+    api: `http://127.0.0.1:${address.port}`,
+    fetch: undefined,
+  });
+  api = rig.server.api;
+  const work = await rig.work();
+  await rig.environment.ensure(work, rig.harness, context);
+  const claim = [...rig.server.claims.values()][0];
+  await rig.environment.release(work, rig.harness);
+  expect(rig.server.claims.size).toBe(0);
+  const index = received.findIndex(
+    (request) =>
+      request.method === "DELETE" &&
+      request.path.endsWith(`persistentvolumeclaims/${claim.metadata.name}`),
+  );
+  const deletion = received[index];
+  expect(deletion.contentLength).toBe(String(Buffer.byteLength(deletion.body)));
+  expect(JSON.parse(deletion.body).preconditions.uid).toBe(claim.metadata.uid);
+  expect(received[index + 1]).toMatchObject({
+    method: "GET",
+    socket: deletion.socket,
+  });
+});
+
 it("reports startup cleanup errors without blocking recovery and retries on the periodic sweep", async () => {
   const error = new Error("cleanup API unavailable");
   const reconcile = vi
