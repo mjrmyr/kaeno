@@ -1,6 +1,7 @@
 export {
   parseTaskId,
   parseConversationId,
+  parseEntryId,
   HarnessReference,
   requireConversation,
 } from "./runtime.ts";

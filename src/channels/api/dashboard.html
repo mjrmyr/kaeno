@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kaeno</title>
+    <style>
+      :root {
+        --bg: #fbfbfa;
+        --panel: #ffffff;
+        --line: #e6e4df;
+        --text: #1d1c1a;
+        --muted: #77746d;
+        --accent: #3657c9;
+        --ok: #2f7d4f;
+        --warn: #a86a12;
+        --bad: #b8382e;
+        --code: #f3f2ef;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #151513;
+          --panel: #1c1c1a;
+          --line: #2e2d2a;
+          --text: #e8e6e1;
+          --muted: #96938b;
+          --accent: #8ea6ff;
+          --ok: #6cc18f;
+          --warn: #e0a74a;
+          --bad: #ef7a70;
+          --code: #232320;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.45 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          sans-serif;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      pre,
+      code {
+        font:
+          12.5px/1.45 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      pre {
+        margin: 6px 0 0;
+        padding: 8px 10px;
+        background: var(--code);
+        border-radius: 6px;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 480px;
+        overflow: auto;
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 300px 1fr;
+        min-height: 100vh;
+      }
+      nav {
+        border-right: 1px solid var(--line);
+        background: var(--panel);
+        padding: 12px 0;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow: auto;
+      }
+      nav h2 {
+        margin: 16px 16px 6px;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      nav a {
+        display: block;
+        padding: 6px 16px;
+        color: var(--text);
+        border-left: 3px solid transparent;
+      }
+      nav a.active {
+        background: var(--code);
+        border-left-color: var(--accent);
+      }
+      nav a .meta {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      nav a .title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      main {
+        padding: 20px 28px 80px;
+        min-width: 0;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      h3 {
+        font-size: 14px;
+        margin: 24px 0 8px;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 0 7px;
+        border-radius: 10px;
+        font-size: 11.5px;
+        line-height: 18px;
+        border: 1px solid var(--line);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .badge.ok {
+        color: var(--ok);
+        border-color: currentColor;
+      }
+      .badge.warn {
+        color: var(--warn);
+        border-color: currentColor;
+      }
+      .badge.bad {
+        color: var(--bad);
+        border-color: currentColor;
+      }
+      .badge.live {
+        color: var(--accent);
+        border-color: currentColor;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 7px 8px;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+      td.nowrap {
+        white-space: nowrap;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin: 8px 0;
+      }
+      .entry {
+        border-left: 3px solid var(--line);
+        padding: 6px 0 6px 12px;
+        margin: 10px 0;
+      }
+      .entry.user {
+        border-left-color: var(--accent);
+      }
+      .entry.assistant {
+        border-left-color: var(--ok);
+      }
+      .entry.other {
+        border-left-color: transparent;
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .head {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .head b {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .text {
+        white-space: pre-wrap;
+        word-break: break-word;
+        margin-top: 4px;
+      }
+      details {
+        margin-top: 6px;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 12.5px;
+      }
+      summary code {
+        background: var(--code);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      .tool.error > summary {
+        color: var(--bad);
+      }
+      .tree {
+        margin-left: 18px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        flex-wrap: wrap;
+        padding: 3px 0;
+      }
+      button {
+        font: inherit;
+        padding: 5px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        cursor: pointer;
+      }
+      input {
+        font: inherit;
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        width: 360px;
+        max-width: 100%;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        margin: 16px 0 4px;
+      }
+      .tabs a {
+        padding: 4px 10px;
+        border-radius: 6px;
+        color: var(--muted);
+      }
+      .tabs a.active {
+        background: var(--code);
+        color: var(--text);
+      }
+      .error {
+        color: var(--bad);
+      }
+      @media (max-width: 760px) {
+        .app {
+          grid-template-columns: 1fr;
+        }
+        nav {
+          position: static;
+          height: auto;
+          border-right: none;
+          border-bottom: 1px solid var(--line);
+        }
+        main {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <nav id="nav"></nav>
+      <main id="main"></main>
+    </div>
+    <script>
+      const state = {
+        token: localStorage.getItem("kaeno.token") ?? "",
+        overview: null,
+        error: null,
+        transcript: null,
+        open: new Set(),
+      };
+
+      function h(tag, attrs, ...children) {
+        const node = document.createElement(tag);
+        for (const [key, value] of Object.entries(attrs ?? {})) {
+          if (value === undefined || value === null || value === false) {
+            continue;
+          }
+          if (key.startsWith("on")) {
+            node.addEventListener(key.slice(2), value);
+          } else {
+            node.setAttribute(key, value === true ? "" : value);
+          }
+        }
+        const shown = children
+          .flat(Infinity)
+          .filter(
+            (child) => child !== null && child !== undefined && child !== false,
+          );
+        for (const child of shown) {
+          node.append(
+            child instanceof Node
+              ? child
+              : shown.length > 1
+                ? h("span", null, String(child))
+                : String(child),
+          );
+        }
+        return node;
+      }
+
+      function mount(target, ...children) {
+        target.replaceChildren(h("div", null, ...children));
+      }
+
+      async function api(path) {
+        const response = await fetch(path, {
+          headers: { authorization: `Bearer ${state.token}` },
+        });
+        if (response.status === 401) {
+          state.token = "";
+          localStorage.removeItem("kaeno.token");
+          render();
+          throw new Error("Unauthorized");
+        }
+        const body = await response.json();
+        if (!response.ok) {
+          throw new Error(body.error ?? response.statusText);
+        }
+        return body;
+      }
+
+      const time = (at) =>
+        new Date(at).toLocaleString(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+      const ago = (at) => {
+        const seconds = Math.round((Date.now() - at) / 1000);
+        if (seconds < 60) return `${seconds}s ago`;
+        if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
+        if (seconds < 86400) return `${Math.round(seconds / 3600)}h ago`;
+        return `${Math.round(seconds / 86400)}d ago`;
+      };
+      const dollars = (value) =>
+        value >= 1 ? `$${value.toFixed(2)}` : `$${value.toFixed(4)}`;
+      const json = (value) => JSON.stringify(value, null, 2);
+
+      function tone(label) {
+        if (/failed|error|unrouted|dropped|abort/.test(label)) return "bad";
+        if (/running|progress|accept|reply|attach|live/.test(label))
+          return "live";
+        if (/ready|completed|ended|done/.test(label)) return "ok";
+        if (/waiting|blocked|queued|idle/.test(label)) return "warn";
+        return "";
+      }
+      const badge = (label) =>
+        h("span", { class: `badge ${tone(label)}` }, label);
+
+      function route() {
+        const [view, id] = location.hash.slice(1).split("/");
+        return { view: view || "router", id };
+      }
+
+      function conversationLabel(conversation) {
+        const overview = state.overview;
+        if (!overview) return `conversation ${conversation}`;
+        if (conversation === overview.router.conversation) return "router";
+        const ticket = overview.tickets.find(
+          (ticket) => ticket.conversation === conversation,
+        );
+        return ticket
+          ? `${ticket.id} · ${ticket.title}`
+          : `conversation ${conversation}`;
+      }
+
+      function liveConversations() {
+        return new Set(
+          (state.overview?.tasks ?? []).map((task) => task.conversation),
+        );
+      }
+
+      function renderNav() {
+        const nav = document.getElementById("nav");
+        const { view, id } = route();
+        const overview = state.overview;
+        const live = liveConversations();
+        const link = (href, active, title, meta) =>
+          h(
+            "a",
+            { href, class: active ? "active" : null },
+            h("div", { class: "title" }, title),
+            meta && h("div", { class: "meta" }, meta),
+          );
+        mount(
+          nav,
+          h("h2", null, "System"),
+          link(
+            "#router",
+            view === "router",
+            "Router",
+            overview && [
+              live.has(overview.router.conversation) && badge("running"),
+              `${overview.triggers.length} recent triggers`,
+              dollars(overview.router.cost),
+            ],
+          ),
+          link(
+            "#live",
+            view === "live",
+            "Live tasks",
+            overview && `${overview.tasks.length} running`,
+          ),
+          h("h2", null, "Tickets"),
+          ...(overview?.tickets ?? []).map((ticket) =>
+            link(
+              `#ticket/${ticket.id}`,
+              view === "ticket" && id === ticket.id,
+              `${ticket.id} · ${ticket.title}`,
+              [
+                badge(
+                  live.has(ticket.conversation) && ticket.status !== "ended"
+                    ? "running"
+                    : ticket.state,
+                ),
+                ago(ticket.updatedAt),
+                dollars(ticket.cost),
+              ],
+            ),
+          ),
+        );
+      }
+
+      function renderLogin(main) {
+        const input = h("input", {
+          type: "password",
+          placeholder: "KAENO_TOKEN",
+          autofocus: true,
+        });
+        mount(
+          main,
+          h("h1", null, "Kaeno"),
+          h("p", { class: "sub" }, "Enter the API token to view the system."),
+          h(
+            "form",
+            {
+              onsubmit: (event) => {
+                event.preventDefault();
+                state.token = input.value.trim();
+                localStorage.setItem("kaeno.token", state.token);
+                refresh();
+              },
+            },
+            input,
+            " ",
+            h("button", { type: "submit" }, "Open"),
+          ),
+        );
+      }
+
+      function disposition(trigger) {
+        const value = trigger.disposition;
+        if (!value) return badge("pending");
+        return [
+          badge(value.kind),
+          ...(value.tickets ?? []).map((ticket) => [
+            " ",
+            h("a", { href: `#ticket/${ticket}` }, ticket),
+          ]),
+        ];
+      }
+
+      function renderRouter(main) {
+        const overview = state.overview;
+        const tab = route().id ?? "triggers";
+        mount(
+          main,
+          h("h1", null, "Router"),
+          h(
+            "div",
+            { class: "sub" },
+            `conversation ${overview.router.conversation} · total ${dollars(overview.router.cost)}`,
+          ),
+          h(
+            "div",
+            { class: "tabs" },
+            h(
+              "a",
+              {
+                href: "#router/triggers",
+                class: tab === "triggers" ? "active" : null,
+              },
+              "Triggers",
+            ),
+            h(
+              "a",
+              {
+                href: "#router/transcript",
+                class: tab === "transcript" ? "active" : null,
+              },
+              "Transcript",
+            ),
+          ),
+          tab === "triggers"
+            ? h(
+                "table",
+                null,
+                h(
+                  "tr",
+                  null,
+                  h("th", null, "When"),
+                  h("th", null, "Trigger"),
+                  h("th", null, "Source"),
+                  h("th", null, "Decision"),
+                  h("th", null, "Content"),
+                ),
+                overview.triggers.map((trigger) =>
+                  h(
+                    "tr",
+                    null,
+                    h(
+                      "td",
+                      { class: "nowrap", title: time(trigger.at) },
+                      ago(trigger.at),
+                    ),
+                    h("td", { class: "nowrap" }, trigger.id),
+                    h(
+                      "td",
+                      null,
+                      h("div", null, trigger.thread),
+                      h(
+                        "div",
+                        { class: "sub" },
+                        `${trigger.actor} · ${trigger.authority} · ${trigger.mode}`,
+                      ),
+                    ),
+                    h("td", { class: "nowrap" }, disposition(trigger)),
+                    h(
+                      "td",
+                      null,
+                      collapsible(
+                        `trigger:${trigger.id}`,
+                        h("span", null, firstLine(trigger.text)),
+                        h("pre", null, trigger.text),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : transcriptView(overview.router.conversation),
+        );
+      }
+
+      function firstLine(text) {
+        const line = text.split("\n").find((value) => value.trim()) ?? "";
+        return line.length > 140 ? `${line.slice(0, 140)}…` : line;
+      }
+
+      function collapsible(key, summary, body, className) {
+        const node = h(
+          "details",
+          { open: state.open.has(key), class: className },
+          h("summary", null, summary),
+          body,
+        );
+        node.addEventListener("toggle", () =>
+          node.open ? state.open.add(key) : state.open.delete(key),
+        );
+        return node;
+      }
+
+      function renderTicket(main, id) {
+        const ticket = state.overview.tickets.find((value) => value.id === id);
+        if (!ticket) {
+          mount(main, h("p", { class: "error" }, `Unknown ticket ${id}`));
+          return;
+        }
+        mount(
+          main,
+          h("h1", null, `${ticket.id} · ${ticket.title}`),
+          h(
+            "div",
+            { class: "row sub" },
+            badge(ticket.state),
+            `agent ${ticket.agent}`,
+            `created ${time(ticket.createdAt)}`,
+            `updated ${ago(ticket.updatedAt)}`,
+            dollars(ticket.cost),
+            `conversation ${ticket.conversation}`,
+          ),
+          h(
+            "div",
+            { class: "sub" },
+            "threads: ",
+            [ticket.replyThread, ...ticket.followed]
+              .filter((value, index, all) => all.indexOf(value) === index)
+              .join(", "),
+          ),
+          ticket.ended &&
+            h(
+              "div",
+              { class: "sub" },
+              `ended ${time(ticket.ended.at)} by ${ticket.ended.by}: ${ticket.ended.reason}`,
+            ),
+          h("h3", null, "Reports"),
+          ticket.reports.length === 0
+            ? h("div", { class: "sub" }, "No reports yet.")
+            : ticket.reports
+                .slice()
+                .reverse()
+                .map((report) =>
+                  h(
+                    "div",
+                    { class: "card" },
+                    h(
+                      "div",
+                      { class: "head" },
+                      badge(report.state),
+                      time(report.at),
+                      report.answerTo && `answers ${report.answerTo}`,
+                    ),
+                    h("div", { class: "text" }, report.summary),
+                  ),
+                ),
+          h("h3", null, "Assignments"),
+          ticket.assignments.map((assignment) =>
+            h(
+              "div",
+              { class: "row" },
+              h("b", null, `#${assignment.number}`),
+              `work ${assignment.workId}`,
+              `started ${time(assignment.startedAt)}`,
+              assignment.endedAt
+                ? `ended ${time(assignment.endedAt)}`
+                : badge("running"),
+              assignment.system && badge("system"),
+            ),
+          ),
+          h("h3", null, "Worker transcript"),
+          transcriptView(ticket.conversation),
+        );
+      }
+
+      function renderLive(main) {
+        const tasks = state.overview.tasks;
+        const byConversation = new Map();
+        for (const task of tasks) {
+          const list = byConversation.get(task.conversation) ?? [];
+          list.push(task);
+          byConversation.set(task.conversation, list);
+        }
+        const node = (task, all) =>
+          h(
+            "div",
+            null,
+            h(
+              "div",
+              { class: "row" },
+              h("code", null, `${task.kind} #${task.id}`),
+              badge(task.state.status),
+              task.state.phase && h("span", { class: "sub" }, task.state.phase),
+              task.state.on &&
+                h(
+                  "span",
+                  { class: "sub" },
+                  `waits on ${task.state.on.join(", ")}`,
+                ),
+              task.background && badge("background"),
+              task.abortRequested && badge("abort requested"),
+            ),
+            h(
+              "div",
+              { class: "tree" },
+              all
+                .filter((child) => child.owner === task.id)
+                .map((child) => node(child, all)),
+            ),
+          );
+        mount(
+          main,
+          h("h1", null, "Live tasks"),
+          h(
+            "div",
+            { class: "sub" },
+            "Durable tasks currently alive, grouped by conversation.",
+          ),
+          tasks.length === 0 && h("p", { class: "sub" }, "Nothing is running."),
+          [...byConversation].map(([conversation, list]) => {
+            const ids = new Set(list.map((task) => task.id));
+            const label = conversationLabel(conversation);
+            const ticket = state.overview.tickets.find(
+              (value) => value.conversation === conversation,
+            );
+            return h(
+              "div",
+              { class: "card" },
+              h(
+                "div",
+                { class: "head" },
+                h(
+                  "b",
+                  null,
+                  ticket
+                    ? h("a", { href: `#ticket/${ticket.id}` }, label)
+                    : conversation === state.overview.router.conversation
+                      ? h("a", { href: "#router/transcript" }, label)
+                      : label,
+                ),
+              ),
+              list
+                .filter((task) => task.owner === null || !ids.has(task.owner))
+                .map((task) => node(task, list)),
+            );
+          }),
+        );
+      }
+
+      function transcriptView(conversation) {
+        if (state.transcript?.conversation !== conversation) {
+          state.transcript = {
+            conversation,
+            entries: [],
+            more: false,
+            loading: true,
+            error: null,
+          };
+          loadTranscript(conversation);
+        }
+        const view = state.transcript;
+        const results = new Map();
+        for (const entry of view.entries) {
+          for (const message of entry.model ?? []) {
+            if (message.role === "toolResult") {
+              results.set(message.toolCallId, { entry, message });
+            }
+          }
+        }
+        const container = h(
+          "div",
+          { id: "transcript" },
+          view.more &&
+            h(
+              "button",
+              { onclick: () => loadOlder(conversation) },
+              "Load older entries",
+            ),
+          view.error && h("p", { class: "error" }, view.error),
+          view.loading && view.entries.length === 0
+            ? h("p", { class: "sub" }, "Loading…")
+            : view.entries.length === 0
+              ? h("p", { class: "sub" }, "No entries.")
+              : view.entries.map((entry) => renderEntry(entry, results)),
+        );
+        return container;
+      }
+
+      function renderEntry(entry, results) {
+        const messages = entry.model ?? [];
+        if (messages.length === 0) {
+          return h(
+            "div",
+            { class: "entry other" },
+            collapsible(
+              `entry:${entry.id}`,
+              [`#${entry.id} `, h("code", null, entry.kind)],
+              entry.data !== undefined && h("pre", null, json(entry.data)),
+            ),
+          );
+        }
+        return messages.map((message) =>
+          renderMessage(entry, message, results),
+        );
+      }
+
+      function contentText(content) {
+        if (typeof content === "string") return content;
+        return (content ?? [])
+          .map((block) =>
+            block.type === "text"
+              ? block.text
+              : block.type === "image"
+                ? "[image]"
+                : "",
+          )
+          .join("\n");
+      }
+
+      function renderMessage(entry, message, results) {
+        if (message.role === "user") {
+          const text = contentText(message.content);
+          return h(
+            "div",
+            { class: "entry user" },
+            h(
+              "div",
+              { class: "head" },
+              h("b", null, "input"),
+              `#${entry.id}`,
+              time(message.timestamp),
+              entry.kind,
+            ),
+            text.length > 1200
+              ? collapsible(
+                  `entry:${entry.id}`,
+                  firstLine(text),
+                  h("pre", null, text),
+                )
+              : h("div", { class: "text" }, text),
+          );
+        }
+        if (message.role === "assistant") {
+          const usage = message.usage;
+          return h(
+            "div",
+            { class: "entry assistant" },
+            h(
+              "div",
+              { class: "head" },
+              h("b", null, "assistant"),
+              `#${entry.id}`,
+              time(message.timestamp),
+              message.model,
+              usage &&
+                `${usage.input + usage.cacheRead} in (${usage.cacheRead} cached) · ${usage.output} out`,
+              usage && dollars(usage.cost.total),
+              message.durationMs > 0 &&
+                `${(message.durationMs / 1000).toFixed(1)}s`,
+              message.stopReason !== "toolUse" &&
+                message.stopReason !== "stop" &&
+                badge(message.stopReason),
+              entry.byTaskId && `task #${entry.byTaskId}`,
+            ),
+            message.errorMessage &&
+              h("div", { class: "error" }, message.errorMessage),
+            message.content.map((block) => {
+              if (block.type === "text") {
+                return block.text.trim()
+                  ? h("div", { class: "text" }, block.text)
+                  : null;
+              }
+              if (block.type === "thinking") {
+                return block.thinking?.trim()
+                  ? collapsible(
+                      `thinking:${entry.id}:${block.thinking.length}`,
+                      "thinking",
+                      h("pre", null, block.thinking),
+                    )
+                  : null;
+              }
+              if (block.type === "toolCall") {
+                const result = results.get(block.id);
+                const output = result
+                  ? contentText(result.message.content)
+                  : null;
+                return collapsible(
+                  `tool:${block.id}`,
+                  [
+                    h("code", null, block.name),
+                    " ",
+                    h(
+                      "span",
+                      { class: "sub" },
+                      firstLine(summarizeArgs(block.arguments)),
+                    ),
+                    " ",
+                    result
+                      ? result.message.isError
+                        ? badge("error")
+                        : null
+                      : badge("running"),
+                  ],
+                  [
+                    h("pre", null, json(block.arguments)),
+                    result &&
+                      h(
+                        "pre",
+                        null,
+                        output || "(no output)",
+                        result.entry.data?.diagnostics?.length
+                          ? `\n\n${json(result.entry.data.diagnostics)}`
+                          : "",
+                      ),
+                  ],
+                  `tool ${result?.message.isError ? "error" : ""}`,
+                );
+              }
+              return h("pre", null, json(block));
+            }),
+          );
+        }
+        if (message.role === "toolResult") {
+          return null;
+        }
+        return h(
+          "div",
+          { class: "entry other" },
+          collapsible(
+            `entry:${entry.id}:${message.role}`,
+            [
+              `#${entry.id} `,
+              h("code", null, `${message.role} · ${entry.kind}`),
+            ],
+            h("pre", null, json(message.sections ?? message.content)),
+          ),
+        );
+      }
+
+      function summarizeArgs(args) {
+        if (!args || typeof args !== "object") return "";
+        const preferred = args.command ?? args.text ?? args.path ?? args.query;
+        if (typeof preferred === "string") return preferred;
+        return JSON.stringify(args);
+      }
+
+      async function loadTranscript(conversation) {
+        try {
+          const page = await api(`/v1/conversations/${conversation}/entries`);
+          if (state.transcript?.conversation !== conversation) return;
+          Object.assign(state.transcript, {
+            entries: page.entries,
+            more: page.more,
+            loading: false,
+          });
+        } catch (error) {
+          if (state.transcript?.conversation === conversation) {
+            state.transcript.error = error.message;
+            state.transcript.loading = false;
+          }
+        }
+        render(true);
+      }
+
+      async function loadOlder(conversation) {
+        const view = state.transcript;
+        const first = view.entries[0]?.id;
+        if (!first) return;
+        const page = await api(
+          `/v1/conversations/${conversation}/entries?before=${first}`,
+        );
+        if (state.transcript !== view) return;
+        view.entries = [...page.entries, ...view.entries];
+        view.more = page.more;
+        render();
+      }
+
+      async function pollTranscript() {
+        const view = state.transcript;
+        if (!view || view.loading) return;
+        const last = view.entries.at(-1)?.id ?? 0;
+        const page = await api(
+          `/v1/conversations/${view.conversation}/entries?after=${last}`,
+        );
+        if (state.transcript !== view || page.entries.length === 0) return;
+        view.entries = [...view.entries, ...page.entries];
+        render(true);
+      }
+
+      function render(follow = false) {
+        const main = document.getElementById("main");
+        if (!state.token) {
+          document.getElementById("nav").replaceChildren();
+          renderLogin(main);
+          return;
+        }
+        renderNav();
+        if (!state.overview) {
+          mount(
+            main,
+            state.error
+              ? h("p", { class: "error" }, state.error)
+              : h("p", { class: "sub" }, "Loading…"),
+          );
+          return;
+        }
+        const atBottom =
+          window.innerHeight + window.scrollY >=
+          document.body.scrollHeight - 40;
+        const scroll = window.scrollY;
+        const { view, id } = route();
+        if (view === "ticket") renderTicket(main, id);
+        else if (view === "live") renderLive(main);
+        else renderRouter(main);
+        if (follow && atBottom) window.scrollTo(0, document.body.scrollHeight);
+        else window.scrollTo(0, scroll);
+      }
+
+      async function refresh() {
+        if (!state.token) return render();
+        try {
+          state.overview = await api("/v1/dashboard");
+          state.error = null;
+        } catch (error) {
+          state.error = error.message;
+        }
+        render();
+      }
+
+      window.addEventListener("hashchange", () => {
+        window.scrollTo(0, 0);
+        render();
+      });
+      setInterval(refresh, 3000);
+      setInterval(() => state.token && pollTranscript().catch(() => {}), 2000);
+      refresh();
+    </script>
+  </body>
+</html>

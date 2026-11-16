@@ -9,7 +9,11 @@ export type {
 } from "./kaeno.ts";
 export { readBinding, bindingSchema } from "../conversation/index.ts";
 export type { Binding, ConversationSetup } from "../conversation/index.ts";
-export { parseTaskId, parseConversationId } from "../durable/index.ts";
+export {
+  parseTaskId,
+  parseConversationId,
+  parseEntryId,
+} from "../durable/index.ts";
 export type { Stored } from "../durable/index.ts";
 export { listWork, WORK_TOOLS, WORK_EXTENSION } from "../work/index.ts";
 export {
@@ -26,6 +30,7 @@ export type {
   GateMode,
   TicketRecord,
   TriggerDraft,
+  TriggerRecord,
 } from "../router/index.ts";
 export { HISTORY_TOOLS, readHistory } from "../history/index.ts";
 export type { HistoryEvent } from "../history/index.ts";

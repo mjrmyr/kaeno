@@ -1,9 +1,13 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { z } from "zod";
 import { recall, type Kaeno } from "../../core/application/index.ts";
+import { overview, transcript } from "./dashboard.ts";
 import type { MemoryAccess, RoutineAccess } from "./ports.ts";
+
+const dashboardPage = readFile(new URL("./dashboard.html", import.meta.url));
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
@@ -42,6 +46,11 @@ export class ApiServer {
         if (req.method === "GET" && url.pathname === "/healthz") {
           return json(200, { ok: true });
         }
+        if (req.method === "GET" && url.pathname === "/dashboard") {
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          res.end(await dashboardPage);
+          return;
+        }
         if (
           !timingSafeEqual(digest(req.headers.authorization ?? ""), expected)
         ) {
@@ -55,6 +64,33 @@ export class ApiServer {
           return json(
             200,
             await core.router.listTickets(BACKGROUND_CONTEXT, all),
+          );
+        }
+        if (req.method === "GET" && url.pathname === "/v1/dashboard") {
+          return json(200, await overview(core, BACKGROUND_CONTEXT));
+        }
+        const entries = /^\/v1\/conversations\/([0-9]{1,15})\/entries$/.exec(
+          url.pathname,
+        );
+        if (entries && req.method === "GET") {
+          function cursor(name: string): number | undefined {
+            const value = url.searchParams.get(name);
+            return value === null
+              ? undefined
+              : z.coerce.number().int().positive().parse(value);
+          }
+          return json(
+            200,
+            await transcript(
+              core,
+              Number(entries[1]),
+              {
+                after: cursor("after"),
+                before: cursor("before"),
+                limit: Math.min(cursor("limit") ?? 200, 500),
+              },
+              BACKGROUND_CONTEXT,
+            ),
           );
         }
         const ticket = /^\/v1\/tickets\/(k[0-9]{1,15})(\/stop)?$/.exec(

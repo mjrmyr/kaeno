@@ -3,6 +3,7 @@ import type {
   Conversation,
   ConversationHandle,
   ConversationId,
+  EntryId,
   Harness,
   TaskId,
 } from "@earendil-works/pi-durable";
@@ -16,11 +17,18 @@ const conversationIdSchema = z.custom<ConversationId>(
   (value) =>
     typeof value === "number" && Number.isSafeInteger(value) && value > 0,
 );
+const entryIdSchema = z.custom<EntryId>(
+  (value) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value > 0,
+);
 export function parseTaskId(value: unknown): TaskId {
   return taskIdSchema.parse(value);
 }
 export function parseConversationId(value: unknown): ConversationId {
   return conversationIdSchema.parse(value);
+}
+export function parseEntryId(value: unknown): EntryId {
+  return entryIdSchema.parse(value);
 }
 /** Convert interfaces to the JSON object representation required by the SDK, without casts. */
 export type Stored<T> = T extends string | number | boolean | null | undefined
