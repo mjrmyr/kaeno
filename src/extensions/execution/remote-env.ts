@@ -28,7 +28,16 @@ import {
   parseFileResult,
   shellResultSchema,
 } from "./results.ts";
+import {
+  ManagedCommandRejection,
+  commandCapabilitiesSchema,
+  jobStatusSchema,
+  jobSnapshotSchema,
+  outputPageSchema,
+  type ManagedCommands,
+} from "./managed-commands.ts";
 export class RemoteExecutionEnv {
+  readonly managedCommands: ManagedCommands;
   readonly id: string;
   cwd: string;
   private readonly client = randomUUID();
@@ -47,6 +56,60 @@ export class RemoteExecutionEnv {
     this.id = id;
     this.cwd = cwd;
     this.fetch = fetch;
+    this.managedCommands = {
+      capabilities: async () =>
+        commandCapabilitiesSchema.parse(
+          await this.commandRequest({ method: "capabilities" }),
+        ),
+      start: async (identity, spec) =>
+        jobStatusSchema.parse(
+          await this.commandRequest({ method: "start", identity, spec }),
+        ),
+      inspect: async (identity) =>
+        jobSnapshotSchema.parse(
+          await this.commandRequest({ method: "inspect", identity }),
+        ),
+      output: async (identity, cursor) =>
+        outputPageSchema.parse(
+          await this.commandRequest({ method: "output", identity, cursor }),
+        ),
+      stop: async (identity) =>
+        jobStatusSchema.parse(
+          await this.commandRequest({ method: "stop", identity }),
+        ),
+    };
+  }
+  private async commandRequest(body: object): Promise<unknown> {
+    // A short transport timeout is not a command cancellation. On start failure,
+    // callers must inspect the SAME identity; acceptance may be uncertain.
+    const response = await this.post(
+      "/commands",
+      body,
+      AbortSignal.timeout(5000),
+    );
+    if (!response.ok) {
+      throw new Error(`Managed commands unavailable: HTTP ${response.status}`);
+    }
+    const text = await response.text();
+    if (Buffer.byteLength(text) > 1_000_000) {
+      throw new Error("Managed command response too large");
+    }
+    const frame = z
+      .object({ ret: z.unknown().optional(), err: z.unknown().optional() })
+      .parse(JSON.parse(text));
+    if (Object.hasOwn(frame, "err")) {
+      const rejection = z
+        .object({ $commandRejected: z.string() })
+        .safeParse(frame.err);
+      if (rejection.success) {
+        throw new ManagedCommandRejection(rejection.data.$commandRejected);
+      }
+      throw decode(frame.err);
+    }
+    if (!Object.hasOwn(frame, "ret")) {
+      throw new Error("Managed command response missing result");
+    }
+    return decode(frame.ret);
   }
   private post(
     path: string,

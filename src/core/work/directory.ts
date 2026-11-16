@@ -273,3 +273,28 @@ export async function requireChild(
   );
   return briefed ? { conversation } : {};
 }
+
+/** Resolve execution authority from the current live Assignment, never from tool arguments. */
+export async function activeWork(
+  tx: Tx,
+  conversationId: ConversationId,
+): Promise<TaskId> {
+  const scope = await tx.doc(WorkScope, conversationId);
+  if (scope.workId === null) {
+    throw new Error("No active WORK Assignment");
+  }
+  const task = await tx.task(scope.workId);
+  if (
+    !task ||
+    task.kind !== "kaeno.work" ||
+    task.state.status !== "running" ||
+    task.abortRequested
+  ) {
+    throw new Error("WORK Assignment is not running");
+  }
+  const phase = checkpointSchema.parse(task.state.checkpoint).phase;
+  if (phase !== "supervise" && phase !== "message") {
+    throw new Error("WORK Assignment is ending");
+  }
+  return scope.workId;
+}

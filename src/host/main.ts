@@ -25,6 +25,7 @@ import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
 import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
+import { jobsExtension } from "../extensions/jobs/index.ts";
 import { loadZoteroConfiguration } from "../extensions/zotero/index.ts";
 import { browserExtension } from "../extensions/browser/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
@@ -46,6 +47,8 @@ const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
 );
 // Kaeno may list routines; only the owner creates, changes or runs them.
 const routineTools = { runtime: routines.extension() };
+const jobs = jobsExtension();
+const commandTools = { runtime: jobs };
 const mcp = process.env.KAENO_MCP_CONFIG
   ? await loadMcpConfiguration(process.env.KAENO_MCP_CONFIG)
   : undefined;
@@ -71,6 +74,7 @@ const configuration = await loadEnvironment({
     browser.extension,
     memoryTools,
     routineTools,
+    commandTools,
     ...zoteroTools,
     ...(mcp?.extensions ?? []),
   ],
@@ -82,6 +86,7 @@ const configuration = await loadEnvironment({
     worker: {
       available: [
         ...base.worker.available,
+        commandTools,
         ...githubExtensions,
         browser.extension,
         ...zoteroTools,
@@ -89,6 +94,7 @@ const configuration = await loadEnvironment({
       ],
       defaults: [
         ...base.worker.defaults,
+        commandTools,
         ...githubExtensions,
         browser.live,
         ...zoteroTools,
@@ -168,7 +174,11 @@ const core = await openKaeno({
   assistant: configuration.assistant,
   ...(github.channel ? { sources: { github: "candidate" as const } } : {}),
   extensions: [...configuration.extensions, ...execution.extensions],
-  work: { ...configuration.work, environment: execution.environment },
+  work: {
+    ...configuration.work,
+    environment: execution.environment,
+    activity: jobs.activity,
+  },
   onReport: (error) =>
     console.error("harness:", inspect(error, { depth: null })),
 });

@@ -1,0 +1,546 @@
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { createModels } from "@earendil-works/pi-ai/models";
+import {
+  fauxAssistantMessage as answer,
+  fauxProvider,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
+import { MemoryStorage, type Storage } from "@earendil-works/pi-durable";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { expect, it, vi } from "vitest";
+import {
+  openKaeno,
+  parseConversationId,
+} from "../../src/core/application/index.ts";
+import {
+  EnvironmentServer,
+  RemoteExecutionEnv,
+} from "../../src/extensions/execution/index.ts";
+import {
+  COMMAND_TOOLS,
+  WorkJobs,
+  jobsExtension,
+} from "../../src/extensions/jobs/index.ts";
+import {
+  assignment,
+  isRouterRequest,
+  receive,
+  ROUTER_ASSISTANT_TOOLS,
+  startTicket,
+  until,
+} from "../mocks/router.ts";
+
+function required<T>(value: T | undefined): T {
+  if (value === undefined) {
+    throw new Error("Expected test value");
+  }
+  return value;
+}
+async function sandbox() {
+  const root = await mkdtemp(join(tmpdir(), "kaeno-jobs-"));
+  let envd = new EnvironmentServer(
+    "jobs-test-token",
+    (cwd) => new NodeExecutionEnv({ cwd }),
+    root,
+  );
+  await new Promise<void>((resolve) =>
+    envd.server.listen(0, "127.0.0.1", resolve),
+  );
+  const address = envd.server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Expected TCP address");
+  }
+  const url = `http://127.0.0.1:${address.port}`;
+  return {
+    root,
+    get envd() {
+      return envd;
+    },
+    async restart() {
+      await envd.managedCommands.close();
+      await new Promise<void>((resolve, reject) =>
+        envd.server.close((error) => (error ? reject(error) : resolve())),
+      );
+      envd = new EnvironmentServer(
+        "jobs-test-token",
+        (cwd) => new NodeExecutionEnv({ cwd }),
+        root,
+      );
+      await new Promise<void>((resolve) =>
+        envd.server.listen(address.port, "127.0.0.1", resolve),
+      );
+    },
+    remote: () =>
+      new RemoteExecutionEnv(url, "jobs-test-token", "test", root, fetch),
+    async close() {
+      await envd.managedCommands.close();
+      await new Promise<void>((resolve, reject) =>
+        envd.server.close((error) => (error ? reject(error) : resolve())),
+      );
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+async function host(
+  box: Awaited<ReturnType<typeof sandbox>>,
+  options: {
+    storage?: Storage;
+    command: string;
+    onCompletion?: () => Promise<void>;
+    failCompletion?: boolean;
+  },
+) {
+  const faux = fauxProvider();
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const jobs = jobsExtension();
+  let started = false;
+  let stopped = false;
+  let turns = 0;
+  let completionTurns = 0;
+  let foreignAttempted = false;
+  let foreignDenied = false;
+  let knownJob: string | undefined;
+  faux.setResponses(
+    Array.from({ length: 150 }, () => async (request) => {
+      if (isRouterRequest(request)) {
+        return answer("ROUTER ACK");
+      }
+      turns++;
+      for (const message of request.messages) {
+        if (
+          message.role !== "toolResult" ||
+          message.toolName !== "command_start"
+        ) {
+          continue;
+        }
+        for (const block of message.content) {
+          if (block.type !== "text") {
+            continue;
+          }
+          try {
+            const value: unknown = JSON.parse(block.text);
+            if (
+              value &&
+              typeof value === "object" &&
+              "job" in value &&
+              typeof value.job === "string"
+            ) {
+              knownJob = value.job;
+            }
+          } catch {
+            /* Other tool diagnostics need not be JSON. */
+          }
+        }
+      }
+      const job = knownJob;
+      const text = JSON.stringify(request.messages);
+      if (text.includes("Command does not belong to this live Assignment")) {
+        foreignDenied = true;
+      }
+      if (text.includes("TRY FOREIGN STOP") && !foreignAttempted && job) {
+        foreignAttempted = true;
+        return answer([fauxToolCall("command_stop", { job })], {
+          stopReason: "toolUse",
+        });
+      }
+      if (text.includes("TRY FOREIGN STOP")) {
+        return answer("Foreign command attempt checked");
+      }
+      if (!started && !job) {
+        started = true;
+        return answer(
+          [
+            fauxToolCall("command_start", {
+              command: options.command,
+              label: "regression",
+              timeoutSeconds: 30,
+            }),
+          ],
+          { stopReason: "toolUse" },
+        );
+      }
+      if (text.includes("STOP REGRESSION NOW") && !stopped && job) {
+        stopped = true;
+        return answer([fauxToolCall("command_stop", { job })], {
+          stopReason: "toolUse",
+        });
+      }
+      if (text.includes("Managed command completion")) {
+        completionTurns++;
+        await options.onCompletion?.();
+        if (options.failCompletion) {
+          return answer("", {
+            stopReason: "error",
+            errorMessage: "completion model unavailable",
+          });
+        }
+        return answer("Fresh terminal result reviewed");
+      }
+      return answer("Premature final while command runs");
+    }),
+  );
+  const model = { provider: "faux", modelId: "faux-1" };
+  const suspend = vi.fn<() => Promise<void>>(async () => {});
+  const ensure = vi.fn<() => Promise<void>>(async () => {});
+  const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
+    storage: options.storage ?? new MemoryStorage(),
+    models,
+    assistant: {
+      model,
+      instructions: "ROUTER",
+      tools: [...ROUTER_ASSISTANT_TOOLS],
+    },
+    extensions: [jobs],
+    work: {
+      setup: { model, instructions: "WORKER", tools: [...COMMAND_TOOLS] },
+      tools: [...COMMAND_TOOLS],
+      activity: jobs.activity,
+      environment: {
+        identity: "test:jobs",
+        cwd: box.root,
+        ensure,
+        release: async () => {},
+        suspend,
+        reconcile: async () => {},
+        executionEnvironment: async () => box.remote(),
+      },
+    },
+  });
+  return {
+    core,
+    jobs,
+    suspend,
+    ensure,
+    get turns() {
+      return turns;
+    },
+    get stopped() {
+      return stopped;
+    },
+    get foreignDenied() {
+      return foreignDenied;
+    },
+    get completionTurns() {
+      return completionTurns;
+    },
+  };
+}
+
+it("real slow command releases the worker for owner steering and process-group stop; terminal input is consumed once", async () => {
+  const box = await sandbox();
+  const fixture = await host(box, {
+    command: "printf started; sleep 10; printf unexpected > should-not-exist",
+  });
+  try {
+    const began = Date.now();
+    const ticket = await startTicket(fixture.core, {
+      content: "Run regression",
+      key: "jobs",
+    });
+    const work = await assignment(fixture.core, ticket);
+    await until(
+      () => fixture.turns >= 2,
+      "start tool to return and worker to reason",
+    );
+    expect(Date.now() - began).toBeLessThan(3000);
+    expect(fixture.suspend).not.toHaveBeenCalled();
+    expect(
+      (await fixture.core.harness.getTask(work, context))?.state.status,
+    ).not.toBe("terminal");
+    await receive(fixture.core, "STOP REGRESSION NOW", {
+      thread: "test:ticket:jobs",
+    });
+    await until(
+      () => fixture.stopped,
+      "worker to process steering before command exit",
+    );
+    expect(Date.now() - began).toBeLessThan(8000);
+    await fixture.core.harness.waitForTask(work, context);
+    const ledger = required(
+      await fixture.core.harness.snapshot(WorkJobs, String(work), context),
+    ).jobs;
+    expect(Object.values(ledger)).toHaveLength(1);
+    const job = required(Object.values(ledger)[0]);
+    expect(job.status.state).toBe("cancelled");
+    expect(job.settled).toBe(true);
+    const receipt = await fixture.core.harness.commit(
+      (tx) =>
+        tx.submissionByRequest(
+          parseConversationId(job.identity.conversationId),
+          `job:${job.identity.id}:terminal`,
+        ),
+      context,
+    );
+    expect(receipt).toMatchObject({ status: "done" });
+    await expect(
+      readFile(join(box.root, "should-not-exist"), "utf8"),
+    ).rejects.toThrow();
+  } finally {
+    await fixture.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("completion enqueue and transcript placement do not release WORK before its model answer", async () => {
+  const box = await sandbox();
+  const gate = Promise.withResolvers<void>();
+  let entered = false;
+  const fixture = await host(box, {
+    command: "sleep 0.2; exit 7",
+    onCompletion: async () => {
+      entered = true;
+      await gate.promise;
+    },
+  });
+  try {
+    const ticket = await startTicket(fixture.core, {
+      content: "Run failing regression",
+      key: "fence",
+    });
+    const work = await assignment(fixture.core, ticket);
+    await until(() => entered, "completion model turn");
+    expect(
+      await fixture.core.harness.commit(
+        (tx) => fixture.jobs.activity.pending(tx, work),
+        context,
+      ),
+    ).toBe(true);
+    expect(fixture.suspend).not.toHaveBeenCalled();
+    gate.resolve();
+    await fixture.core.harness.waitForTask(work, context);
+    expect(
+      await fixture.core.harness.commit(
+        (tx) => fixture.jobs.activity.pending(tx, work),
+        context,
+      ),
+    ).toBe(false);
+    expect(
+      required(
+        Object.values(
+          required(
+            await fixture.core.harness.snapshot(
+              WorkJobs,
+              String(work),
+              context,
+            ),
+          ).jobs,
+        )[0],
+      ).status,
+    ).toMatchObject({ state: "exited", exitCode: 7 });
+  } finally {
+    gate.resolve();
+    await fixture.core.close();
+    await box.close();
+  }
+});
+
+it("host reopen observes the accepted daemon job without executing its external witness twice", async () => {
+  const box = await sandbox();
+  const database = join(box.root, "host.sqlite");
+  const command = "printf once >> witness; sleep 1.5; printf finished";
+  const first = await host(box, {
+    command,
+    storage: await openNodeSqliteStorage(database),
+  });
+  let second: Awaited<ReturnType<typeof host>> | undefined;
+  try {
+    const ticket = await startTicket(first.core, {
+      content: "Run durable command",
+      key: "restart",
+    });
+    const work = await assignment(first.core, ticket);
+    await until(
+      async () =>
+        (await readFile(join(box.root, "witness"), "utf8").catch(() => "")) ===
+        "once",
+      "accepted execution witness",
+    );
+    await first.core.close();
+    second = await host(box, {
+      command,
+      storage: await openNodeSqliteStorage(database),
+    });
+    await second.core.harness.waitForTask(work, context);
+    expect(await readFile(join(box.root, "witness"), "utf8")).toBe("once");
+    const ledger = required(
+      await second.core.harness.snapshot(WorkJobs, String(work), context),
+    ).jobs;
+    expect(Object.values(ledger)).toHaveLength(1);
+    expect(required(Object.values(ledger)[0]).settled).toBe(true);
+    const saved = required(Object.values(ledger)[0]);
+    const receipt = await second.core.harness.commit(
+      (tx) =>
+        tx.submissionByRequest(
+          parseConversationId(saved.identity.conversationId),
+          `job:${saved.identity.id}:terminal`,
+        ),
+      context,
+    );
+    expect(receipt).toMatchObject({ status: "done" });
+  } finally {
+    await first.core.close();
+    await second?.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("an unanswered completion fails visibly rather than silently suspending the Assignment", async () => {
+  const box = await sandbox();
+  const fixture = await host(box, { command: "exit 0", failCompletion: true });
+  try {
+    const ticket = await startTicket(fixture.core, {
+      content: "Run command",
+      key: "delivery-error",
+    });
+    const work = await assignment(fixture.core, ticket);
+    const receipt = await fixture.core.harness.waitForTask(work, context);
+    expect(JSON.stringify(receipt)).toContain("failed");
+    expect(JSON.stringify(receipt)).toContain(
+      "managed command completion unavailable",
+    );
+    const job = required(
+      Object.values(
+        required(
+          await fixture.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
+      )[0],
+    );
+    expect(job.deliveryError).toBeTruthy();
+    expect(job.settled).toBe(true);
+  } finally {
+    await fixture.core.close();
+    await box.close();
+  }
+});
+
+it("a different Assignment cannot inspect or stop an owned command by guessing its job ID", async () => {
+  const box = await sandbox();
+  const fixture = await host(box, { command: "sleep 10" });
+  try {
+    const original = await startTicket(fixture.core, {
+      content: "Run long command",
+      key: "owner",
+    });
+    const originalWork = await assignment(fixture.core, original);
+    await until(() => fixture.turns >= 2, "original command admission");
+    const intruder = await startTicket(fixture.core, {
+      content: "TRY FOREIGN STOP",
+      key: "intruder",
+    });
+    await fixture.core.harness.waitForTask(
+      await assignment(fixture.core, intruder),
+      context,
+    );
+    expect(fixture.foreignDenied).toBe(true);
+    const job = required(
+      Object.values(
+        required(
+          await fixture.core.harness.snapshot(
+            WorkJobs,
+            String(originalWork),
+            context,
+          ),
+        ).jobs,
+      )[0],
+    );
+    expect(job.stopRequested).toBe(false);
+    expect(job.status.state).toBe("running");
+    await fixture.core.harness.abortTask(originalWork, context);
+    await fixture.core.harness.waitForTask(originalWork, context);
+    const receipt = await fixture.core.harness.commit(
+      (tx) =>
+        tx.submissionByRequest(
+          parseConversationId(job.identity.conversationId),
+          `job:${job.identity.id}:terminal`,
+        ),
+      context,
+    );
+    expect(receipt).toBeUndefined();
+  } finally {
+    await fixture.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("daemon incarnation loss fails the saved Assignment without replay or backend recreation", async () => {
+  const box = await sandbox();
+  const database = join(box.root, "lost-host.sqlite");
+  const command = "printf once >> incarnation-witness; sleep 10";
+  const first = await host(box, {
+    command,
+    storage: await openNodeSqliteStorage(database),
+  });
+  let reopened: Awaited<ReturnType<typeof host>> | undefined;
+  try {
+    const ticket = await startTicket(first.core, {
+      content: "Run command",
+      key: "incarnation",
+    });
+    const work = await assignment(first.core, ticket);
+    await until(
+      async () =>
+        (await readFile(join(box.root, "incarnation-witness"), "utf8").catch(
+          () => "",
+        )) === "once",
+      "first daemon acceptance",
+    );
+    await first.core.close();
+    await box.restart();
+    reopened = await host(box, {
+      command,
+      storage: await openNodeSqliteStorage(database),
+    });
+    const receipt = await reopened.core.harness.waitForTask(work, context);
+    expect(JSON.stringify(receipt)).toContain("failed");
+    expect(JSON.stringify(receipt)).toContain("uncertain");
+    expect(await readFile(join(box.root, "incarnation-witness"), "utf8")).toBe(
+      "once",
+    );
+    expect(reopened.ensure).not.toHaveBeenCalled();
+    const job = required(
+      Object.values(
+        required(
+          await reopened.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
+      )[0],
+    );
+    expect(job.status.state).toBe("uncertain");
+    expect(job.settled).toBe(true);
+  } finally {
+    await first.core.close();
+    await reopened?.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it.each(["", "x".repeat(100_001)])(
+  "rejects an invalid command before persisting a retrying job intent",
+  async (command) => {
+    const box = await sandbox();
+    const fixture = await host(box, { command });
+    try {
+      const ticket = await startTicket(fixture.core, {
+        content: "Run invalid command",
+        key: "invalid",
+      });
+      const work = await assignment(fixture.core, ticket);
+      await fixture.core.harness.waitForTask(work, context);
+      const ledger = await fixture.core.harness.snapshot(
+        WorkJobs,
+        String(work),
+        context,
+      );
+      expect(Object.keys(ledger?.jobs ?? {})).toHaveLength(0);
+    } finally {
+      await fixture.core.close();
+      await box.close();
+    }
+  },
+);

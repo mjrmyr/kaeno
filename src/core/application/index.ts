@@ -11,7 +11,12 @@ export { readBinding, bindingSchema } from "../conversation/index.ts";
 export type { Binding, ConversationSetup } from "../conversation/index.ts";
 export { parseTaskId, parseConversationId } from "../durable/index.ts";
 export type { Stored } from "../durable/index.ts";
-export { listWork, WORK_TOOLS, WORK_EXTENSION } from "../work/index.ts";
+export {
+  activeWork,
+  listWork,
+  WORK_TOOLS,
+  WORK_EXTENSION,
+} from "../work/index.ts";
 export {
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
@@ -37,6 +42,7 @@ export type {
   WorkEnvironmentRuntime,
   WorkInstance,
   WorkPlan,
+  WorkActivity,
 } from "../work/index.ts";
 export type {
   Extension,
