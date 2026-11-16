@@ -79,8 +79,6 @@ async function fixture(options: { work?: boolean } = {}) {
     ),
   };
   let pull: JsonObject | undefined;
-  const comments: JsonObject[] = [];
-  let loseCommentResponse = false;
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith("/access_tokens")) {
@@ -115,22 +113,6 @@ async function fixture(options: { work?: boolean } = {}) {
         head: { ref: "work", sha: "a".repeat(40), repo: repository },
         base: { ref: "main", sha: "b".repeat(40), repo: repository },
       });
-    }
-    if (url.pathname === "/repos/owner/private/issues/12/comments") {
-      if (init?.method === "POST") {
-        const comment = {
-          id: comments.length + 1,
-          html_url: `https://github.com/owner/private/pull/12#issuecomment-${comments.length + 1}`,
-          ...JSON.parse(String(init.body)),
-        };
-        comments.push(comment);
-        if (loseCommentResponse) {
-          loseCommentResponse = false;
-          throw new Error("lost comment response");
-        }
-        return Response.json(comment);
-      }
-      return Response.json(comments);
     }
     throw new Error(`Unexpected GitHub request: ${url.pathname}`);
   });
@@ -258,13 +240,9 @@ async function fixture(options: { work?: boolean } = {}) {
     initialPublish,
     ownerPush,
     faux,
-    comments,
     fetch,
     get core() {
       return core;
-    },
-    loseCommentResponse() {
-      loseCommentResponse = true;
     },
     async restart() {
       await core.close();
@@ -519,7 +497,7 @@ it("rejects fetching before publication and rejects deleted or rewritten work br
   }
 });
 
-it("automatically follows a published PR, survives restart, and wakes its worker to comment without follow_thread", async () => {
+it("automatically follows a published PR, survives restart, and wakes its worker without follow_thread", async () => {
   const fx = await fixture({ work: true });
   let step = 0;
   let published: JsonObject | undefined;
@@ -566,14 +544,9 @@ it("automatically follows a published PR, survives restart, and wakes its worker
         published = JSON.parse(last.content[0].text);
         return fauxAssistantMessage("Published");
       }
-      if (step === 4) {
-        return call("github_comment", {
-          repository: 34,
-          pullRequest: 12,
-          body: "Checked residual references; no further code changes needed.",
-        });
-      }
-      return fauxAssistantMessage("Replied on GitHub");
+      return fauxAssistantMessage(
+        "Checked residual references; no further code changes needed.",
+      );
     }),
   );
   try {
@@ -607,16 +580,15 @@ it("automatically follows a published PR, survives restart, and wakes its worker
       context,
     );
     expect(result.path).toBe("tickets");
-    await until(() => fx.comments.length === 1, "worker to post a PR reply");
     await until(
       async () =>
-        (await fx.core.router.ticket(ticket, context)).status === "idle",
+        (await fx.core.router.ticket(ticket, context)).assignments.length ===
+          2 && (await fx.core.router.ticket(ticket, context)).status === "idle",
       "worker to settle",
     );
     const saved = await fx.core.router.ticket(ticket, context);
     expect(saved.assignments).toHaveLength(2);
     expect(saved.systemWakes).toBe(1);
-    expect(fx.comments[0].body).toContain("Checked residual references");
     const duplicate = await fx.core.harness.commit(
       (tx) =>
         fx.core.router.receive(tx, {
@@ -630,42 +602,6 @@ it("automatically follows a published PR, survives restart, and wakes its worker
       context,
     );
     expect(duplicate.duplicate).toBe(true);
-    expect(fx.comments).toHaveLength(1);
-  } finally {
-    await fx.close();
-  }
-});
-
-it("reconciles a posted PR comment after response loss, restart and a fresh tool call", async () => {
-  const fx = await fixture();
-  try {
-    const published = await fx.initialPublish();
-    expect(published.following).toBe(false); // A standalone assistant has no ticket.
-    fx.loseCommentResponse();
-    await expect(
-      fx.call("github_comment", {
-        repository: 34,
-        pullRequest: 12,
-        body: "Review addressed",
-      }),
-    ).rejects.toThrow("request failed");
-    expect(fx.comments).toHaveLength(1);
-    await fx.restart();
-    const comment = await fx.call("github_comment", {
-      repository: 34,
-      pullRequest: 12,
-      body: "New text after failed attempt",
-    });
-    expect(comment.id).toBe(1);
-    expect(fx.comments).toHaveLength(1);
-    expect(fx.comments[0].body).toContain("Review addressed");
-    await fx.call("github_comment", {
-      repository: 34,
-      pullRequest: 12,
-      body: "Another intentional reply",
-    });
-    expect(fx.comments).toHaveLength(2);
-    expect(fx.comments[1].body).toContain("Another intentional reply");
   } finally {
     await fx.close();
   }

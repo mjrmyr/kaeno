@@ -1,49 +1,31 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
-import { githubAdapter } from "./github.ts";
-import { genericAdapter, type WebhookSource } from "./webhooks.ts";
+import { genericAdapter, trusted, type WebhookSource } from "./webhooks.ts";
 
-const RESERVED = ["telegram", "pi", "http"];
-
-const sourceFields = {
-  secretFile: z.string().min(1),
-  trust: z.union([
-    z.literal("all"),
-    z.object({ actors: z.array(z.string().min(1)).min(1) }).strict(),
-  ]),
-};
+const RESERVED = ["telegram", "pi", "http", "github"];
 
 const configSchema = z
   .object({
     port: z.number().int().min(1).max(65535),
     sources: z
       .array(
-        z.discriminatedUnion("kind", [
-          z
-            .object({
-              kind: z.literal("generic"),
-              name: z
-                .string()
-                .regex(/^[a-z0-9-]{1,40}$/)
-                .refine((name) => !RESERVED.includes(name), {
-                  message: `Source names ${RESERVED.join(", ")} belong to Kaeno's channels`,
-                }),
-              ...sourceFields,
-            })
-            .strict(),
-          z
-            .object({
-              kind: z.literal("github"),
-              name: z.literal("github", {
-                message:
-                  'A GitHub source is named "github": workers follow its threads as github:<owner>/<repo>#<number>',
+        z
+          .object({
+            kind: z.literal("generic"),
+            name: z
+              .string()
+              .regex(/^[a-z0-9-]{1,40}$/)
+              .refine((name) => !RESERVED.includes(name), {
+                message: `Source names ${RESERVED.join(", ")} belong to Kaeno's channels`,
               }),
-              self: z.string().min(1).optional(),
-              ...sourceFields,
-            })
-            .strict(),
-        ]),
+            secretFile: z.string().min(1),
+            trust: z.union([
+              z.literal("all"),
+              z.object({ actors: z.array(z.string().min(1)).min(1) }).strict(),
+            ]),
+          })
+          .strict(),
       )
       .min(1)
       .refine(
@@ -78,11 +60,8 @@ export async function loadWebhooks(
     }
     sources.push({
       name: source.name,
-      adapter:
-        source.kind === "github"
-          ? githubAdapter(secret, source.self)
-          : genericAdapter(secret),
-      trust: source.trust,
+      adapter: genericAdapter(secret),
+      admit: trusted(source.trust),
     });
   }
   return { port: config.port, sources };

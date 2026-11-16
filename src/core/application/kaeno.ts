@@ -92,7 +92,12 @@ export interface KaenoExtension {
 export interface ChannelDelivery {
   channel: string;
   /** `thread` lets a channel map transport replies back to their application thread. */
-  send(route: ChannelRoute, text: string, thread: string): Promise<void>;
+  send(
+    route: ChannelRoute,
+    text: string,
+    thread: string,
+    operationId: string,
+  ): Promise<void>;
   typing?(route: ChannelRoute): Promise<void>;
   maxWords?: number;
   /** A ticket's own topic or reply chain. */
@@ -125,7 +130,7 @@ export interface OpenKaenoOptions {
   history: DatabaseSync;
   models: HarnessOptions["models"];
   assistant: ConversationSetup;
-  /** The programmatic gate per trigger source; unlisted sources are explicit. */
+  /** The programmatic gate per trigger source for triggers without owner authority; owner triggers and unlisted sources are explicit. */
   sources?: Readonly<Record<string, GateMode>>;
   extensions?: readonly KaenoExtension[];
   channels?: readonly KaenoChannel[];
@@ -211,12 +216,17 @@ async function assertBindingsValid(
 export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const reference = new HarnessReference();
   const notifier = {
-    async send(route: ChannelRoute, text: string, thread: string) {
+    async send(
+      route: ChannelRoute,
+      text: string,
+      thread: string,
+      operationId: string,
+    ) {
       const delivery = deliveries.get(route.channel);
       if (!delivery) {
         throw new Error(`Missing delivery channel: ${route.channel}`);
       }
-      await delivery.send(route, text, thread);
+      await delivery.send(route, text, thread, operationId);
     },
     async typing(route: ChannelRoute) {
       await deliveries.get(route.channel)?.typing?.(route);
@@ -255,7 +265,9 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const engine = new Engine({
     harness: reference.getHarness,
     gate: (trigger: TriggerDraft) =>
-      options.sources?.[trigger.source] ?? "explicit",
+      trigger.authority === "owner"
+        ? "explicit"
+        : (options.sources?.[trigger.source] ?? "explicit"),
     channel: (name) => deliveries.get(name),
     notifier: () => notifier,
     delivery,

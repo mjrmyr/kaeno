@@ -88,6 +88,7 @@ export interface TicketRecord {
   ownThread: string | null;
   followed: string[];
   replyThread: string;
+  lastHumanTrigger?: string;
   status: TicketStatus;
   nextAssignment: number;
   assignments: {

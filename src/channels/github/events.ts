@@ -1,14 +1,12 @@
 import { z } from "zod";
 import {
+  rejectWebhook,
   signed,
-  WebhookUnauthorized,
   type WebhookAdapter,
   type WebhookEvent,
-} from "./webhooks.ts";
+} from "../webhooks/index.ts";
 
-/** GitHub's own CI reports as this actor, so trust can name it like any other account. */
-export const GITHUB_ACTIONS = "github-actions";
-const EXCERPT = 4000;
+const GITHUB_ACTIONS = "github-actions";
 
 type Reported = Omit<WebhookEvent, "id">;
 
@@ -44,9 +42,8 @@ const PULL_ACTIONS = new Map([
   ["converted_to_draft", "converted to a draft"],
 ]);
 
-function excerpt(text: string | null | undefined): string {
-  const trimmed = (text ?? "").trim();
-  return trimmed.length > EXCERPT ? `${trimmed.slice(0, EXCERPT)}…` : trimmed;
+function trimmed(text: string | null | undefined): string {
+  return (text ?? "").trim();
 }
 
 function lines(...parts: string[]): string {
@@ -114,7 +111,7 @@ function describeIssue(payload: unknown): Reported | null {
       thread,
       lines(
         `${sender.login} opened ${name}:`,
-        excerpt(subject.body),
+        trimmed(subject.body),
         subject.html_url,
       ),
     );
@@ -145,7 +142,7 @@ function describeComment(payload: unknown): Reported | null {
     thread,
     lines(
       `${parsed.sender.login} commented on ${kind} ${thread}:`,
-      excerpt(parsed.comment.body),
+      trimmed(parsed.comment.body),
       parsed.comment.html_url,
     ),
   );
@@ -172,7 +169,7 @@ function describeReview(payload: unknown): Reported | null {
     thread,
     lines(
       `${parsed.sender.login} reviewed pull request ${thread}: ${verdict}.`,
-      excerpt(parsed.review.body),
+      trimmed(parsed.review.body),
       parsed.review.html_url,
     ),
   );
@@ -201,7 +198,7 @@ function describeReviewComment(payload: unknown): Reported | null {
     thread,
     lines(
       `${parsed.sender.login} commented on ${place} in pull request ${thread}:`,
-      excerpt(parsed.comment.body),
+      trimmed(parsed.comment.body),
       parsed.comment.html_url,
     ),
   );
@@ -247,17 +244,11 @@ const DESCRIBERS = new Map([
   ["workflow_run", describeWorkflow],
 ]);
 
-/**
- * GitHub's webhook deliveries, signed by GitHub with `X-Hub-Signature-256`. Threads are `<owner>/<repo>#<number>`,
- * shared by an issue or pull request and its comments, reviews and CI runs. The actor is the GitHub account
- * that acted, so a push to a pull request is attributed to whoever pushed, not to the commit's author.
- * Events by `self`, the account Kaeno itself acts as, are dropped: Kaeno already knows what it did.
- */
-export function githubAdapter(secret: string, self?: string): WebhookAdapter {
+export function githubAdapter(secret: string): WebhookAdapter {
   return {
     read(headers, body) {
       if (!signed(headers["x-hub-signature-256"], secret, body)) {
-        throw new WebhookUnauthorized("Invalid signature");
+        rejectWebhook("Invalid signature");
       }
       const id = z
         .string()
@@ -267,10 +258,7 @@ export function githubAdapter(secret: string, self?: string): WebhookAdapter {
         z.string().parse(headers["x-github-event"]),
       );
       const event = describe?.(JSON.parse(body.toString("utf8"))) ?? null;
-      if (!event || event.actor === self) {
-        return null;
-      }
-      return { id, ...event };
+      return event ? { id, ...event } : null;
     },
   };
 }

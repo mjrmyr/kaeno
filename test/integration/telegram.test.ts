@@ -327,7 +327,7 @@ it("opens a topic for an accepted ticket and passes later messages there straigh
 
     const routerTurns = routerRequests.length;
     input.push(inTopic(2, 77, "follow-up question"));
-    await sent(input, 111, "Done: SECOND", { threadId: 77 });
+    await sent(input, 111, "Done: SECOND", { threadId: 77, replyTo: 2 });
     expect(await core.router.trigger("t2", context)).toMatchObject({
       threads: ["telegram:111/topic:77"],
       route: { channel: "telegram", address: "111:77", replyTo: "2" },
@@ -369,7 +369,7 @@ it("falls back to a reply chain when no topic can be created; a reply to the ack
         reply_to_message: { message_id: 9001, text: "On it: Research." },
       }),
     );
-    await sent(input, 111, "Done: SECOND", { replyTo: 1 });
+    await sent(input, 111, "Done: SECOND", { replyTo: 2 });
     expect(await core.router.trigger("t2", context)).toMatchObject({
       threads: ["telegram:111/reply:1"],
       quote: "On it: Research.",
