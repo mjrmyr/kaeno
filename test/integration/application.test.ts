@@ -57,7 +57,6 @@ it("boots the actual host with zero agent definitions and shuts down cleanly", a
       sources: [
         {
           name: "homelab",
-          kind: "generic",
           secretFile: "homelab.secret",
           trust: "all",
         },

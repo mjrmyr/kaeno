@@ -12,7 +12,6 @@ const configSchema = z
       .array(
         z
           .object({
-            kind: z.literal("generic"),
             name: z
               .string()
               .regex(/^[a-z0-9-]{1,40}$/)
