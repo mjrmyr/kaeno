@@ -181,6 +181,25 @@ it("requires signed numeric sender/content author, installation scope and bot id
     decode(adapter, { ...opened, action: "synchronize" }, "pull_request")
       ?.context,
   ).toMatchObject({ owner: true, addressed: false });
+  const botPull = {
+    ...opened,
+    action: "synchronize",
+    pull_request: {
+      ...pull,
+      user: { id: 42, login: "kaeno[bot]", type: "Bot" },
+    },
+  };
+  expect(decode(adapter, botPull, "pull_request")?.context).toMatchObject({
+    owner: true,
+    addressed: false,
+  });
+  expect(
+    decode(
+      adapter,
+      { ...botPull, sender: { id: 9, login: "outsider", type: "User" } },
+      "pull_request",
+    )?.context,
+  ).toMatchObject({ owner: false });
 });
 
 it("keeps unrelated owner activity observational; stores complete body for bounded exact recall and routes addressed input", async () => {

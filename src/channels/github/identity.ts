@@ -158,7 +158,10 @@ export function githubConversationAdapter(
         payload.review ??
         payload.issue ??
         payload.pull_request;
-      const author = subject?.user;
+      const author =
+        kind === "pull_request" && payload.action === "synchronize"
+          ? payload.sender
+          : subject?.user;
       const text = subject?.body ?? "";
       const number = payload.issue?.number ?? payload.pull_request?.number;
       let target: GitHubTarget | undefined;
