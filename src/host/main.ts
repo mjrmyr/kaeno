@@ -26,6 +26,7 @@ import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
 import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
 import { loadZoteroConfiguration } from "../extensions/zotero/index.ts";
+import { loadICloudConfiguration } from "../extensions/icloud/index.ts";
 import { browserExtension } from "../extensions/browser/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
@@ -65,6 +66,14 @@ const zoteroTools = process.env.KAENO_ZOTERO_CONFIG
       },
     ]
   : [];
+// The owner's mail, calendars and reminders belong to the assistant only, like memory.
+const icloudTools = process.env.KAENO_ICLOUD_CONFIG
+  ? [
+      {
+        runtime: await loadICloudConfiguration(process.env.KAENO_ICLOUD_CONFIG),
+      },
+    ]
+  : [];
 const configuration = await loadEnvironment({
   extensions: [
     ...githubExtensions,
@@ -72,12 +81,23 @@ const configuration = await loadEnvironment({
     memoryTools,
     routineTools,
     ...zoteroTools,
+    ...icloudTools,
     ...(mcp?.extensions ?? []),
   ],
   policy: (base) => ({
     assistant: {
-      available: [...base.assistant.available, memoryTools, routineTools],
-      defaults: [...base.assistant.defaults, memoryTools, routineTools],
+      available: [
+        ...base.assistant.available,
+        memoryTools,
+        routineTools,
+        ...icloudTools,
+      ],
+      defaults: [
+        ...base.assistant.defaults,
+        memoryTools,
+        routineTools,
+        ...icloudTools,
+      ],
     },
     worker: {
       available: [
