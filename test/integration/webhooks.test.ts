@@ -422,7 +422,6 @@ it("loads sources with secrets next to the config and refuses unsafe ones", asyn
     }
     const homelab = {
       name: "homelab",
-      kind: "generic",
       secretFile: "homelab.secret",
       trust: "all",
     };
@@ -446,9 +445,7 @@ it("loads sources with secrets next to the config and refuses unsafe ones", asyn
       load([{ ...homelab, kind: "github", name: "gh" }]),
     ).rejects.toThrow();
     await expect(
-      load([
-        { name: "homelab", kind: "generic", secretFile: "homelab.secret" },
-      ]),
+      load([{ name: "homelab", secretFile: "homelab.secret" }]),
     ).rejects.toThrow();
   } finally {
     await rm(directory, { recursive: true, force: true });
