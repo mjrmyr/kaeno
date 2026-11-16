@@ -88,6 +88,8 @@ export interface TicketRecord {
   ownThread: string | null;
   followed: string[];
   replyThread: string;
+  /** The latest owner message: ticket replies go to its exact route. System events never change it. */
+  lastHumanTrigger?: string;
   status: TicketStatus;
   nextAssignment: number;
   assignments: {

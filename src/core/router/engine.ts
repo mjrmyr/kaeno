@@ -232,6 +232,12 @@ export class Engine {
     return parseConversationId(router.conversation);
   }
 
+  async hasLiveSubscribers(
+    tx: Tx,
+    threads: readonly string[],
+  ): Promise<boolean> {
+    return (await this.followers(tx, threads)).length > 0;
+  }
   /**
    * Record one event. Redelivery finds the first record. Events on a followed thread pass straight to the
    * following tickets and the router only sees a note (Fast Path); every other event goes to the router (Slow Path).
@@ -257,7 +263,9 @@ export class Engine {
     const id = `t${router.nextTrigger++}`;
     key.id = id;
     const now = this.now();
-    const mode = this.options.gate?.(draft) ?? "explicit";
+    const gated = this.options.gate?.(draft) ?? "explicit";
+    const mode =
+      gated === "candidate" && draft.authority === "owner" ? "explicit" : gated;
     const record = await tx.doc(TriggerDoc, id, {
       ...structuredClone(draft),
       id,
@@ -555,8 +563,16 @@ export class Engine {
         ticket.ownThread === null
           ? undefined
           : await tx.doc(ThreadDoc, ticket.ownThread, ticket.ownThread);
-      thread = own?.route ? own.key : ticket.replyThread;
-      route = (await tx.doc(ThreadDoc, thread, thread)).route;
+      const human = ticket.lastHumanTrigger
+        ? await tx.doc(TriggerDoc, ticket.lastHumanTrigger, null)
+        : undefined;
+      if (human?.route && (human.id !== ticket.origin || !own?.route)) {
+        thread = human.threads[0];
+        route = human.route;
+      } else {
+        thread = own?.route ? own.key : ticket.replyThread;
+        route = (await tx.doc(ThreadDoc, thread, thread)).route;
+      }
     } else {
       const known = await tx.doc(ThreadDoc, request.to, request.to);
       if (!known.createdAt) {
@@ -1187,6 +1203,9 @@ export class Engine {
       ownThread: request.own?.key ?? null,
       followed: [],
       replyThread: request.replyThread,
+      ...(request.trigger.authority === "owner"
+        ? { lastHumanTrigger: request.trigger.id }
+        : {}),
       status: "queued",
       nextAssignment: 1,
       assignments: [],
@@ -1263,6 +1282,9 @@ export class Engine {
     });
     if (input.trigger) {
       const trigger = await tx.doc(TriggerDoc, input.trigger, null);
+      if (trigger.authority === "owner") {
+        ticket.lastHumanTrigger = trigger.id;
+      }
       if (
         trigger.authority === "owner" &&
         !trigger.disposition?.answered &&
