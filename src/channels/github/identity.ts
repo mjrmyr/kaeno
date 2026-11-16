@@ -54,7 +54,6 @@ export interface GitHubIdentityConfiguration {
   botId: number;
   botLogin: string;
 }
-/** The signed GitHub event, plus numeric identity, addressing and the exact discussion a reply belongs in. */
 export function githubConversationAdapter(
   secret: string,
   config: GitHubIdentityConfiguration,

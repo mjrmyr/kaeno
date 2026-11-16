@@ -91,7 +91,7 @@ export interface KaenoExtension {
 /** Outbound transport used by core without knowledge of its implementation. */
 export interface ChannelDelivery {
   channel: string;
-  /** `thread` maps transport replies back to their thread; `operationId` is stable across retries of one delivery. */
+  /** `thread` lets a channel map transport replies back to their application thread. */
   send(
     route: ChannelRoute,
     text: string,

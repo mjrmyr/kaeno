@@ -2,7 +2,6 @@ import type { WebhookSource } from "../../channels/webhooks/index.ts";
 import type { KaenoChannel } from "../../core/application/index.ts";
 import type { InstalledExtension } from "../../extensions/contributions/index.ts";
 
-/** Connects the GitHub conversation channel to the App transport when the configuration opts in. */
 export async function loadGitHub(path?: string): Promise<{
   extension: InstalledExtension;
   channel?: KaenoChannel;

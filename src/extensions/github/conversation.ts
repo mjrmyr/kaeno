@@ -23,7 +23,6 @@ export interface ConversationTransport {
   ): Promise<{ externalId: string; url: string }>;
 }
 
-/** Posts router replies as the App bot, resolving the repository by numeric ID on every send. */
 export function githubConversationTransport(options: {
   client: GitHubClient;
   installationId: number;

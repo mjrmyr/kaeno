@@ -54,10 +54,6 @@ const WorkflowVersions = defineDoc<
   initial: () => ({ runs: {} }),
 });
 
-/**
- * GitHub as a conversation: signed events become triggers whose authority comes from numeric identity, and the
- * router's replies go back to the exact issue or inline review discussion through the injected App transport.
- */
 export function githubChannel(
   options: GitHubIdentityConfiguration & {
     secret: string;

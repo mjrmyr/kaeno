@@ -332,7 +332,6 @@ export class GitHubClient {
     }
   }
 
-  /** Reconcile by marker, numeric bot author and discussion; only then create, announced by `beforeCreate`. */
   async conversationComment(
     token: string,
     repository: GitHubRepository,
