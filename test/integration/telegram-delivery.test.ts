@@ -95,7 +95,7 @@ it("does not deliver to removed, malformed or unapproved addresses", async () =>
       "222:7",
     ]) {
       await expect(
-        delivery.send({ channel: "telegram", address }, "secret", "t"),
+        delivery.send({ channel: "telegram", address }, "secret", "t", "op"),
       ).rejects.toThrow("not an allowed private chat");
       await expect(
         delivery.typing?.({ channel: "telegram", address }),
@@ -107,6 +107,7 @@ it("does not deliver to removed, malformed or unapproved addresses", async () =>
       { channel: "telegram", address: "111" },
       "reply",
       "telegram:111",
+      "op-1",
     );
     expect(client.sendMessage).toHaveBeenCalledExactlyOnceWith(
       111,
@@ -117,6 +118,7 @@ it("does not deliver to removed, malformed or unapproved addresses", async () =>
       { channel: "telegram", address: "111:7", replyTo: "5" },
       "in topic",
       "telegram:111/topic:7",
+      "op-2",
     );
     expect(client.sendMessage).toHaveBeenLastCalledWith(111, "in topic", {
       threadId: 7,

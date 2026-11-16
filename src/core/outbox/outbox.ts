@@ -17,7 +17,12 @@ export interface ChannelRoute {
   replyTo?: string;
 }
 export interface Notifier {
-  send(route: ChannelRoute, text: string, thread: string): Promise<void>;
+  send(
+    route: ChannelRoute,
+    text: string,
+    thread: string,
+    operationId: string,
+  ): Promise<void>;
   typing(route: ChannelRoute): Promise<void>;
 }
 export interface Reply {
@@ -115,7 +120,12 @@ export function defineDelivery(notifier: () => Notifier): DeliveryTask {
         let failed = false;
         if (route) {
           try {
-            await notifier().send(route, text, thread);
+            await notifier().send(
+              route,
+              text,
+              thread,
+              JSON.stringify([thread, requestId]),
+            );
           } catch (error) {
             const attempts = (task.state.checkpoint.attempts ?? 0) + 1;
             runtime.report(error);
