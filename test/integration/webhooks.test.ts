@@ -21,6 +21,7 @@ import { openKaeno } from "../../src/core/application/index.ts";
 import {
   genericAdapter,
   loadWebhooks,
+  trusted,
   WebhookServer,
 } from "../../src/channels/webhooks/index.ts";
 
@@ -117,11 +118,11 @@ async function fixture(pauseWorker?: () => Promise<void>) {
     },
   });
   const server = new WebhookServer(core, [
-    { name: "homelab", adapter: genericAdapter(SECRET), trust: "all" },
+    { name: "homelab", adapter: genericAdapter(SECRET), admit: trusted("all") },
     {
       name: "ci",
       adapter: genericAdapter(SECRET),
-      trust: { actors: ["ci-bot"] },
+      admit: trusted({ actors: ["ci-bot"] }),
     },
   ]).server;
   server.listen(0, "127.0.0.1");

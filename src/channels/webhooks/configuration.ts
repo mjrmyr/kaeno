@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
-import { genericAdapter, type WebhookSource } from "./webhooks.ts";
+import { genericAdapter, trusted, type WebhookSource } from "./webhooks.ts";
 
 const RESERVED = ["telegram", "pi", "http", "github"];
 
@@ -61,7 +61,7 @@ export async function loadWebhooks(
     sources.push({
       name: source.name,
       adapter: genericAdapter(secret),
-      trust: source.trust,
+      admit: trusted(source.trust),
     });
   }
   return { port: config.port, sources };

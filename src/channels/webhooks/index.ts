@@ -1,8 +1,8 @@
 export {
-  authorityOf,
   rejectWebhook,
   genericAdapter,
   signed,
+  trusted,
   WebhookServer,
   WebhookUnauthorized,
 } from "./webhooks.ts";

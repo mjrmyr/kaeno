@@ -61,7 +61,7 @@ export function githubChannel(
   },
 ): KaenoChannel & {
   delivery: ChannelDelivery;
-  source: WebhookSource & { prepare: NonNullable<WebhookSource["prepare"]> };
+  source: WebhookSource;
 } {
   let core: Kaeno | undefined;
   const active = new Map<string, Promise<void>>();
@@ -120,9 +120,8 @@ export function githubChannel(
     },
     source: {
       name: "github",
-      trust: { actors: [] },
       adapter: githubConversationAdapter(options.secret, options),
-      prepare: async (tx, event, draft) => {
+      admit: async (tx, event, draft) => {
         const verified = githubContextSchema.parse(event.context);
         const aliases = await tx.doc(Aliases);
         const name = verified.repositoryName.toLowerCase();

@@ -110,12 +110,11 @@ async function ingest(
     throw new Error("Unexpected ignored event");
   }
   return core.harness.commit(async (tx) => {
-    const draft = await channel.source.prepare(tx, event, {
+    const draft = await channel.source.admit(tx, event, {
       key: delivery,
       source: "github",
       threads: event.threads.map((thread) => `github:${thread}`),
       actor: event.actor,
-      authority: "none",
       content: event.text,
     });
     if (!draft) {

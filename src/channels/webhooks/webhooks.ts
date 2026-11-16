@@ -8,11 +8,7 @@ import {
 } from "node:http";
 import { z } from "zod";
 import type { Tx } from "@earendil-works/pi-durable";
-import type {
-  Authority,
-  Kaeno,
-  TriggerDraft,
-} from "../../core/application/index.ts";
+import type { Kaeno, TriggerDraft } from "../../core/application/index.ts";
 
 /** One event a source reported, in Kaeno's terms. `threads` are scoped to its source. */
 export interface WebhookEvent {
@@ -36,11 +32,10 @@ export type WebhookTrust = "all" | { actors: readonly string[] };
 export interface WebhookSource {
   name: string;
   adapter: WebhookAdapter;
-  trust: WebhookTrust;
-  prepare?(
+  admit(
     tx: Tx,
     event: WebhookEvent,
-    draft: TriggerDraft,
+    draft: Omit<TriggerDraft, "authority">,
   ): Promise<TriggerDraft | null>;
 }
 
@@ -90,8 +85,12 @@ export function genericAdapter(secret: string): WebhookAdapter {
   };
 }
 
-export function authorityOf(trust: WebhookTrust, actor: string): Authority {
-  return trust === "all" || trust.actors.includes(actor) ? "system" : "none";
+export function trusted(trust: WebhookTrust): WebhookSource["admit"] {
+  return async (_tx, _event, draft) => ({
+    ...draft,
+    authority:
+      trust === "all" || trust.actors.includes(draft.actor) ? "system" : "none",
+  });
 }
 
 async function readBody(req: IncomingMessage): Promise<Buffer> {
@@ -148,17 +147,13 @@ export class WebhookServer {
           (thread) => `${source.name}:${thread}`,
         );
         const { received, works } = await core.harness.commit(async (tx) => {
-          const draft: TriggerDraft = {
+          const prepared = await source.admit(tx, event, {
             key: `${source.name}:${id}`,
             source: source.name,
             threads,
             actor,
-            authority: authorityOf(source.trust, actor),
             content: text,
-          };
-          const prepared = source.prepare
-            ? await source.prepare(tx, event, draft)
-            : draft;
+          });
           if (!prepared) {
             return { received: null, works: [] };
           }
