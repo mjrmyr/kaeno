@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -559,6 +560,7 @@ it("rejects changed private scope in frozen WORK before provisioning, reconcilia
   models.setProvider(faux.provider);
   const path = join(root, "db.sqlite");
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     ...config,
     storage: await openNodeSqliteStorage(path),
     models,
@@ -576,6 +578,7 @@ it("rejects changed private scope in frozen WORK before provisioning, reconcilia
     const start = vi.fn<() => Promise<void>>(async () => {});
     await expect(
       openKaeno({
+        history: new DatabaseSync(":memory:"),
         storage: await openNodeSqliteStorage(path),
         models,
         assistant: {
@@ -664,6 +667,7 @@ it("recovers a pending router run's native skill snapshot without its producer o
   const hanging = hangingResponse();
   faux.setResponses([hanging.response]);
   const first = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     ...config,
     storage: await openNodeSqliteStorage(path),
     models,
@@ -687,6 +691,7 @@ it("recovers a pending router run's native skill snapshot without its producer o
     },
   ]);
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },

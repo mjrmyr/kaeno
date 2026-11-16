@@ -146,6 +146,7 @@ async function open(environment?: WorkEnvironment): Promise<{
     (error) => errors.push(error),
   );
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {

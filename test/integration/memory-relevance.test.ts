@@ -46,6 +46,7 @@ it("retrieves bounded contextual memory from the live owner request but not syst
   const memory = composeMemory(store);
   const model = { provider: "faux", modelId: "faux-1" };
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "ROUTER", tools: [...MEMORY_TOOLS] },

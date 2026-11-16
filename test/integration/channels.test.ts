@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { defineExtension, MemoryStorage } from "@earendil-works/pi-durable";
@@ -35,6 +36,7 @@ it("starts channels before scheduling resumes and aborts before reverse cleanup"
     };
   }
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
@@ -64,6 +66,7 @@ it("cleans up started channels and extensions when a later channel fails to star
   const events: string[] = [];
   await expect(
     openKaeno({
+      history: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
@@ -124,6 +127,7 @@ it("recovers Telegram state after removing its empty durable extension registrat
   const path = join(directory, "core.sqlite");
   try {
     const original = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
@@ -148,6 +152,7 @@ it("recovers Telegram state after removing its empty durable extension registrat
       await original.close();
     }
     const recovered = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },

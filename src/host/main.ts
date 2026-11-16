@@ -156,6 +156,7 @@ const webhooks = await loadWebhooks(process.env);
 const core = await openKaeno({
   channels: telegram ? [telegram] : [],
   storage: await openNodeSqliteStorage(data.durableFile),
+  history: data.kaeno,
   models,
   assistant: configuration.assistant,
   extensions: [...configuration.extensions, ...execution.extensions],

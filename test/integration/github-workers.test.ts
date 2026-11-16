@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -162,6 +163,7 @@ it("supports explicitly granted GitHub discovery for router, generic root and ch
       }),
     );
     const core = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       ...config,
       storage: new MemoryStorage(),
       models,

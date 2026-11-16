@@ -89,7 +89,9 @@ export interface TicketRecord {
   followed: string[];
   replyThread: string;
   status: TicketStatus;
+  nextAssignment: number;
   assignments: {
+    number: number;
     workId: number;
     startedAt: number;
     endedAt?: number;

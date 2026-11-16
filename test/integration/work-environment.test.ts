@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -85,6 +86,7 @@ it.each([
       await original.close(context);
       await expect(
         openKaeno({
+          history: new DatabaseSync(":memory:"),
           storage: await openNodeSqliteStorage(databaseFile),
           models,
           assistant: { model, instructions: "CHAT" },
@@ -184,6 +186,7 @@ it.each(["test:docker", "test:microsandbox", undefined])(
     );
     async function open(target: string | undefined) {
       return openKaeno({
+        history: new DatabaseSync(":memory:"),
         storage: await openNodeSqliteStorage(databaseFile),
         models,
         assistant: {

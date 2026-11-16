@@ -69,6 +69,7 @@ it("another thread sees preferences in full and memories by title, and reads a b
   ]);
   const memory = store();
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
@@ -148,6 +149,7 @@ it("a work report cannot plant a memory", async () => {
     }),
   );
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {
@@ -173,6 +175,7 @@ it("a work report cannot plant a memory", async () => {
 
 it("the HTTP API lists the index, reads, edits and forgets entries", async () => {
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },

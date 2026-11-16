@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { getCurrentSystemPrompt, Type } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -143,6 +144,7 @@ async function fixture(
     }),
   );
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: storage ?? new MemoryStorage(),
     models,
     assistant: {
