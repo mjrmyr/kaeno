@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
   getCurrentSystemPrompt,
@@ -87,6 +88,7 @@ async function fixture(pauseWorker?: () => Promise<void>) {
     }),
   );
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {

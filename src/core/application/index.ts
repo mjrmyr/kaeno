@@ -27,6 +27,8 @@ export type {
   TicketRecord,
   TriggerDraft,
 } from "../router/index.ts";
+export { HISTORY_TOOLS, readHistory } from "../history/index.ts";
+export type { HistoryEvent } from "../history/index.ts";
 export { readReplies } from "../outbox/index.ts";
 export type { ChannelRoute, Reply, ReplyPage } from "../outbox/index.ts";
 export { qualifiedIdMatches } from "../conversation/index.ts";

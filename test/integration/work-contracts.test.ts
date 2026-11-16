@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { getCurrentSystemPrompt, Type } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -155,6 +156,7 @@ it("keeps two real question/reply cycles live and reports only the final answer"
   );
   const { env, released } = environment();
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage,
     models,
     assistant,
@@ -274,6 +276,7 @@ it("reopens an awaiting-reply SQLite checkpoint without repeating the brief or q
     },
   };
   let core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     ...options,
     storage: await openNodeSqliteStorage(path),
   });
@@ -285,6 +288,7 @@ it("reopens an awaiting-reply SQLite checkpoint without repeating the brief or q
     workId = record.id;
     await core.close();
     core = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       ...options,
       storage: await openNodeSqliteStorage(path),
     });
@@ -331,6 +335,7 @@ it.each([false, true])(
     });
     const { env, released } = environment();
     const core = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       storage: new MemoryStorage(),
       models,
       assistant,
@@ -397,6 +402,7 @@ it("waits for a live child, then cancels the subtree and releases both", async (
   });
   const { env, released } = environment();
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant,
@@ -479,6 +485,7 @@ it("holds an owner's message until the brief is admitted, then accepts a reply a
     await allowBrief.promise;
   };
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant,

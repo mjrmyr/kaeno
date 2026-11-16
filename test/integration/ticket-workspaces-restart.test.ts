@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
   getCurrentSystemPrompt,
@@ -120,6 +121,7 @@ async function open(path: string, provider: SandboxProvider): Promise<Kaeno> {
     Array.from({ length: 100 }, () => async (request) => respond(request)),
   );
   return openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: await openNodeSqliteStorage(path),
     models,
     assistant: {

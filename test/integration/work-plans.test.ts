@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { getCurrentSystemPrompt, Type } from "@earendil-works/pi-ai";
@@ -72,6 +73,7 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
     }),
   );
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {
@@ -152,6 +154,7 @@ it("rejects a generic worker setup that selects unavailable tools", async () => 
   const model = { provider: "faux", modelId: "faux-1" };
   await expect(
     openKaeno({
+      history: new DatabaseSync(":memory:"),
       storage: new MemoryStorage(),
       models: createModels(),
       assistant: {
@@ -172,6 +175,7 @@ it.each(["message_parent", "report", "start_work", "list_work"])(
   async (tool) => {
     await expect(
       openKaeno({
+        history: new DatabaseSync(":memory:"),
         storage: new MemoryStorage(),
         models: createModels(),
         assistant: {
@@ -232,6 +236,7 @@ it("fails paused preflight when an approved tool disappears from a saved unfinis
     executionEnvironment: async () => undefined,
   };
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: await openNodeSqliteStorage(path),
     models,
     assistant: {
@@ -251,6 +256,7 @@ it("fails paused preflight when an approved tool disappears from a saved unfinis
     await core.close();
     await expect(
       openKaeno({
+        history: new DatabaseSync(":memory:"),
         storage: await openNodeSqliteStorage(path),
         models,
         assistant: {

@@ -6,6 +6,7 @@ import {
   fauxProvider,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import { DatabaseSync } from "node:sqlite";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -220,6 +221,7 @@ async function runPhase(name: string, directory: string): Promise<void> {
   ]);
   const core = await openKaeno({
     storage: await openNodeSqliteStorage(database),
+    history: new DatabaseSync(":memory:"),
     models,
     assistant: configuration.assistant,
     extensions: [...configuration.extensions, ...execution.extensions],

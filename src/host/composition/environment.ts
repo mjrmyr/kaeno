@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { CodingTools } from "@earendil-works/pi-durable/tools";
 import {
+  HISTORY_TOOLS,
   ROUTER_TOOLS,
   WORK_TOOLS,
   type ConversationSetup,
@@ -142,7 +143,11 @@ export async function loadEnvironment(
         extensions: options.extensions ?? [],
         standard,
         sourceSkills: catalog,
-        assistantTools: [...ROUTER_TOOLS.router, ...SKILL_TOOLS],
+        assistantTools: [
+          ...ROUTER_TOOLS.router,
+          ...HISTORY_TOOLS,
+          ...SKILL_TOOLS,
+        ],
         workerTools: [...WORKER_TOOLS, ...SKILL_TOOLS],
         policy: options.policy,
         skills: config.skills,

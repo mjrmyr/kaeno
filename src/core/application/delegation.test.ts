@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -60,6 +61,7 @@ it("routes and delegates to generic workers without agent arguments or catalogs"
   );
   const model = { provider: "faux", modelId: "faux-1" };
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "", tools: ["route", "reply"] },

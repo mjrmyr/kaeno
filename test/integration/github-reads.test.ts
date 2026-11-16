@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { generateKeyPairSync } from "node:crypto";
 import { MemoryStorage, type JsonObject } from "@earendil-works/pi-durable";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -152,6 +153,7 @@ function setup(
       },
     ]);
     const core = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },

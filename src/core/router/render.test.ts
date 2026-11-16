@@ -34,6 +34,7 @@ const ticket = {
   systemWakes: 0,
   replyThread: "telegram:1",
   status: "running" as const,
+  nextAssignment: 1,
   assignments: [],
   pending: [],
   reports: [{ state: "waiting" as const, summary: "Which date?", at: 0 }],

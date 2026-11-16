@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -98,6 +99,7 @@ it("gives the generic worker lazy tools for every configured source skill", asyn
       }),
     );
     const core = await openKaeno({
+      history: new DatabaseSync(":memory:"),
       ...config,
       storage: new MemoryStorage(),
       models,

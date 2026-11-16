@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { execFile } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -135,6 +136,7 @@ async function fixture() {
     abort: async () => {},
   });
   const core = await openKaeno({
+    history: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
