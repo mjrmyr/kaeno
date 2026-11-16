@@ -159,29 +159,6 @@ export function githubExtension(
       },
     ).publications;
   }
-  // Import legacy local records without copying their filesystem or accepted head to another worker.
-  async function register(
-    api: ToolExecutionApi,
-    ticket: string | undefined,
-    repository: number,
-    saved: z.infer<typeof checkoutSchema>,
-    context: Context,
-  ) {
-    if (!ticket) {
-      return;
-    }
-    await api.commit(async (tx) => {
-      const doc = await tx.doc(Publications, ticket, null);
-      const current = publicationsSchema.parse(doc);
-      current.publications[saved.branch] ??= {
-        repository,
-        branch: saved.branch,
-        base: saved.base,
-        head: saved.published,
-      };
-      doc.publications = current.publications;
-    }, context);
-  }
   async function tokenFor(
     api: ToolExecutionApi,
     context: Context,
@@ -297,9 +274,6 @@ export function githubExtension(
           );
         }
       }
-      if (saved) {
-        await register(api, ticket, args.repository, saved, context);
-      }
       if (saved && args.branch !== undefined && saved.base !== args.branch) {
         throw new Error(
           "GitHub: this work already checked out a different branch; start new work",
@@ -360,9 +334,19 @@ export function githubExtension(
           const current = stateSchema.parse(doc);
           current.checkouts[String(args.repository)] = candidate;
           doc.checkouts = current.checkouts;
+          if (ticket) {
+            const sharedDoc = await tx.doc(Publications, ticket, null);
+            const sharedState = publicationsSchema.parse(sharedDoc);
+            sharedState.publications[candidate.branch] ??= {
+              repository: args.repository,
+              branch: candidate.branch,
+              base: candidate.base,
+              head: candidate.published,
+            };
+            sharedDoc.publications = sharedState.publications;
+          }
         }, context);
       }
-      await register(api, ticket, args.repository, saved, context);
       await installCheckout(env, saved.path, source.bundle, context);
       const ready = { ...saved, ready: true };
       await api.commit(async (tx) => {
@@ -413,7 +397,6 @@ export function githubExtension(
       if (!saved?.ready || (!saved.published && !saved.pending && !known)) {
         throw new Error("GitHub: publish a work branch before fetching it");
       }
-      await register(api, ticket, args.repository, saved, context);
       const intent = await api.memo("github-fetch", context);
       const source = await transport.checkout(
         `https://github.com/${repository.full_name}.git`,
@@ -492,7 +475,6 @@ export function githubExtension(
         throw new Error("GitHub: check out this repository before publishing");
       }
       const ticket = await owner(api, context);
-      await register(api, ticket, args.repository, saved, context);
       const shared = ticket
         ? (await publications(api, ticket, context))[saved.branch]
         : undefined;
