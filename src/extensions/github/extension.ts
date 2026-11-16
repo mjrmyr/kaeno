@@ -119,6 +119,8 @@ export interface GitHubExtensionOptions {
   privateKey: string;
   installationId: number;
   fetch?: typeof globalThis.fetch;
+  /** The router speaks on GitHub through the conversation channel; workers get no comment tool. */
+  conversation?: boolean;
   /** Host-side repository transport; default is authenticated Git over HTTPS. */
   transport?: RepositoryTransport;
 }
@@ -702,7 +704,7 @@ export function githubExtension(
         thread,
         following,
         draft: false,
-        note: "Published the saved snapshot, ready for review. Edits made after a failed publish require another publish call. Ticket workers automatically follow this PR; use github_comment to reply on GitHub.",
+        note: `Published the saved snapshot, ready for review. Edits made after a failed publish require another publish call. Ticket workers automatically follow this PR; ${options.conversation ? "report to Kaeno, which replies on GitHub" : "use github_comment to reply on GitHub"}.`,
       });
     },
   });
@@ -729,7 +731,7 @@ export function githubExtension(
           checkout,
           publish,
           fetchWork,
-          comment,
+          ...(options.conversation ? [] : [comment]),
           ...githubReadTools(client, tokenFor),
         ],
         sections: [

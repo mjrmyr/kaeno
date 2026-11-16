@@ -15,6 +15,7 @@ import {
   type GitHubPageResult,
   type GitHubLog,
 } from "./diagnostics.ts";
+import type { ConversationTarget } from "./conversation.ts";
 
 const repositorySchema = z.object({
   id: z.number().int().positive(),
@@ -371,6 +372,109 @@ export class GitHubClient {
     const created = schema.parse(
       await this.request(path, token, signal, { body: `${body}\n\n${marker}` }),
     );
+    return { id: created.id, html_url: created.html_url };
+  }
+
+  /** Reconcile by marker, numeric bot author and discussion; only then create, announced by `beforeCreate`. */
+  async conversationComment(
+    token: string,
+    repository: GitHubRepository,
+    target: ConversationTarget,
+    body: string,
+    marker: string,
+    botId: number,
+    reconcileOnly: boolean,
+    beforeCreate: () => Promise<void>,
+  ): Promise<{ id: number; html_url: string }> {
+    const id = z.number().int().positive().safe();
+    const schema = z.object({
+      id,
+      html_url: z.string().url(),
+      body: z.string().nullish(),
+      user: z.object({ id }),
+      in_reply_to_id: id.optional(),
+    });
+    const base = `/repos/${repository.full_name}`;
+    let list: string;
+    let post: string;
+    if (target.kind === "issue-comment") {
+      const number = id.parse(target.issue);
+      await this.request(`${base}/issues/${number}`, token, undefined);
+      list = post = `${base}/issues/${number}/comments`;
+    } else {
+      const number = id.parse(target.pullRequest);
+      const rootId = id.parse(target.rootCommentId);
+      const pull = z
+        .object({ number: id, state: z.literal("open") })
+        .parse(await this.request(`${base}/pulls/${number}`, token, undefined));
+      if (pull.number !== number) {
+        throw new Error("GitHub returned a different pull request");
+      }
+      const root = z
+        .object({
+          id,
+          in_reply_to_id: id.optional(),
+          pull_request_url: z.string(),
+        })
+        .parse(
+          await this.request(
+            `${base}/pulls/comments/${rootId}`,
+            token,
+            undefined,
+          ),
+        );
+      if (
+        root.id !== rootId ||
+        root.in_reply_to_id !== undefined ||
+        root.pull_request_url !==
+          `https://api.github.com${base}/pulls/${number}`
+      ) {
+        throw new Error(
+          "GitHub review destination is not the verified root of this pull request",
+        );
+      }
+      list = `${base}/pulls/${number}/comments`;
+      post = `${list}/${rootId}/replies`;
+    }
+    const text = `${body}\n\n${marker}`;
+    for (let page = 1; ; page++) {
+      const comments = z
+        .array(schema)
+        .parse(
+          await this.request(
+            `${list}?per_page=100&page=${page}`,
+            token,
+            undefined,
+          ),
+        );
+      const existing = comments.find(
+        (comment) =>
+          comment.user.id === botId &&
+          comment.body === text &&
+          (target.kind === "issue-comment" ||
+            comment.in_reply_to_id === target.rootCommentId),
+      );
+      if (existing) {
+        return { id: existing.id, html_url: existing.html_url };
+      }
+      if (comments.length < 100) {
+        break;
+      }
+    }
+    if (reconcileOnly) {
+      throw new Error(
+        "GitHub delivery uncertain: a previous attempt may have posted without a verified receipt; reconcile manually",
+      );
+    }
+    await beforeCreate();
+    const created = schema.parse(
+      await this.request(post, token, undefined, { body: text }),
+    );
+    if (created.user.id !== botId) {
+      throw new Error(
+        "GitHub delivery author does not match the configured bot identity",
+      );
+    }
     return { id: created.id, html_url: created.html_url };
   }
 

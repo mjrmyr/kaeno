@@ -1,5 +1,15 @@
 export { githubExtension } from "./extension.ts";
 export { loadGitHubConfiguration } from "./configuration.ts";
+export type {
+  ConfiguredGitHub,
+  GitHubConversationConfiguration,
+} from "./configuration.ts";
+export { githubConversationTransport } from "./conversation.ts";
+export type {
+  ConversationRequest,
+  ConversationTarget,
+  ConversationTransport,
+} from "./conversation.ts";
 export type { GitHubExtensionOptions } from "./extension.ts";
 export {
   githubBinding,
