@@ -203,7 +203,7 @@ After someone else pushes to the work branch, the worker can call `github_fetch`
 Fresh workers in a ticket can continue its open PR without a resume/adoption tool.
 `github_checkout` accepts `pullRequest` to disambiguate parallel PRs, or
 `newPublication: true` to start another. Closed PRs are not continued; local files
-and accepted/fetched heads remain worker-local. See [ticket-owned GitHub publications](github-pr-continuation-proposal.md) for ownership, migration, and safety.
+and accepted/fetched heads remain worker-local. See [ticket-owned GitHub publications](github-pr-continuation-proposal.md) for ownership and safety.
 
 ## Embedding
 
