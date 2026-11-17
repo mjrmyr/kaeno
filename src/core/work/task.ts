@@ -83,13 +83,6 @@ export function createWorkTask(
       await activity.cancel(tx, workId, "Assignment ended");
       return undefined;
     }, context);
-    // Never release a reservation while cancellation is unconfirmed. The durable
-    // command observer retries independently, including across a host restart.
-    while (
-      await harness().commit((tx) => activity.pending(tx, workId), context)
-    ) {
-      await runtime.sleep(runtime.now() + 250, context);
-    }
   }
   async function configureAgent(
     tx: Tx,

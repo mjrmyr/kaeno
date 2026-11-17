@@ -635,15 +635,21 @@ it("a vanished environment fails the Assignment instead of waiting forever", asy
     const receipt = await fixture.core.harness.waitForTask(work, context);
     expect(JSON.stringify(receipt)).toContain("failed");
     expect(JSON.stringify(receipt)).toContain("Environment unreachable");
-    const job = required(
-      Object.values(
-        required(
-          await fixture.core.harness.snapshot(WorkJobs, String(work), context),
-        ).jobs,
-      )[0],
-    );
-    expect(job.status.state).toBe("uncertain");
-    expect(job.settled).toBe(true);
+    await vi.waitFor(async () => {
+      const job = required(
+        Object.values(
+          required(
+            await fixture.core.harness.snapshot(
+              WorkJobs,
+              String(work),
+              context,
+            ),
+          ).jobs,
+        )[0],
+      );
+      expect(job.status.state).toBe("uncertain");
+      expect(job.settled).toBe(true);
+    });
   } finally {
     await fixture.core.close();
     await box.close();
@@ -696,11 +702,11 @@ it("an observer that cannot reconcile records the job uncertain and fails the As
   }
 }, 20_000);
 
-it("owner abort finishes after the environment vanished mid-command", async () => {
+it("owner abort frees the environment without waiting for an unreachable command to settle", async () => {
   const box = await sandbox();
   const fixture = await host(box, {
     command: "sleep 10",
-    unreachableAfterMs: 1000,
+    unreachableAfterMs: 3000,
   });
   try {
     const ticket = await startTicket(fixture.core, {
@@ -712,15 +718,26 @@ it("owner abort finishes after the environment vanished mid-command", async () =
     await box.lose();
     await fixture.core.harness.abortTask(work, context);
     await fixture.core.harness.waitForTask(work, context);
-    const job = required(
-      Object.values(
-        required(
-          await fixture.core.harness.snapshot(WorkJobs, String(work), context),
-        ).jobs,
-      )[0],
-    );
-    expect(job.cancel).not.toBeNull();
-    expect(job.settled).toBe(true);
+    await vi.waitFor(() => expect(fixture.suspend).toHaveBeenCalledTimes(1));
+    async function job() {
+      return required(
+        Object.values(
+          required(
+            await fixture.core.harness.snapshot(
+              WorkJobs,
+              String(work),
+              context,
+            ),
+          ).jobs,
+        )[0],
+      );
+    }
+    expect((await job()).cancel).not.toBeNull();
+    expect((await job()).settled).toBe(false);
+    await vi.waitFor(async () => expect((await job()).settled).toBe(true), {
+      timeout: 10_000,
+    });
+    expect((await job()).status.state).toBe("uncertain");
   } finally {
     await fixture.core.close();
     await box.close();

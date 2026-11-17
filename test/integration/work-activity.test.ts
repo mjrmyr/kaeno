@@ -267,18 +267,14 @@ it("waiting with managed activity keeps its Assignment and environment instead o
   }
 });
 
-it("owner cancellation retains the reservation until durable activity cancellation settles", async () => {
+it("owner cancellation records activity cancellation and frees the environment without waiting for it to settle", async () => {
   const fixture = await createFixture();
   try {
     await vi.waitFor(() => expect(fixture.turns).toBeGreaterThan(0));
-    const stopping = fixture.core.harness.abortTask(fixture.workId, context);
-    await vi.waitFor(() => expect(fixture.cancelRequested).toBe(true));
-    expect(fixture.suspend).not.toHaveBeenCalled();
-    fixture.settle();
-    await stopping;
+    await fixture.core.harness.abortTask(fixture.workId, context);
     await fixture.core.harness.waitForTask(fixture.workId, context);
+    expect(fixture.cancelRequested).toBe(true);
     await vi.waitFor(() => expect(fixture.suspend).toHaveBeenCalledTimes(1));
-    expect(fixture.suspend).toHaveBeenCalledTimes(1);
   } finally {
     fixture.settle();
     await fixture.core.close();

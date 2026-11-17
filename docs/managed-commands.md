@@ -24,9 +24,9 @@ The WORK liveness fence remains active until pi-durable marks that input `done`
 with an answer entry; queue admission or transcript placement alone is not enough.
 An unanswered completion fails the Assignment visibly. WORK will not hand off a
 waiting worker, retire a final-looking response, or release its environment while
-managed activity is pending. Owner cancellation writes durable cancellation intent
-and waits for confirmation before releasing the reservation; a transport failure
-may therefore leave a reservation held pending reconciliation.
+managed activity is pending. Owner cancellation records durable cancellation intent
+and frees the environment without waiting: tearing down the sandbox terminates its
+managed commands, and their job records settle afterwards as cancelled or uncertain.
 
 Worker `command_stop` requests process-group termination but still delivers the
 terminal evidence. Assignment cancellation suppresses completion and withdraws
