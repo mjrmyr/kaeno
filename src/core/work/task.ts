@@ -143,7 +143,7 @@ export function createWorkTask(
           );
         } catch (error) {
           signal.throwIfAborted();
-          reportOperationalError(error);
+          settings.onReport?.(error);
         }
         if (reason !== undefined) {
           return reason;
@@ -300,16 +300,11 @@ export function createWorkTask(
       await runtime.sleep(runtime.now() + 250, context);
     }
   }
-  function reportOperationalError(error: unknown): void {
-    try {
-      settings.onReport?.(error);
-    } catch {}
-  }
   async function releaseEnvironment(work: WorkInstance): Promise<void> {
     try {
       await settings.environment?.release(work, harness());
     } catch (error) {
-      reportOperationalError(
+      settings.onReport?.(
         new Error(
           `WORK #${work.workId} resource cleanup deferred to reconciliation`,
           {
@@ -331,7 +326,7 @@ export function createWorkTask(
     try {
       await environment.suspend(work, harness());
     } catch (error) {
-      reportOperationalError(
+      settings.onReport?.(
         new Error(`WORK #${work.workId} sandbox could not be stopped`, {
           cause: error,
         }),
