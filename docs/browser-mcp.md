@@ -22,8 +22,6 @@ disabled with owner approval; pod security settings are unchanged.
 
 Laziness protocol: reuse tool registration, remote execution, cancellation and WORK sandbox
 removal; no vendored seccomp policy or general MCP framework.
-The runtime smoke command and researched deployment alternatives are documented in
-[browser-runtime-gate.md](browser-runtime-gate.md).
 Boundary discipline: validate the envd request and MCP result at their entry points.
 
 The host always registers the extension; schema discovery does not launch Chromium.
@@ -69,8 +67,7 @@ envd token. Sanitized environment variables do not prevent same-identity process
 The image remains non-root; Kubernetes `RuntimeDefault`, dropped capabilities,
 read-only root and `allowPrivilegeEscalation:false` are unchanged. No custom node profiles,
 privileges, network changes, new services or environment variables are introduced.
-See the [deployment decision](browser-runtime-gate.md) for official-source alternatives,
-residual risks and runtime verification limits. There is no automatic fallback.
+There is no automatic fallback.
 
 The image installs Chromium and OS dependencies at build time using the **lockfile-pinned**
 Playwright CLI. `@playwright/mcp` is 0.0.83; its matching Playwright is
