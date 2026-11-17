@@ -7,7 +7,7 @@ import {
   githubConversationTransport,
   type ConversationTransport,
 } from "./conversation.ts";
-import { githubExtension, type PublishingGitHub } from "./extension.ts";
+import { githubExtension } from "./extension.ts";
 
 const id = z.number().int().positive().safe();
 const conversationSchema = z
@@ -42,7 +42,6 @@ export interface GitHubConversationConfiguration {
   port: number;
   secret: string;
   transport: ConversationTransport;
-  publications: PublishingGitHub["publications"];
 }
 export type ConfiguredGitHub = AgentExtension & {
   conversation: GitHubConversationConfiguration;
@@ -78,7 +77,6 @@ export async function loadGitHubConfiguration(
       ...conversation,
       installationId: config.installationId,
       secret,
-      publications: extension.publications,
       transport: githubConversationTransport({
         client: new GitHubClient({ appId: config.appId, privateKey }),
         installationId: config.installationId,

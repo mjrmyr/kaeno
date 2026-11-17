@@ -1,15 +1,4 @@
 import { z } from "zod";
-import type { Tx } from "@earendil-works/pi-durable";
-
-/** Host-supplied publication ownership; false means another ticket already owns this PR. */
-export interface GitHubPublicationAdoption {
-  adopt(
-    tx: Tx,
-    ticket: string,
-    repository: number,
-    pullRequest: number,
-  ): Promise<boolean>;
-}
 
 const id = z.number().int().positive().safe();
 export const githubTargetSchema = z.discriminatedUnion("kind", [
