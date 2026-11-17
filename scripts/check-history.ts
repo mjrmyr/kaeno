@@ -27,6 +27,22 @@ if (offending.length) {
     ),
   );
 }
+const addedDocs = git(
+  "diff",
+  "--diff-filter=A",
+  "--name-only",
+  `${base}...HEAD`,
+  "--",
+  "docs",
+)
+  .split("\n")
+  .filter((path) => path !== "");
+if (addedDocs.length) {
+  errors.push(
+    "Do not add design or plan docs; reference docs change only by editing existing files.",
+    ...addedDocs.map((path) => `  ${path}`),
+  );
+}
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exitCode = 1;
