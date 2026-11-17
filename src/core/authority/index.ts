@@ -16,10 +16,10 @@ export interface OwnerBasis {
 
 const basisSchema = z.object({ basis: z.string() }).passthrough();
 
-export function routerToolPolicy(
+export function ownerBasisPolicy(
   owner: OwnerBasis,
   tools: readonly ToolRegistration[],
-  exempt: readonly string[],
+  readOnly: readonly string[],
 ): Extension {
   const names = new Set<string>();
   for (const tool of tools) {
@@ -28,7 +28,7 @@ export function routerToolPolicy(
     }
     names.add(tool.name);
   }
-  const free = new Set(exempt);
+  const free = new Set(readOnly);
   return defineExtension({
     name: "kaeno-tool-authority",
     wraps: tools
