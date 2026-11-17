@@ -169,10 +169,7 @@ Fresh workers in a ticket can continue its open PR without a resume/adoption too
 `github_checkout` accepts `pullRequest` to disambiguate parallel PRs, or
 `newPublication: true` to start another. Selecting an unclaimed PR whose thread the ticket
 follows or replies in (for example, one the owner tagged the bot on) claims it as the
-ticket's publication; fork PRs are rejected. Existing publication ownership is
-backfilled into the claim index at startup, including publications of ended tickets,
-so an upgrade does not make those PRs available to another ticket.
-Closed PRs are not continued; local files
+ticket's publication; fork PRs are rejected. Closed PRs are not continued; local files
 and accepted/fetched heads remain worker-local. See [ticket-owned GitHub publications](github-pr-continuation-proposal.md) for ownership and safety.
 
 ## Embedding

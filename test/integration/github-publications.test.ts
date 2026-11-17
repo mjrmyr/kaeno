@@ -9,7 +9,6 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
   defineTask,
-  defineDoc,
   defineExtension,
   type ConversationId,
   MemoryStorage,
@@ -598,6 +597,12 @@ it("claims a tagged human PR at checkout and publishes to that same PR", async (
       base: "main",
       sha: pull.head.sha,
     });
+    expect(
+      (await fixtureState.core.router.ticket(ticket, context)).followed,
+    ).toContain("github:owner/private#104");
+    expect(await fixtureState.mention(104, "follow-up")).toMatchObject({
+      path: "tickets",
+    });
     await writeFile(join(worker.path, "fix.txt"), "fixed\n");
     const published = await worker.publish();
     expect(published).toMatchObject({ number: 104, branch: pull.head.ref });
@@ -618,12 +623,52 @@ it("claims a tagged human PR at checkout and publishes to that same PR", async (
         pullRequest: 104,
       }),
     ).rejects.toThrow("not an open publication");
-    const rival = await tagged(fixtureState, 104, "rival");
+    const rival = await tagged(fixtureState, 16, "rival", false);
+    await fixtureState.core.harness.commit(
+      (tx) =>
+        fixtureState.core.router.follow(tx, rival, "github:owner/private#104"),
+      context,
+    );
     await expect(
       (await fixtureState.worker(rival)).call("github_checkout", {
         pullRequest: 104,
       }),
     ).rejects.toThrow("PR belongs to another ticket");
+  } finally {
+    await fixtureState.close();
+  }
+});
+
+it("hands the PR of an ended ticket to the next tagged ticket", async () => {
+  const fixtureState = await fixture();
+  try {
+    await fixtureState.core.router.idle();
+    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
+      () => {},
+    );
+    const pull = await fixtureState.externalPull();
+    const first = await tagged(fixtureState, 104, "first");
+    const worker = await fixtureState.worker(first);
+    await worker.call("github_checkout", { pullRequest: 104 });
+    await writeFile(join(worker.path, "first.txt"), "first\n");
+    const published = await worker.publish();
+    fixtureState.pulls.set(pull.head.ref, {
+      ...pull,
+      head: { ...pull.head, sha: published.sha },
+    });
+    await fixtureState.core.harness.commit(
+      (tx) => fixtureState.core.router.stopTicket(tx, first, "owner", "Done"),
+      context,
+    );
+    const next = await tagged(fixtureState, 104, "next");
+    expect(next).not.toBe(first);
+    const successor = await fixtureState.worker(next);
+    expect(
+      await successor.call("github_checkout", { pullRequest: 104 }),
+    ).toMatchObject({ branch: pull.head.ref, sha: published.sha });
+    await writeFile(join(successor.path, "next.txt"), "next\n");
+    expect(await successor.publish()).toMatchObject({ number: 104 });
+    expect(fixtureState.pulls.size).toBe(1);
   } finally {
     await fixtureState.close();
   }
@@ -694,53 +739,6 @@ it("refuses another ticket's PR before pushing even if it appears on an unpublis
       "PR belongs to another ticket",
     );
     expect(fixtureState.transport.publish).not.toHaveBeenCalled();
-  } finally {
-    await fixtureState.close();
-  }
-});
-
-it("preserves legacy publication ownership from ended tickets after the claim index is introduced", async () => {
-  const fixtureState = await fixture();
-  try {
-    await fixtureState.core.router.idle();
-    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
-      () => {},
-    );
-    const owner = await tagged(fixtureState, 15, "legacy-owner", false);
-    const worker = await fixtureState.worker(owner);
-    await worker.call("github_checkout");
-    await writeFile(join(worker.path, "legacy.txt"), "legacy\n");
-    const published = await worker.publish();
-    const repository = { id: 34, full_name: "owner/private" };
-    const pull = fixtureState.pulls.get(published.branch);
-    fixtureState.pulls.set(published.branch, {
-      ...pull,
-      title: "Legacy publication",
-      merged: false,
-      head: { ref: published.branch, sha: published.sha, repo: repository },
-      base: { ref: "main", sha: published.sha, repo: repository },
-    });
-    // A pre-feature session has Publications but no global claim index.
-    const legacyClaims = defineDoc<{ pulls: Record<string, string> }>({
-      kind: "kaeno.github-publication-claims",
-      version: 1,
-      scope: "session",
-      initial: () => ({ pulls: {} }),
-    });
-    await fixtureState.core.harness.commit(async (tx) => {
-      await fixtureState.core.router.stopTicket(tx, owner, "owner", "Finished");
-      (await tx.doc(legacyClaims)).pulls = {};
-    }, context);
-    await fixtureState.extension.runtime.start?.(
-      fixtureState.core,
-      new AbortController().signal,
-    );
-    const rival = await fixtureState.worker(
-      await tagged(fixtureState, published.number, "rival"),
-    );
-    await expect(
-      rival.call("github_checkout", { pullRequest: published.number }),
-    ).rejects.toThrow("PR belongs to another ticket");
   } finally {
     await fixtureState.close();
   }
