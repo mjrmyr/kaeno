@@ -100,7 +100,7 @@ export interface WorkRuntime extends Pick<
 > {}
 export const WorkIndex = defineDoc<{
   launches: Record<string, TaskId<WorkResult>>;
-  messages?: Record<string, TaskId>;
+  sentMessages?: Record<string, TaskId>;
 }>({
   kind: "kaeno.work-index",
   version: 1,
