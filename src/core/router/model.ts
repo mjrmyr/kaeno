@@ -7,7 +7,7 @@ import type { Stored } from "../durable/index.ts";
 import type { ChannelRoute } from "../outbox/index.ts";
 
 export type Authority = "owner" | "system" | "none";
-export type GateMode = "explicit" | "candidate" | "ignore";
+export type GateMode = "addressed" | "overheard" | "filtered";
 
 export function fromOwner(trigger: { authority: Authority }): boolean {
   return trigger.authority === "owner";

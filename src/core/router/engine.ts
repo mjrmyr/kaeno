@@ -253,7 +253,7 @@ export class Engine {
     const id = `t${router.nextTrigger++}`;
     key.id = id;
     const now = this.now();
-    const mode = this.options.gate?.(draft) ?? "explicit";
+    const mode = this.options.gate?.(draft) ?? "addressed";
     const record = await tx.doc(TriggerDoc, id, {
       ...structuredClone(draft),
       id,
@@ -276,7 +276,7 @@ export class Engine {
         };
       }
     }
-    if (mode === "ignore") {
+    if (mode === "filtered") {
       record.disposition = { kind: "filtered", at: now };
       return { id, duplicate: false, path: "filtered" };
     }
@@ -346,7 +346,7 @@ export class Engine {
       content: structuredClone(request.content),
       id,
       at: now,
-      mode: "explicit",
+      mode: "addressed",
     } satisfies Trigger);
     await appendHistory(tx, { kind: "trigger", trigger }, now);
     const thread = await tx.doc(ThreadDoc, request.thread, request.thread);
@@ -513,7 +513,7 @@ export class Engine {
   async ignore(tx: Tx, triggerId: string): Promise<void> {
     const trigger = await tx.doc(TriggerDoc, triggerId, null);
     this.assertUndecided(trigger);
-    if (fromOwner(trigger) && trigger.mode === "explicit") {
+    if (fromOwner(trigger) && trigger.mode === "addressed") {
       throw new Error(
         `${trigger.id} is the owner's request; reply to it, even briefly, or route it`,
       );

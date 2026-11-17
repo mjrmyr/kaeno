@@ -251,8 +251,8 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     harness: reference.getHarness,
     gate: (trigger: TriggerDraft) =>
       fromOwner(trigger)
-        ? "explicit"
-        : (options.sources?.[trigger.source] ?? "explicit"),
+        ? "addressed"
+        : (options.sources?.[trigger.source] ?? "addressed"),
     channel: (name) => deliveries.get(name),
     notifier: () => notifier,
     delivery,
