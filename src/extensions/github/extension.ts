@@ -12,7 +12,6 @@ import {
 } from "@earendil-works/pi-durable";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import type { Context } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { z } from "zod";
 import { readBinding, type Kaeno } from "../../core/application/index.ts";
 import type {
@@ -27,7 +26,7 @@ import {
   githubBinding,
   readGitHubInstallation,
 } from "./access.ts";
-import { GitHubClient } from "./client.ts";
+import { GitHubClient, type GitHubRepository } from "./client.ts";
 import { githubReadTools, GITHUB_READ_TOOLS } from "./read-tools.ts";
 import { commitSchema, HostGit, type RepositoryTransport } from "./git.ts";
 import {
@@ -109,30 +108,12 @@ const Publications = defineDocFamily<JsonObject, null>({
   initial: () => ({ publications: {} }),
 });
 
-// Claims are registered at routing time; branch metadata is hydrated at checkout.
-const Claims = defineDoc<{
-  pulls: Record<
-    string,
-    { ticket: string; repository: number; pullRequest: number }
-  >;
-  branches: Record<string, string>;
-}>({
+const Claims = defineDoc<{ pulls: Record<string, string> }>({
   kind: "kaeno.github-publication-claims",
   version: 1,
   scope: "session",
-  initial: () => ({ pulls: {}, branches: {} }),
+  initial: () => ({ pulls: {} }),
 });
-
-export type PublishingGitHub = AgentExtension & {
-  publications: {
-    adopt(
-      tx: Tx,
-      ticket: string,
-      repository: number,
-      pullRequest: number,
-    ): Promise<boolean>;
-  };
-};
 
 export interface GitHubExtensionOptions {
   appId: string;
@@ -152,10 +133,10 @@ export function githubExtension(): InstalledExtension;
 /** An App adds authenticated definitions and native tools with private assignment bindings. */
 export function githubExtension(
   options: GitHubExtensionOptions,
-): PublishingGitHub;
+): AgentExtension;
 export function githubExtension(
   options?: GitHubExtensionOptions,
-): InstalledExtension | PublishingGitHub {
+): InstalledExtension {
   const publicReader = { name: "github", ...githubRepositoryReader() };
   if (!options) {
     return { definitionReaders: [publicReader] };
@@ -169,6 +150,7 @@ export function githubExtension(
   const transport = options.transport ?? new HostGit();
   let followThread: Kaeno["followThread"] | undefined;
   let ticketOf: Kaeno["ticketOf"] | undefined;
+  let router: Kaeno["router"] | undefined;
   async function owner(api: ToolExecutionApi, context: Context) {
     return api.commit(
       async (tx) => ticketOf?.(tx, api.conversationId),
@@ -186,7 +168,7 @@ export function githubExtension(
       },
     ).publications;
   }
-  async function adopt(
+  async function claim(
     tx: Tx,
     ticket: string,
     repository: number,
@@ -194,26 +176,61 @@ export function githubExtension(
   ) {
     const claims = await tx.doc(Claims);
     const key = `${repository}#${pullRequest}`;
-    const known = claims.pulls[key];
-    if (known && known.ticket !== ticket) {
-      return false;
+    claims.pulls[key] ??= ticket;
+    if (claims.pulls[key] !== ticket) {
+      throw new Error("GitHub: PR belongs to another ticket");
     }
-    claims.pulls[key] ??= { ticket, repository, pullRequest };
-    return true;
   }
-  async function claimBranch(
-    tx: Tx,
+  async function adopt(
+    api: ToolExecutionApi,
+    token: string,
+    repository: GitHubRepository,
     ticket: string,
-    repository: number,
-    branch: string,
+    number: number,
+    context: Context,
   ) {
-    const claims = await tx.doc(Claims);
-    const key = JSON.stringify([repository, branch]);
-    const known = claims.branches[key];
-    if (known && known !== ticket) {
-      throw new Error("GitHub: publication branch belongs to another ticket");
+    const record = await router?.ticket(ticket, context);
+    const thread = `github:${repository.full_name}#${number}`;
+    if (
+      !record ||
+      ![record.replyThread, record.ownThread, ...record.followed].includes(
+        thread,
+      )
+    ) {
+      throw new Error("GitHub: PR is not an open publication of this ticket");
     }
-    claims.branches[key] = ticket;
+    const pull = await client.pull(
+      token,
+      repository,
+      number,
+      context.abortSignal,
+    );
+    if (pull.state !== "open" || pull.merged) {
+      throw new Error("GitHub: PR is not open");
+    }
+    if (
+      pull.head.repo?.id !== repository.id ||
+      pull.base.repo?.id !== repository.id
+    ) {
+      throw new Error(
+        "GitHub: PR must have its head and base in this repository; fork PRs are not supported",
+      );
+    }
+    const publication = {
+      repository: repository.id,
+      pullRequest: number,
+      branch: branchSchema.parse(pull.head.ref),
+      base: branchSchema.parse(pull.base.ref),
+      head: commitSchema.parse(pull.head.sha),
+    };
+    await api.commit(async (tx) => {
+      await claim(tx, ticket, repository.id, number);
+      const doc = await tx.doc(Publications, ticket, null);
+      const current = publicationsSchema.parse(doc);
+      current.publications[publication.branch] ??= publication;
+      doc.publications = current.publications;
+    }, context);
+    return publication;
   }
   async function tokenFor(
     api: ToolExecutionApi,
@@ -281,50 +298,6 @@ export function githubExtension(
         const candidates = Object.values(
           await publications(api, ticket, context),
         ).filter((value) => value.repository === args.repository);
-        const claims = await api.snapshot(Claims, context);
-        for (const claim of Object.values(claims?.pulls ?? {})) {
-          if (
-            claim.ticket !== ticket ||
-            claim.repository !== args.repository ||
-            (args.pullRequest !== undefined &&
-              claim.pullRequest !== args.pullRequest) ||
-            candidates.some((value) => value.pullRequest === claim.pullRequest)
-          ) {
-            continue;
-          }
-          const pull = await client.pull(
-            token,
-            repository,
-            claim.pullRequest,
-            context.abortSignal,
-          );
-          if (pull.state !== "open" || pull.merged) {
-            continue;
-          }
-          if (
-            pull.head.repo?.id !== repository.id ||
-            pull.base.repo?.id !== repository.id
-          ) {
-            throw new Error(
-              "GitHub: adopted PR must have its head and base in this repository; fork PRs are not supported",
-            );
-          }
-          const candidate = {
-            repository: repository.id,
-            pullRequest: claim.pullRequest,
-            branch: branchSchema.parse(pull.head.ref),
-            base: branchSchema.parse(pull.base.ref),
-            head: commitSchema.parse(pull.head.sha),
-          };
-          await api.commit(async (tx) => {
-            const doc = await tx.doc(Publications, ticket, null);
-            const current = publicationsSchema.parse(doc);
-            await claimBranch(tx, ticket, args.repository, candidate.branch);
-            current.publications[candidate.branch] ??= candidate;
-            doc.publications = current.publications;
-          }, context);
-          candidates.push(candidate);
-        }
         const active = [];
         for (const candidate of candidates) {
           const pull = await client.lookupWorkPull(
@@ -352,8 +325,13 @@ export function githubExtension(
         }
         selected = matching[0]?.candidate;
         if (args.pullRequest && !selected) {
-          throw new Error(
-            "GitHub: PR is not an open publication of this ticket",
+          selected = await adopt(
+            api,
+            token,
+            repository,
+            ticket,
+            args.pullRequest,
+            context,
           );
         }
       } else if (!saved && args.pullRequest) {
@@ -440,7 +418,6 @@ export function githubExtension(
           current.checkouts[String(args.repository)] = candidate;
           doc.checkouts = current.checkouts;
           if (ticket) {
-            await claimBranch(tx, ticket, args.repository, candidate.branch);
             const sharedDoc = await tx.doc(Publications, ticket, null);
             const sharedState = publicationsSchema.parse(sharedDoc);
             sharedState.publications[candidate.branch] ??= {
@@ -662,16 +639,11 @@ export function githubExtension(
         context.abortSignal,
         shared?.pullRequest,
       );
-      if (ticket) {
-        await api.commit(async (tx) => {
-          await claimBranch(tx, ticket, args.repository, branch);
-          if (
-            existingPull &&
-            !(await adopt(tx, ticket, args.repository, existingPull.number))
-          ) {
-            throw new Error("GitHub: PR belongs to another ticket");
-          }
-        }, context);
+      if (ticket && existingPull) {
+        await api.commit(
+          (tx) => claim(tx, ticket, args.repository, existingPull.number),
+          context,
+        );
       }
       await transport.publish(
         `https://github.com/${repository.full_name}.git`,
@@ -716,9 +688,7 @@ export function githubExtension(
               "GitHub: publication advanced during publish; fetch before retrying",
             );
           }
-          if (!(await adopt(tx, ticket, args.repository, pull.number))) {
-            throw new Error("GitHub: PR belongs to another ticket");
-          }
+          await claim(tx, ticket, args.repository, pull.number);
           sharedState.publications[branch] = {
             repository: args.repository,
             branch,
@@ -758,7 +728,6 @@ export function githubExtension(
         }),
       },
     ],
-    publications: { adopt },
     runtime: {
       durable: defineExtension({
         name: GITHUB_EXTENSION,
@@ -788,41 +757,13 @@ export function githubExtension(
         ],
       }),
       start: async (core) => {
-        // Backfill publications created before the claim index existed, including ended tickets.
-        for (const ticket of await core.router.listTickets(
-          BACKGROUND_CONTEXT,
-          true,
-        )) {
-          await core.harness.commit(async (tx) => {
-            const doc = publicationsSchema.parse(
-              await tx.doc(Publications, ticket.id, null),
-            );
-            for (const publication of Object.values(doc.publications)) {
-              await claimBranch(
-                tx,
-                ticket.id,
-                publication.repository,
-                publication.branch,
-              );
-              if (
-                publication.pullRequest &&
-                !(await adopt(
-                  tx,
-                  ticket.id,
-                  publication.repository,
-                  publication.pullRequest,
-                ))
-              ) {
-                throw new Error("GitHub: conflicting saved publication owners");
-              }
-            }
-          }, BACKGROUND_CONTEXT);
-        }
         followThread = core.followThread;
         ticketOf = core.ticketOf;
+        router = core.router;
         return async () => {
           followThread = undefined;
           ticketOf = undefined;
+          router = undefined;
         };
       },
       readOnlyTools: [GITHUB_TOOLS[0], ...GITHUB_READ_TOOLS],

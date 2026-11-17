@@ -58,7 +58,7 @@ export function githubPrompt(
   }
   if (selected.includes("github_checkout")) {
     lines.push(
-      "Use github_checkout to prepare a repository in your sandbox. It returns the checkout path and base commit. Edit and test there with your coding tools. Within a ticket it continues the single open publication; use pullRequest to select among parallel PRs or newPublication: true for a separate PR. An owner mention on an unclaimed PR attaches it to the receiving ticket; same-repository PR branches can then be continued. Each worker keeps its own files and accepted head.",
+      "Use github_checkout to prepare a repository in your sandbox. It returns the checkout path and base commit. Edit and test there with your coding tools. Within a ticket it continues the single open publication; use pullRequest to select among parallel PRs or newPublication: true for a separate PR. To continue an unclaimed PR this ticket was asked about on GitHub, select it with pullRequest; its branch is then the ticket's publication. Each worker keeps its own files and accepted head.",
     );
   }
   if (selected.includes("github_fetch")) {

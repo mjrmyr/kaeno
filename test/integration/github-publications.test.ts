@@ -9,7 +9,6 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
   defineTask,
-  defineDoc,
   defineExtension,
   type ConversationId,
   MemoryStorage,
@@ -130,7 +129,6 @@ async function fixture() {
     botId: 42,
     botLogin: "bot-kaeno",
     secret,
-    publications: extension.publications,
     transport: {
       send: async () => ({ externalId: "ack", url: "https://github.com/ack" }),
     },
@@ -444,6 +442,12 @@ it("continues a ticket publication in fresh workers without accepting its head i
 it("selects parallel publications explicitly, ignores closed PRs, and never transfers across tickets", async () => {
   const fixtureState = await fixture();
   try {
+    await fixtureState.core.router.idle();
+    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
+      () => {},
+    );
+    expect(await tagged(fixtureState, 15, "first", false)).toBe("k1");
+    const otherTicket = await tagged(fixtureState, 15, "other", false);
     const firstWorker = await fixtureState.worker();
     await firstWorker.call("github_checkout");
     await writeFile(join(firstWorker.path, "one.txt"), "one\n");
@@ -464,7 +468,7 @@ it("selects parallel publications explicitly, ignores closed PRs, and never tran
         })
       ).branch,
     ).toBe(first.branch);
-    const other = await fixtureState.worker("k2");
+    const other = await fixtureState.worker(otherTicket);
     await expect(
       other.call("github_checkout", { pullRequest: first.number }),
     ).rejects.toThrow("not an open publication of this ticket");
@@ -565,7 +569,18 @@ it("does not regress shared metadata when two workers race ordinary pushes", asy
   }
 });
 
-it("adopts an owner-mentioned human PR at routing time and publishes to that same PR", async () => {
+async function tagged(
+  fixtureState: Awaited<ReturnType<typeof fixture>>,
+  number: number,
+  key: string,
+  isPull = true,
+) {
+  return fixtureState.accept(
+    (await fixtureState.mention(number, key, { isPull })).id,
+  );
+}
+
+it("claims a tagged human PR at checkout and publishes to that same PR", async () => {
   const fixtureState = await fixture();
   try {
     await fixtureState.core.router.idle();
@@ -573,22 +588,11 @@ it("adopts an owner-mentioned human PR at routing time and publishes to that sam
       () => {},
     );
     const pull = await fixtureState.externalPull();
-    const input = await fixtureState.mention(pull.number);
-    const ticket = await fixtureState.accept(input.id);
-    expect(
-      (await fixtureState.core.router.ticket(ticket, context)).followed,
-    ).toContain("github:owner/private#104");
-    // Claim is durable before any checkout, and another ticket cannot take it.
-    expect(
-      await fixtureState.core.harness.commit(
-        (tx) => fixtureState.extension.publications.adopt(tx, "k2", 34, 104),
-        context,
-      ),
-    ).toBe(false);
-    expect((await fixtureState.mention(104)).duplicate).toBe(true);
+    const ticket = await tagged(fixtureState, pull.number, "mention");
     const worker = await fixtureState.worker(ticket);
-    const checkout = await worker.call("github_checkout");
-    expect(checkout).toMatchObject({
+    expect(
+      await worker.call("github_checkout", { pullRequest: 104 }),
+    ).toMatchObject({
       branch: pull.head.ref,
       base: "main",
       sha: pull.head.sha,
@@ -605,42 +609,26 @@ it("adopts an owner-mentioned human PR at routing time and publishes to that sam
       ),
     ).toBe(published.sha);
     const child = await fixtureState.worker(ticket, true, worker.id);
-    expect(
-      (await child.call("github_checkout", { pullRequest: 104 })).sha,
-    ).toBe(published.sha);
-    const other = await fixtureState.worker("k2");
+    expect((await child.call("github_checkout")).sha).toBe(published.sha);
+
+    const untagged = await tagged(fixtureState, 15, "issue", false);
     await expect(
-      other.call("github_checkout", { pullRequest: 104 }),
+      (await fixtureState.worker(untagged)).call("github_checkout", {
+        pullRequest: 104,
+      }),
     ).rejects.toThrow("not an open publication");
+    const rival = await tagged(fixtureState, 104, "rival");
+    await expect(
+      (await fixtureState.worker(rival)).call("github_checkout", {
+        pullRequest: 104,
+      }),
+    ).rejects.toThrow("PR belongs to another ticket");
   } finally {
     await fixtureState.close();
   }
 });
 
-it.each([{ owner: false }, { addressed: false }, { isPull: false }])(
-  "does not adopt without a verified addressed owner PR mention: %j",
-  async (options) => {
-    const fixtureState = await fixture();
-    try {
-      await fixtureState.core.router.idle();
-      vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
-        () => {},
-      );
-      await fixtureState.externalPull();
-      const input = await fixtureState.mention(104, "not-authorized", options);
-      const ticket = await fixtureState.accept(input.id);
-      const worker = await fixtureState.worker(ticket);
-      await expect(
-        worker.call("github_checkout", { pullRequest: 104 }),
-      ).rejects.toThrow("not an open publication");
-      expect((await worker.call("github_checkout")).branch).toMatch(/^kaeno\//);
-    } finally {
-      await fixtureState.close();
-    }
-  },
-);
-
-it("keeps adoption through a fresh integration start and rejects fork heads before Git checkout", async () => {
+it("rejects closed and fork PRs before Git checkout and refuses a changed PR identity", async () => {
   const fixtureState = await fixture();
   try {
     await fixtureState.core.router.idle();
@@ -648,49 +636,25 @@ it("keeps adoption through a fresh integration start and rejects fork heads befo
       () => {},
     );
     const pull = await fixtureState.externalPull();
-    const ticket = await fixtureState.accept(
-      (await fixtureState.mention(104)).id,
-    );
-    await fixtureState.extension.runtime.start?.(
-      fixtureState.core,
-      new AbortController().signal,
-    );
-    fixtureState.pulls.set(pull.head.ref, {
-      ...pull,
-      head: { ...pull.head, repo: { id: 99, full_name: "fork/private" } },
-    });
-    const worker = await fixtureState.worker(ticket);
-    await expect(worker.call("github_checkout")).rejects.toThrow(
-      "fork PRs are not supported",
-    );
-    expect(fixtureState.transport.checkout).not.toHaveBeenCalled();
-    fixtureState.pulls.set(pull.head.ref, pull);
-    expect((await worker.call("github_checkout")).branch).toBe(pull.head.ref);
-  } finally {
-    await fixtureState.close();
-  }
-});
-
-it("does not adopt closed PRs or create a replacement when a selected PR identity changes", async () => {
-  const fixtureState = await fixture();
-  try {
-    await fixtureState.core.router.idle();
-    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
-      () => {},
-    );
-    const pull = await fixtureState.externalPull();
-    const ticket = await fixtureState.accept(
-      (await fixtureState.mention(104)).id,
+    const worker = await fixtureState.worker(
+      await tagged(fixtureState, 104, "mention"),
     );
     fixtureState.pulls.set(pull.head.ref, {
       ...pull,
       state: "closed",
       merged: true,
     });
-    const worker = await fixtureState.worker(ticket);
     await expect(
       worker.call("github_checkout", { pullRequest: 104 }),
-    ).rejects.toThrow("not an open publication");
+    ).rejects.toThrow("PR is not open");
+    fixtureState.pulls.set(pull.head.ref, {
+      ...pull,
+      head: { ...pull.head, repo: { id: 99, full_name: "fork/private" } },
+    });
+    await expect(
+      worker.call("github_checkout", { pullRequest: 104 }),
+    ).rejects.toThrow("fork PRs are not supported");
+    expect(fixtureState.transport.checkout).not.toHaveBeenCalled();
     fixtureState.pulls.set(pull.head.ref, pull);
     await worker.call("github_checkout", { pullRequest: 104 });
     await writeFile(join(worker.path, "fix.txt"), "fixed\n");
@@ -704,108 +668,26 @@ it("does not adopt closed PRs or create a replacement when a selected PR identit
   }
 });
 
-it("backfills legacy publications from ended tickets and protects their PRs and branches", async () => {
+it("refuses another ticket's PR before pushing even if it appears on an unpublished work branch", async () => {
   const fixtureState = await fixture();
   try {
     await fixtureState.core.router.idle();
     vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
       () => {},
     );
-    const ticket = await fixtureState.core.harness.commit(
-      (tx) =>
-        fixtureState.core.router.startTicket(tx, {
-          key: "legacy",
-          source: "test",
-          thread: "test:legacy",
-          replyThread: "test:legacy",
-          title: "Legacy publication",
-          content: "Publish work",
-        }),
-      context,
+    const worker = await fixtureState.worker(
+      await tagged(fixtureState, 15, "issue", false),
     );
-    const worker = await fixtureState.worker(ticket);
-    await worker.call("github_checkout");
-    await writeFile(join(worker.path, "legacy.txt"), "legacy\n");
-    const published = await worker.publish();
-    // Simulate storage predating the new global claim index.
-    const legacyClaims = defineDoc<JsonObject>({
-      kind: "kaeno.github-publication-claims",
-      version: 1,
-      scope: "session",
-      initial: () => ({ pulls: {}, branches: {} }),
-    });
-    await fixtureState.core.harness.commit(async (tx) => {
-      await fixtureState.core.router.stopTicket(
-        tx,
-        ticket,
-        "owner",
-        "Finished",
-      );
-      const claims = await tx.doc(legacyClaims);
-      claims.pulls = {};
-      claims.branches = {};
-    }, context);
-    await fixtureState.extension.runtime.start?.(
-      fixtureState.core,
-      new AbortController().signal,
-    );
-    expect(
-      await fixtureState.core.harness.commit(
-        (tx) =>
-          fixtureState.extension.publications.adopt(
-            tx,
-            "k2",
-            34,
-            published.number,
-          ),
-        context,
-      ),
-    ).toBe(false);
-    const otherPull = await fixtureState.externalPull(105);
-    fixtureState.pulls.set(otherPull.head.ref, {
-      ...otherPull,
-      head: { ...otherPull.head, ref: published.branch },
-    });
-    expect(
-      await fixtureState.core.harness.commit(
-        (tx) => fixtureState.extension.publications.adopt(tx, "k2", 34, 105),
-        context,
-      ),
-    ).toBe(true);
-    const other = await fixtureState.worker("k2");
-    await expect(other.call("github_checkout")).rejects.toThrow(
-      "publication branch belongs to another ticket",
-    );
-    const results = await Promise.all(
-      ["k2", "k3"].map((owner) =>
-        fixtureState.core.harness.commit(
-          (tx) => fixtureState.extension.publications.adopt(tx, owner, 34, 999),
-          context,
-        ),
-      ),
-    );
-    expect(results.filter(Boolean)).toHaveLength(1);
-  } finally {
-    await fixtureState.close();
-  }
-});
-
-it("refuses another ticket's PR before pushing even if it appears on an unpublished work branch", async () => {
-  const fixtureState = await fixture();
-  try {
-    const worker = await fixtureState.worker("k1");
     const checkout = await worker.call("github_checkout");
     const pull = await fixtureState.externalPull(104);
     fixtureState.pulls.set(checkout.branch, {
       ...pull,
       head: { ...pull.head, ref: checkout.branch },
     });
-    expect(
-      await fixtureState.core.harness.commit(
-        (tx) => fixtureState.extension.publications.adopt(tx, "k2", 34, 104),
-        context,
-      ),
-    ).toBe(true);
+    const rival = await fixtureState.worker(
+      await tagged(fixtureState, 104, "mention"),
+    );
+    await rival.call("github_checkout", { pullRequest: 104 });
     await writeFile(join(worker.path, "fix.txt"), "fixed\n");
     await expect(worker.publish()).rejects.toThrow(
       "PR belongs to another ticket",
