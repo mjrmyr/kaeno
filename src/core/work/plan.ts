@@ -18,7 +18,6 @@ export interface WorkPlan {
   readonly setup: ConversationSetup;
 }
 
-/** A running WORK as its environment sees it. */
 export interface WorkInstance {
   readonly workId: TaskId;
   readonly conversationId: ConversationId;
@@ -28,24 +27,15 @@ export interface WorkEnvironmentRuntime extends Pick<
   "commit" | "snapshot"
 > {}
 
-/** Consumer-owned: where participants run. Every method is idempotent and safe after restart. */
 export interface WorkEnvironment {
-  /** Stable, non-secret backend/target identity. Saved at admission; changes cannot resume unfinished work. */
   readonly identity: string;
-  /** Working directory given to participants inside the environment. */
   readonly cwd: string;
-  /** Optional live limit on unfinished works, checked at admission to avoid parent/child deadlocks. */
   capacity?(context: Context): Promise<number>;
   ensure(
     work: WorkInstance,
     runtime: WorkEnvironmentRuntime,
     context: Context,
   ): Promise<void>;
-  /**
-   * Optional supervision health check. Return a diagnostic only for confirmed loss of
-   * an admitted sandbox; throw transport/auth errors so they can be reported and retried.
-   * Never recreate a lost workspace behind a running participant.
-   */
   check?(
     work: WorkInstance,
     runtime: WorkEnvironmentRuntime,
@@ -53,7 +43,6 @@ export interface WorkEnvironment {
   ): Promise<string | undefined>;
   release(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void>;
   suspend?(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void>;
-  /** Remove resources no longer backing one of the given live works or retained conversations. */
   reconcile(
     live: readonly WorkInstance[],
     runtime: WorkEnvironmentRuntime,
@@ -81,7 +70,6 @@ export function readPlan(value: unknown): WorkPlan {
   return planSchema.parse(value);
 }
 
-/** Storage copy of a validated plan. */
 export function storedPlan(plan: WorkPlan): JsonValue {
   return jsonValueSchema.parse(
     copyJson(plan, { omitUndefinedProperties: true }),
@@ -92,5 +80,4 @@ export function assertPlanFits(plan: WorkPlan, surface: SetupSurface): void {
   assertSetupFits("Worker", plan.setup, surface);
 }
 
-/** Stable identity for all newly admitted work. */
 export const WORKER_ID = "kaeno:worker";

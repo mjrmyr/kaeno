@@ -23,7 +23,6 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 
 export class ApiServer {
   readonly server: Server;
-  /** Every route but `/healthz` needs `Authorization: Bearer <token>`. Routes of an omitted feature answer 404. */
   constructor(
     core: Kaeno,
     token: string,
@@ -99,7 +98,6 @@ export class ApiServer {
             return json(201, routines.create(await readJson(req)));
           }
         }
-        // Changes Kaeno proposed: only an owner decision here applies them.
         if (
           routines &&
           req.method === "GET" &&
@@ -161,7 +159,6 @@ export class ApiServer {
           );
         }
 
-        // Owner edits from this API are not turns: they change memory directly, like a settings page.
         const entry = memory
           ? /^\/v1\/memory\/(m[0-9]{1,20})$/.exec(url.pathname)
           : null;

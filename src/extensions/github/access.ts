@@ -16,7 +16,6 @@ const installationSchema = z
   .object({ installationId: z.number().int().positive() })
   .strict();
 
-/** Assign an installation, not a second set of repository permissions. */
 export function githubBinding(installationId: number): Binding {
   return {
     owner: GITHUB_EXTENSION,

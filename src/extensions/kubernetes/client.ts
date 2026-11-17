@@ -83,7 +83,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Token is read for every request so projected service-account rotation is respected. */
 interface ClientOptions {
   api: string;
   namespace: string;
@@ -104,7 +103,6 @@ export class KubernetesClient {
     signal?: AbortSignal,
   ): Promise<unknown> {
     const token = (await this.options.readToken()).trim();
-    // Relative paths are namespace-local core resources; absolute paths are cluster-scoped.
     const url = path.startsWith("/")
       ? `${this.options.api}${path}`
       : `${this.options.api}/api/v1/namespaces/${this.options.namespace}/${path}`;
@@ -129,7 +127,6 @@ export class KubernetesClient {
       status = response.status;
       text = await response.text();
     } else {
-      // Native HTTPS supports a cluster's private CA without disabling certificate verification.
       const result = await new Promise<{ status: number; text: string }>(
         (resolve, reject) => {
           const transport =
@@ -184,7 +181,6 @@ export class KubernetesClient {
       return undefined;
     }
     if (status < 200 || status >= 300) {
-      // API diagnostics may echo submitted env vars. Never include the response body/token.
       throw new ApiError(
         status,
         status === 403 && text.includes("exceeded quota"),

@@ -293,7 +293,7 @@ it("fetches without touching local edits, survives restart, and publishes on the
     expect(await git(fx.path, "remote", "-v")).toBe("");
     await fx.restart();
     await expect(fx.publish()).rejects.toThrow("merge or rebase");
-    await fx.call("github_fetch"); // Repeating fetch preserves the same files and ref.
+    await fx.call("github_fetch");
     await git(fx.path, "add", ".");
     await git(fx.path, "commit", "-m", "Preserve local edits");
     await git(fx.path, "merge", "refs/remotes/kaeno/work");
@@ -332,7 +332,6 @@ it("lets the worker resolve Git conflicts and refuses to snapshot an unfinished 
     await expect(fx.publish()).rejects.toThrow();
     await writeFile(join(fx.path, "shared.txt"), "resolved together\n");
     await git(fx.path, "add", ".");
-    // Even staged resolutions must not be published before the merge is finished.
     await expect(fx.publish()).rejects.toThrow("finish or abort");
     await git(fx.path, "commit", "-m", "Resolve owner changes");
     const result = await fx.publish();

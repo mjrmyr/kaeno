@@ -477,7 +477,6 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
     const lifecycle = await fixture({
       hold: () =>
         ++holds === 1 ? initialStep.promise : continuingStep.promise,
-      // Deliberately never relay reports: delivery must not depend on a model turn.
       router: (batch) => {
         if (batch.includes("How many workers?")) {
           return path === "router-attached"
@@ -531,7 +530,6 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
       await lifecycle.launch();
       await vi.waitFor(() => expect(lifecycle.entered).toHaveBeenCalledOnce());
       expect(await lifecycle.inspect()).toMatchObject({ status: "running" });
-      // receive enqueues dispatch after commit; hold the expected next ID before it runs.
       ownerTrigger = "t2";
       const thread =
         path === "direct-thread" ? "test:ticket:progress" : "test:chat";

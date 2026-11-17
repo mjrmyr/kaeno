@@ -63,7 +63,6 @@ const directoryDeclaration = z
     directory: z.string().min(1),
   })
   .strict();
-// The host selects installed code and a file; each extension owns the contents of that file.
 const executionSchema = z
   .object({
     provider: z.string().min(1),

@@ -37,7 +37,6 @@ const pullSchema = z.object({
 });
 export type GitHubPull = z.infer<typeof pullSchema>;
 
-/** Authentication and API parsing stay on the host. Response bodies never enter errors. */
 export class GitHubClient {
   private readonly key: KeyObject;
   private readonly appId: string;
@@ -313,7 +312,6 @@ export class GitHubClient {
       const location = response.headers.get("location");
       await response.body?.cancel();
       const url = logLocation(location);
-      // Signed storage URL only. Never forward installation credentials or follow another redirect.
       const download = await this.fetch(url, {
         redirect: "error",
         signal: timeout,
@@ -329,7 +327,6 @@ export class GitHubClient {
         untrusted: true,
       };
     } catch {
-      // Fetch errors can include signed URLs. Do not surface them, response bodies, or credentials.
       throw new Error(
         "GitHub: unable to retrieve job logs; check installation Actions read permission, job ID, and log retention (or retry if unavailable)",
       );
@@ -445,7 +442,6 @@ export class GitHubClient {
     signal?: AbortSignal,
   ): Promise<GitHubPull | undefined> {
     const owner = repository.full_name.split("/")[0];
-    // Reconcile before creating: a prior request may have succeeded before the host crashed.
     const query = new URLSearchParams({
       state: "all",
       head: `${owner}:${branch}`,

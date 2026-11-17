@@ -23,7 +23,6 @@ import {
   type SkillCatalog,
 } from "./skills.ts";
 
-/** Owner name of skill bindings and the native skill tools/section. */
 export const SKILLS_EXTENSION = "kaeno-skills";
 const VERSION = 1;
 
@@ -55,10 +54,6 @@ function boundSkills(binding: Binding | undefined): BoundSkill[] {
   return bindingValueSchema.parse(binding.value).skills;
 }
 
-/**
- * Binds catalog skills plus native contributions into one skills binding; satisfies consumers'
- * structural binder ports. Returns undefined when there is nothing to bind.
- */
 export function skillBinder(
   catalog: SkillCatalog,
   contributions: readonly BoundSkill[] = [],
@@ -90,10 +85,6 @@ export function skillBinder(
   };
 }
 
-/**
- * Native skill support. Built without any catalog: it reads only the bindings saved with each
- * conversation, so recovery never needs the original skill directories.
- */
 export function skillsExtension(): KaenoExtension {
   const list = defineTool({
     name: LIST_SKILLS,

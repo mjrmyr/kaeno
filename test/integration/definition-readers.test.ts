@@ -214,7 +214,6 @@ it("keeps both public and installation-scoped readers inside the configured GitH
   ).toBe(false);
   expect(fetch).not.toHaveBeenCalled();
 
-  // Exercise the embedded App reader's actual auth path, stopping before any remote Git access.
   const appReader = github.definitionReaders?.find(
     (reader) => reader.name === "github-app-42",
   );

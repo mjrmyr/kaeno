@@ -21,7 +21,6 @@ import {
 export interface HostServer {
   readonly id: string;
   readonly endpoint: string;
-  /** Host-only paths. No process environment, credential store or sandbox forwarding. */
   readonly headerFiles: Readonly<Record<string, string>>;
 }
 const WIRE_LIMIT = 4 * 1024 * 1024;
@@ -65,7 +64,6 @@ async function credentials(
   return { headers, redact: redactor(secrets) };
 }
 
-/** A fresh transport every invocation, with no SDK reconnect/replay and no authProvider. */
 async function connected<T>(
   server: HostServer,
   signal: AbortSignal,
@@ -85,7 +83,6 @@ async function connected<T>(
   let transport: StreamableHTTPClientTransport | undefined;
   let wireBytes = 0;
   let failure: McpError | undefined;
-  // Close the stateful transport immediately on cancel, not just notifications/cancelled.
   function abort() {
     void client.close().catch(() => {});
   }
@@ -103,7 +100,6 @@ async function connected<T>(
         reconnectionDelayGrowFactor: 1,
       },
       fetch: async (input, init) => {
-        // No redirect, even same-origin: the reviewed path/resource is the destination.
         const response = await fetch(input, {
           ...init,
           redirect: "error",
@@ -165,7 +161,6 @@ async function connected<T>(
     await client.connect(transport, { signal: combined, timeout: 15_000 });
     return await operation(client, redact, combined);
   } catch (error) {
-    // Never forward arbitrary SDK diagnostics: they can contain URLs, bodies and credentials.
     let kind: McpFailure = "unavailable";
     if (failure) {
       kind = failure.kind;
@@ -187,7 +182,6 @@ async function connected<T>(
     throw toolError(server.id, kind);
   } finally {
     combined.removeEventListener("abort", abort);
-    // Termination is best effort and bounded. Local sockets always close, including failed initialize.
     if (transport?.sessionId && !combined.aborted) {
       await Promise.race([
         transport.terminateSession().catch(() => {}),
@@ -203,7 +197,6 @@ async function connected<T>(
   }
 }
 
-/** Startup discovery: all pages, with finite pagination and duplicate/cursor-cycle rejection. */
 export async function advertised(
   client: Client,
   signal: AbortSignal,
@@ -216,8 +209,6 @@ export async function advertised(
     if (cursors.size >= 256) {
       throw new McpError("limit");
     }
-    // Low-level SDK request intentionally avoids listTools' output-schema compiler/cache.
-    // Only reviewed inputSchema/description form the supported advertised contract.
     const page = await client.request(
       { method: "tools/list", params: cursor ? { cursor } : {} },
       ListToolsResultSchema,
@@ -234,7 +225,6 @@ export async function advertised(
       if (!parsed.success) {
         throw new McpError("protocol");
       }
-      // A server may echo its credentials in advertising. Never show those to a model.
       const contract = JSON.stringify(parsed.data);
       if (redact(contract) !== contract) {
         throw new McpError("protocol");

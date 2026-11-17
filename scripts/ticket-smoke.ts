@@ -27,8 +27,6 @@ import {
   loadExecution,
 } from "../src/host/composition/index.ts";
 
-// Usage: node scripts/ticket-smoke.ts [docker|microsandbox]
-// Real sandboxes and real process kills, scripted models. Each phase is a separate process.
 const backend = process.argv[2] ?? "docker";
 const phase = process.argv[3];
 const directoryArgument = process.argv[4];

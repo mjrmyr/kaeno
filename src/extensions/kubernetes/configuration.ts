@@ -20,7 +20,6 @@ const fileSchema = configurationSchema
   })
   .strict();
 
-/** Kubernetes owns its file format. Relative credential paths are relative to this file. */
 export async function loadKubernetesConfiguration(
   path: string,
   context: ExecutionConfigurationContext,

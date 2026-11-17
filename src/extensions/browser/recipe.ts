@@ -2,7 +2,6 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { WorkServerRecipe } from "../mcp/index.ts";
 
-// No arbitrary code, upload, installation, downloads or page-defined WebMCP tools.
 export const BROWSER_TOOLS = [
   "browser_navigate",
   "browser_navigate_back",
@@ -23,7 +22,6 @@ const cli = join(
   "cli.js",
 );
 
-/** Official Playwright MCP as a stdio child of envd, one isolated browser per WORK. */
 export const browserRecipe: WorkServerRecipe = {
   id: "browser",
   tools: BROWSER_TOOLS,
@@ -35,7 +33,6 @@ export const browserRecipe: WorkServerRecipe = {
       "--browser",
       "chromium",
       "--isolated",
-      // Owner-approved: restricted WORK pod is the outer boundary, not renderer isolation.
       "--no-sandbox",
       "--no-webmcp",
       "--block-service-workers",
@@ -54,7 +51,6 @@ export const browserRecipe: WorkServerRecipe = {
       HOME: directory,
       TMPDIR: directory,
       PATH: "/usr/local/bin:/usr/bin:/bin",
-      // Override the SDK's default inherited POSIX identity/shell variables too.
       LOGNAME: "agent",
       USER: "agent",
       SHELL: "/bin/sh",
@@ -69,7 +65,6 @@ export const browserRecipe: WorkServerRecipe = {
     overallMs: 45_000,
     responseBytes: 4_000_000,
   },
-  // Upstream close initializes a browser even after launch failed. Reset locally instead.
   intercept: (name) => (name === "browser_close" ? "close" : undefined),
   async afterCall(probe): Promise<void> {
     const tabs = await probe.call("browser_tabs", { action: "list" }, 5000);

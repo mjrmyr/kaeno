@@ -7,7 +7,6 @@ import type {
   TaskId,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
-// Nominal SDK identifiers have no runtime constructor. Validate their wire representation here.
 const taskIdSchema = z.custom<TaskId>(
   (value) =>
     typeof value === "number" && Number.isSafeInteger(value) && value > 0,
@@ -22,7 +21,6 @@ export function parseTaskId(value: unknown): TaskId {
 export function parseConversationId(value: unknown): ConversationId {
   return conversationIdSchema.parse(value);
 }
-/** Convert interfaces to the JSON object representation required by the SDK, without casts. */
 export type Stored<T> = T extends string | number | boolean | null | undefined
   ? T
   : T extends object

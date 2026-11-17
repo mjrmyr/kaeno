@@ -1,14 +1,9 @@
-// Paused-startup compatibility and idempotent environment reconciliation.
 import type { Context } from "@earendil-works/chord";
 import { z } from "zod";
 import type { Binding } from "../conversation/index.ts";
 import type { WorkReports, WorkRuntime, WorkSettings } from "./model.ts";
 import { assertPlanFits, readPlan, type WorkInstance } from "./plan.ts";
 import { workConversation } from "./directory.ts";
-/**
- * Paused-startup check: every unfinished WORK must retain its execution backend/target and its
- * saved plan must fit the installed worker surface. Reject changes before any resource reconciliation.
- */
 export async function assertSavedWorkFits(
   harness: () => WorkRuntime,
   settings: WorkSettings,
@@ -48,7 +43,6 @@ export async function assertSavedWorkFits(
     );
   }
 }
-/** Check extension-owned data even for agents whose conversations haven't been created yet. */
 export async function validateSavedBindings(
   harness: () => WorkRuntime,
   validate: (binding: Binding) => void,
@@ -66,7 +60,6 @@ export async function validateSavedBindings(
     }
   }
 }
-/** Remove environment resources that no longer back an unfinished WORK or an open ticket. */
 export async function reconcileEnvironment(
   harness: () => WorkRuntime,
   reports: WorkReports,

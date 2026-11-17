@@ -27,7 +27,6 @@ export interface RepositoryTransport {
   ): Promise<void>;
 }
 
-/** Trusted host Git only. Credentials are ephemeral process environment, never a remote URL or bundle. */
 export class HostGit implements RepositoryTransport {
   private async git(
     directory: string,
@@ -60,7 +59,6 @@ export class HostGit implements RepositoryTransport {
       return result.stdout.trim();
     } catch {
       signal?.throwIfAborted();
-      // Neither child-process error objects nor remote output may expose credentials.
       throw new Error(
         "GitHub Git operation failed; check access, Git availability, and remote branch state",
       );
@@ -86,7 +84,6 @@ export class HostGit implements RepositoryTransport {
     signal?: AbortSignal,
   ): Promise<{ bundle: Uint8Array; sha: string }> {
     return this.temporary(async (directory) => {
-      // A full bundle makes the worker independent of authenticated network access.
       await this.git(
         directory,
         ["fetch", "--no-tags", "--", remote, ref],
@@ -184,7 +181,6 @@ export class HostGit implements RepositoryTransport {
           signal,
         );
       }
-      // Ordinary push only: Git also rejects a concurrent non-fast-forward update.
       await this.git(
         directory,
         ["push", "--", remote, `${sha}:${ref}`],

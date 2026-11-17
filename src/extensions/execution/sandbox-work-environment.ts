@@ -38,7 +38,6 @@ const WorkSandbox = defineDoc<SandboxState>({
   initial: () => ({ identity: null, holder: null }),
 });
 
-/** Optional sandbox adapter. Participant discovery/configuration never depends on this class. */
 export class SandboxWorkEnvironment implements WorkEnvironment {
   readonly cwd = "/workspace";
   readonly identity: string;
@@ -148,8 +147,6 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
       }
     }
     if (identities.length === 0) {
-      // A fresh standalone installation must not need a sandbox runtime merely to boot. Only contact the
-      // backend if this database has actually owned an environment (including terminal orphans).
       let cursor: Cursor | undefined;
       let owned = false;
       do {

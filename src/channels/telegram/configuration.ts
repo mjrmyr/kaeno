@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import { TelegramClient } from "./client.ts";
 import { telegramConfigurationSchema, telegramChannel } from "./telegram.ts";
 
-/** Owner configuration and host-only token; never included in agent setup or prompts. */
 export async function loadTelegram(
   env: NodeJS.ProcessEnv,
 ): Promise<ReturnType<typeof telegramChannel> | undefined> {

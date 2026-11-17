@@ -17,11 +17,9 @@ import {
 } from "./recovery.ts";
 import { createWorkTask } from "./task.ts";
 import { WORK_EXTENSION } from "./tools.ts";
-/** Public WORK API and composition; mutable lifecycle state remains in durable records. */
 export class Work {
   readonly extension: Extension;
   readonly orchestrationTools: ToolRegistration[];
-  /** Tools every WORK has for talking to its parent. */
   readonly parentTools: ToolRegistration[];
   private readonly harness: () => WorkRuntime;
   private readonly settings: WorkSettings;
@@ -65,10 +63,6 @@ export class Work {
       context,
     );
   }
-  /**
-   * Start one Assignment of a ticket on its conversation. The same `key` always finds the same work, so a
-   * retried launch never starts twice. Throws `NoWorkSlot` when every slot is taken.
-   */
   launch(
     request: {
       owner: ConversationId;

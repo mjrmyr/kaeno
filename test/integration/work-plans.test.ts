@@ -48,7 +48,6 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
         last?.role === "user" &&
         !JSON.stringify(last.content).includes("Child Work")
       ) {
-        // Mutating the source after root admission must not affect the child's saved setup.
         setup.instructions = "CHANGED";
         return fauxAssistantMessage(
           [

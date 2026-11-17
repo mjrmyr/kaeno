@@ -1,4 +1,3 @@
-/** The one list of WORK protocol names. Work registers its tools from these; hosts approve from them. */
 export const START_WORK = "start_work";
 export const LIST_WORK = "list_work";
 export const INSPECT_WORK = "inspect_work";
@@ -9,7 +8,6 @@ export const REPORT = "report";
 export const WORK_EXTENSION = "kaeno-work";
 
 export const WORK_TOOLS = {
-  /** Order is registration order and appears in stored setups; do not reorder. */
   orchestration: [
     START_WORK,
     LIST_WORK,

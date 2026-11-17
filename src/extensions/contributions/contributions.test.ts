@@ -20,7 +20,6 @@ it("requires recovery validation when an extension produces private assignment d
     bind: Producer;
   }>().toMatchTypeOf<AgentExtension>();
   expectTypeOf<{ runtime: KaenoExtension }>().toMatchTypeOf<AgentExtension>();
-  // Native durable registrations remain the sole tool inventory.
   expectTypeOf<"tools">().not.toMatchTypeOf<keyof AgentExtension>();
   expectTypeOf<AgentExtension>().toMatchTypeOf<InstalledExtension>();
   expectTypeOf<{

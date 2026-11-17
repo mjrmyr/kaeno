@@ -317,7 +317,6 @@ function invoke(
   args: unknown = {},
   signal?: AbortSignal,
 ): Promise<ToolExecutionResult> {
-  // MCP host tools have no ToolExecutionApi dependency; use actual harness tests below for recovery/lifecycle.
   function unexpected(): never {
     throw new Error(
       "Host MCP must not use host environment, models, or durable state through tool API",
@@ -626,7 +625,6 @@ it("runs through the durable harness, recovers saved tools after restart and ref
     );
     await submitted.wait(context);
     expect(target.state.calls).toEqual(["read"]);
-    // A positive extension reference remains load-bearing even when this second chat has tools: [].
     for (const selection of [
       [extension.durable],
       { add: [extension.durable], remove: [] },
@@ -642,7 +640,6 @@ it("runs through the durable harness, recovers saved tools after restart and ref
   } finally {
     await core.close();
   }
-  // The server being down at restart still recovers, through placeholders.
   target.state.failInitialize = true;
   const restarted = await target.install();
   target.state.failInitialize = false;
@@ -666,7 +663,6 @@ it("runs through the durable harness, recovers saved tools after restart and ref
   } finally {
     await reopened.close();
   }
-  // Removing a server that saved conversations reference is refused by core recovery.
   await writeFile(target.configFile, '{"servers":{}}');
   const removed = await target.install();
   await expect(

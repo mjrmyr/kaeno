@@ -6,7 +6,6 @@ import { endpointOf, serverIdSchema, toolPolicySchema } from "./contract.ts";
 import { discoverRemote, type HostServer } from "./remote.ts";
 import { hostCall, mcpTools } from "./server.ts";
 
-// Only owner-controlled authentication headers, never routing, cookies, MCP protocol or process env.
 const headerNameSchema = z
   .string()
   .regex(/^(authorization|x-api-key|api-key|x-auth-token)$/i);
@@ -82,14 +81,9 @@ export interface McpInstallation {
     assistant: { available: Selector[]; defaults: Selector[] };
     worker: { available: Selector[]; defaults: Selector[] };
   };
-  /** Servers or tools that did not load; their tools stay registered as unavailable placeholders. */
   diagnostics: string[];
 }
 
-/**
- * Discovers every configured server at startup. An invalid config throws; an unreachable
- * server or unadvertised tool only produces a diagnostic and placeholder registrations.
- */
 export async function loadMcpConfiguration(
   configFile: string,
   signal: AbortSignal = AbortSignal.timeout(30_000),
@@ -115,7 +109,6 @@ export async function loadMcpConfiguration(
   servers.forEach(({ host, tools }, index) => {
     const result = discovered[index];
     if (result.status === "rejected") {
-      // discoverRemote only rejects with fixed, secret-free tool errors.
       installation.diagnostics.push(
         `${result.reason instanceof Error ? result.reason.message : `${host.id}: unavailable`}; its tools are unavailable`,
       );

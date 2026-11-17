@@ -20,7 +20,6 @@ const configurationSchema = z
   })
   .strict();
 
-/** The microVM extension owns settings, defaults and SDK construction. */
 export async function loadMicrosandboxConfiguration(
   path: string,
   context: ExecutionConfigurationContext,

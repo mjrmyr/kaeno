@@ -23,7 +23,6 @@ import {
 export const telegramConfigurationSchema = z
   .object({
     allowedChatIds: z.array(z.number().int().positive().safe()).min(1),
-    /** Give each ticket a topic of its own. Needs the bot's threaded mode; falls back to reply chains. */
     topics: z.boolean().optional(),
   })
   .strict();
@@ -314,8 +313,6 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
         }
       }
     } catch (error) {
-      // A rejected input must not trap the poller ahead of a later /stop or /new.
-      // If persistence itself is unavailable this commit also fails, leaving the update retryable.
       await advance(
         update,
         answer(
@@ -339,7 +336,6 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
               : { replyTo: pending.replyTo }),
           });
         } catch (error) {
-          // A blocked chat or invalid reply must not prevent another chat's /stop.
           if (
             !(error instanceof TelegramApiError) ||
             ![400, 403].includes(error.code)
@@ -361,8 +357,6 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
   async function poll(signal: AbortSignal): Promise<void> {
     while (!signal.aborted) {
       try {
-        // This single-slot outbox bounds command acknowledgments and survives restarts.
-        // Telegram has no send idempotency key: a crash after send can duplicate a reply.
         await flush();
         const offset =
           (await core().harness.snapshot(TelegramState, context))?.offset ?? 0;
@@ -422,8 +416,6 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
               route: { channel: "telegram", address: `${chatId}:${topic}` },
             };
           } catch (error) {
-            // Topic creation in private chats is not available everywhere; a reply chain always works.
-            // Without threaded mode every attempt fails, so wait before asking again.
             topicsRetryAt = Date.now() + TOPIC_RETRY_MS;
             options.onError?.(error);
           }

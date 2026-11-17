@@ -26,14 +26,12 @@ import type { DefinitionOrigin } from "./origin.ts";
 import type { Diagnostic } from "./manifest.ts";
 
 export interface RepositoryReader {
-  /** Write a credential-free regular-file export into the supplied private directory. */
   read(
     request: { repository: string; ref: string },
     destination: string,
     signal?: AbortSignal,
   ): Promise<{ commit: string }>;
 }
-/** A stable, nonsecret registration name identifies the reader's source/authorization namespace. */
 export interface DefinitionReader extends RepositoryReader {
   readonly name: string;
 }
@@ -52,7 +50,6 @@ export interface DirectoryDefinitionSource {
 export interface DefinitionSources {
   skills: DefinitionSource[];
 }
-// Keep the completed-load format stable for existing skills-only offline caches.
 const RECORD_VERSION = 2;
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const pinSchema = z
@@ -91,7 +88,6 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** A bounded, no-links tree hash. File names, bytes and executable bits are inputs. */
 export async function definitionTreeHash(
   root: string,
   signal?: AbortSignal,
@@ -285,7 +281,6 @@ function sourceView(options: {
   };
 }
 
-/** One private cache transaction; publication follows successful consumer resolution. */
 export async function withDefinitionSources<Result>(
   options: {
     directory: string;

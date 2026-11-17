@@ -19,7 +19,6 @@ async function launchEnvd(sandbox: Sandbox): Promise<void> {
   );
 }
 
-/** Local microsandbox adapter. All SDK calls stay in this file. */
 export class MicrosandboxEngine implements SandboxEngine {
   readonly target = resolve(
     process.env.MSB_HOME ?? join(homedir(), ".microsandbox"),
@@ -49,10 +48,8 @@ export class MicrosandboxEngine implements SandboxEngine {
         TMPDIR: "/tmp",
       })
       .labels(labels)
-      // The SDK cannot report an ephemeral port back; config keeps this port for adoption.
       .portBind("127.0.0.1", await freePort(), ENV_PORT)
       .create();
-    // SDK-created VMs do not run the image CMD. The detached job inherits the token.
     await launchEnvd(vm);
   }
 

@@ -21,28 +21,22 @@ export interface WorkVm {
   hostPort?: number;
 }
 
-/** microsandbox-specific boundary; kept behind SandboxProvider. */
 export interface SandboxEngine {
-  /** Stable local store identity, so changing MSB_HOME cannot silently retarget live work. */
   readonly target: string;
   inspect(name: string): Promise<WorkVm | undefined>;
-  /** Boots a new VM and starts envd in it. */
   create(
     name: string,
     sandbox: SandboxIdentity,
     options: SandboxOptions,
     labels: Record<string, string>,
   ): Promise<void>;
-  /** Boots a stopped VM. Processes do not survive a stop, so envd must be relaunched. */
   start(name: string): Promise<void>;
-  /** Starts envd in a running VM. */
   launch(name: string): Promise<void>;
   stop(name: string): Promise<void>;
   remove(name: string): Promise<void>;
   managed(): Promise<WorkVm[]>;
 }
 
-/** Local microVM implementation of the provider contract used by work orchestration. */
 export class MicrosandboxSandboxProvider implements SandboxProvider {
   readonly identity: string;
   private readonly engine: SandboxEngine;
@@ -60,7 +54,6 @@ export class MicrosandboxSandboxProvider implements SandboxProvider {
   constructor(options: {
     engine: SandboxEngine;
     fetch?: typeof globalThis.fetch;
-    /** Stable owner namespace; separate applications sharing a host must use distinct values. */
     namespace?: string;
     readyTimeoutMs?: number;
     createEnvironment(input: {
@@ -107,7 +100,6 @@ export class MicrosandboxSandboxProvider implements SandboxProvider {
         );
         launched = true;
       } catch (error) {
-        // Another retry/process may have won the deterministic-name create race.
         vm = await this.engine.inspect(name);
         if (!vm) {
           throw error;

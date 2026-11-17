@@ -1,4 +1,3 @@
-// Caller-side authority, replay-safe admission, steering and cancellation.
 import { copyJson, type Context } from "@earendil-works/chord";
 import { Type } from "@earendil-works/pi-ai";
 import {
@@ -55,7 +54,6 @@ interface ToolReply {
 function reply(text: string): ToolReply {
   return { content: [{ type: "text", text }] };
 }
-/** Every slot is taken. A ticket waits for one instead of failing. */
 export class NoWorkSlot extends Error {}
 interface WorkCommands {
   orchestrationTools: ToolRegistration[];
@@ -80,10 +78,6 @@ export function createWorkCommands(
   task: WorkTask,
 ): WorkCommands {
   const maxActive = settings.maxActive ?? 32;
-  /**
-   * Admit one WORK started by `conversationId`. `key` is the idempotency key: a replayed admission
-   * finds its work; separate keys start separate work.
-   */
   async function launchWork(
     runtime: Pick<WorkRuntime, "commit" | "snapshot">,
     request: {
@@ -134,10 +128,6 @@ export function createWorkCommands(
         depth = caller.depth + 1;
       }
       assertPlanFits(plan, settings.surface());
-      // Every unfinished WORK may hold an environment until it is terminal, and a parent keeps its
-      // own while it waits for children. Starting work only when a slot is free now means no WORK
-      // waits for one, so parents and children cannot deadlock. Counted inside this commit, so
-      // concurrent start_work calls cannot overbook.
       const used = (await liveWork(tx)).length;
       if (used >= limit) {
         throw new NoWorkSlot(
@@ -208,7 +198,6 @@ export function createWorkCommands(
     replay: "safe",
     execute: async ({ title, brief }, api, context) => {
       const caller = await requireWorkCaller(api, context);
-      // The tool call is the idempotency key: a replayed call finds its work.
       const id = await launchWork(
         api,
         {
@@ -305,7 +294,6 @@ export function createWorkCommands(
         const index = await tx.doc(WorkIndex, api.conversationId);
         const messages = (index.messages ??= {});
         if (messages[String(api.taskId)] === undefined) {
-          // Answer the pending question once; a replayed steering call must not answer a newer one.
           const scope = await tx.doc(WorkScope, targetConversation);
           if (scope.question) {
             scope.question.answered = true;

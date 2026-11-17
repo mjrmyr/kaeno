@@ -1,4 +1,3 @@
-// One durable lifecycle: observation, checkpoint decisions, delivery and ordered cleanup.
 import type { Context } from "@earendil-works/chord";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import {
@@ -40,7 +39,6 @@ import {
   type WorkPlan,
 } from "./plan.ts";
 import { MESSAGE_PARENT, REPORT, START_WORK } from "./tools.ts";
-/** Newest model response; compactions and other bookkeeping entries do not count. */
 async function latestResponse(
   tx: Tx,
   conversationId: ConversationId,
@@ -89,10 +87,6 @@ export function createWorkTask(
       cwd: settings.environment?.cwd ?? null,
     });
   }
-  /**
-   * Watch the WORK conversation until a run ends with a message to the parent or a final answer. Its newest assistant entry is the
-   * clock: a new one at an idle point means a model turn finished since the last decision.
-   */
   async function superviseWork(
     workId: TaskId,
     brief: UserInput,
@@ -100,7 +94,6 @@ export function createWorkTask(
     runtime: WorkTaskRuntime,
     context: Context,
   ): Promise<void> {
-    // Converge on a ready environment at every entry: after a restart it may be gone.
     try {
       await settings.environment?.ensure(
         { workId, conversationId },
@@ -161,15 +154,12 @@ export function createWorkTask(
       lost = await Promise.race([watching.then(() => undefined), monitoring]);
     } finally {
       stopping.abort();
-      // Never leave a losing wait/health request running after a phase transition,
-      // shutdown or cancellation. Scoped abort does not abort the conversation itself.
       await Promise.allSettled([watching, monitoring]);
     }
     context.abortSignal?.throwIfAborted();
     runtime.signal.throwIfAborted();
     if (lost !== undefined) {
       await runtime.commit((_tx, current) => {
-        // A final answer or parent message may have won the race with detection.
         if (current.state.checkpoint.phase !== "supervise") {
           return undefined;
         }
@@ -197,7 +187,6 @@ export function createWorkTask(
       conversationId,
       context,
     );
-    // The brief is the first input; the request ID makes resubmission after a restart a no-op.
     const briefing = await conversation.submit(
       { type: "input", content: brief, requestId: `work:${workId}` },
       context,
@@ -242,7 +231,6 @@ export function createWorkTask(
               },
             };
           }
-          // Children ended without a report (cancelled or crashed): wake WORK so it decides how to finish.
           if (checkpoint.awaiting === "children" && !live) {
             nudge = `work-nudge:${workId}:${latest}`;
           }
@@ -280,8 +268,6 @@ export function createWorkTask(
             checkpoint: { ...checkpoint, seen: latest, awaiting: "children" },
           };
         }
-        // A prior tool-round narration is not a final report. Match the
-        // durable harness's answer boundary, and never skip a newer error.
         const message = response?.model?.[0];
         const answered =
           message?.role === "assistant" &&
@@ -320,13 +306,9 @@ export function createWorkTask(
     }
   }
   function reportOperationalError(error: unknown): void {
-    // An observer is not part of the durable state transition. Even a broken
-    // logger must not turn an already captured report into a failed task.
     try {
       settings.onReport?.(error);
-    } catch {
-      // Resource reservations remain durable and the reconciler will retry.
-    }
+    } catch {}
   }
   async function releaseEnvironment(work: WorkInstance): Promise<void> {
     try {
@@ -515,8 +497,6 @@ export function createWorkTask(
         const { conversation, text, failed } = task.state.checkpoint;
         const { title } = task.input;
         const parent = readParent(task.input.parent);
-        // Recovery/environment failures may reach report with children still running. Quiesce
-        // the whole subtree before retiring its parent conversation and resources.
         await stopChildren(conversation, runtime, context);
         const conversationOutlivesRun =
           task.input.conversation.kind === "ticket" && !failed;
@@ -548,9 +528,6 @@ export function createWorkTask(
           },
           context,
         );
-        // The report and terminal outcome are durable before best-effort
-        // deletion. A crash/hung backend cannot strand the captured report;
-        // reconciliation retries any reservation left behind.
         await freeEnvironment(
           { workId: task.id, conversationId: conversation },
           parent,
@@ -565,7 +542,6 @@ export function createWorkTask(
       const parent = readParent(task.input.parent);
       if (conversation !== undefined) {
         await stopChildren(conversation, runtime, context);
-        // Withdraw reports children queued before they stopped.
         await (
           await runtime.conversation(conversation, context)
         )?.abort(context);

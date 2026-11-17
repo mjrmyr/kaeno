@@ -140,7 +140,6 @@ export class EnvironmentServer {
         if (!this.mcp) {
           throw new Error("WORK MCP unavailable in this environment");
         }
-        // The route body is the whole MCP call; envd's request envelope fields are not part of it.
         const {
           server,
           name,
@@ -165,7 +164,6 @@ export class EnvironmentServer {
         const client = this.clients.get(clientId);
         if (client) {
           for (const handle of client.handles.values()) {
-            // Recovery: close every handle even when another handle has already failed.
             await handle.object.close(ctx).catch(() => {});
             handle.stream?.end();
           }
@@ -223,7 +221,6 @@ export class EnvironmentServer {
       }
       res.end();
     } catch (error) {
-      // Recovery: report an operation failure over the protocol instead of crashing the request loop.
       if (!res.headersSent) {
         res.writeHead(200, { "content-type": "application/x-ndjson" });
       }
