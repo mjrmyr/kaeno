@@ -12,6 +12,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import type { Context } from "@earendil-works/chord";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { z } from "zod";
 import { readBinding, type Kaeno } from "../../core/application/index.ts";
 import type {
@@ -757,6 +758,26 @@ export function githubExtension(
         ],
       }),
       start: async (core) => {
+        // The new index must not make existing publications appear unclaimed.
+        // Include ended tickets: publication ownership does not expire with work.
+        const tickets = await core.router.listTickets(BACKGROUND_CONTEXT, true);
+        await core.harness.commit(async (tx) => {
+          for (const ticket of tickets) {
+            const doc = publicationsSchema.parse(
+              await tx.doc(Publications, ticket.id, null),
+            );
+            for (const publication of Object.values(doc.publications)) {
+              if (publication.pullRequest) {
+                await claim(
+                  tx,
+                  ticket.id,
+                  publication.repository,
+                  publication.pullRequest,
+                );
+              }
+            }
+          }
+        }, BACKGROUND_CONTEXT);
         followThread = core.followThread;
         ticketOf = core.ticketOf;
         router = core.router;
