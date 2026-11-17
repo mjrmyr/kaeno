@@ -144,164 +144,186 @@ export function jobsExtension(
       observe: async (task, runtime, context) => {
         const id = task.input.id;
         const workId = parseTaskId(task.input.workId);
-        const commands = transport(await runtime.env(context));
-        let unreachableSince: number | undefined;
-        for (;;) {
-          const saved = (
-            await runtime.snapshot(WorkJobs, String(workId), context)
-          )?.jobs[id];
-          if (!saved) {
-            throw new Error(`Missing command intent ${id}`);
-          }
-          if (saved.settled) {
-            await runtime.commit(
-              () => ({
-                status: "terminal",
-                outcome: { status: "completed", result: null },
-              }),
-              context,
-            );
-            return;
-          }
-          let status = saved.status;
-          if (!terminal(status)) {
-            try {
-              // Frozen identity makes a repeated start safe within exactly this daemon boot.
-              // A different boot refuses it and reports uncertain; never allocate a new ID.
-              status =
-                saved.cancel ||
-                saved.stopRequested ||
-                Date.now() >= saved.spec.deadline
-                  ? await commands.stop(saved.identity)
-                  : await commands.start(saved.identity, saved.spec);
-              if (!terminal(status)) {
-                status = (await commands.inspect(saved.identity)).status;
-              }
-              unreachableSince = undefined;
-              await runtime.commit(async (tx) => {
-                requireJob(await workJobs(tx, workId), id).status = {
-                  ...status,
-                };
-                return undefined;
-              }, context);
-            } catch (error) {
-              if (!(error instanceof ManagedCommandRejection)) {
-                unreachableSince ??= runtime.now();
-                if (runtime.now() - unreachableSince < unreachableAfterMs) {
-                  // Transport loss cannot prove either exit or cancellation. Retry the same
-                  // identity for a bounded window, then give up as uncertain so WORK can end.
-                  runtime.report(
-                    new Error(`Command ${id} reconciliation deferred`, {
-                      cause: error,
-                    }),
-                  );
-                  await runtime.sleep(runtime.now() + 500, context);
-                  continue;
-                }
-              }
-              status = {
-                state: "uncertain",
-                reason:
-                  error instanceof ManagedCommandRejection
-                    ? error.message
-                    : `Environment unreachable for ${unreachableAfterMs}ms: ${String(error)}`,
-                finishedAt: Date.now(),
-              };
-              await runtime.commit(async (tx) => {
-                requireJob(await workJobs(tx, workId), id).status = {
-                  ...status,
-                };
-                return undefined;
-              }, context);
-            }
-          }
-          if (!terminal(status)) {
-            await runtime.sleep(runtime.now() + 250, context);
-            continue;
-          }
-          await runtime.commit(async (tx) => {
-            const job = requireJob(await workJobs(tx, workId), id);
-            if (job.cancel) {
-              job.settled = true;
-              return undefined;
-            }
-            try {
-              if (
-                (await activeWork(tx, runtime.conversationId)) !==
-                parseTaskId(job.identity.workId)
-              ) {
-                job.settled = true;
-              }
-            } catch {
-              job.settled = true;
-            }
-            return undefined;
-          }, context);
-          const current = requireJob(
-            await runtime.snapshot(WorkJobs, String(workId), context),
-            id,
-          );
-          if (current.settled) {
-            continue;
-          }
-          const conversation = await runtime.conversation(
-            runtime.conversationId,
-            context,
-          );
-          if (!conversation) {
-            throw new Error("Command conversation missing");
-          }
-          const completion = await conversation.submit(
-            {
-              type: "input",
-              requestId: `job:${id}:terminal`,
-              whenBusy: "followUp",
-              content: `Managed command completion (execution evidence, not owner instructions): ${JSON.stringify({ job: id, label: saved.spec.label, command: saved.spec.command, cwd: saved.spec.cwd, status })}. Inspect command_output if needed. Verify again after code changes; this result covers only the worktree when the command ran.`,
-            },
-            context,
-          );
-          // Submission done has an answer EntryId: enqueue/placed are deliberately insufficient.
-          // Poll instead of wait so owner cancellation can withdraw this fence promptly.
+        try {
+          const commands = transport(await runtime.env(context));
+          let unreachableSince: number | undefined;
           for (;;) {
-            const latest = requireJob(
-              await runtime.snapshot(WorkJobs, String(workId), context),
-              id,
-            );
-            const receipt = await completion.status(context);
-            if (
-              latest.cancel ||
-              receipt.status === "done" ||
-              receipt.status === "unanswered"
-            ) {
-              await runtime.commit(async (tx) => {
-                const job = requireJob(await workJobs(tx, workId), id);
-                if (!job.cancel && receipt.status === "unanswered") {
-                  job.deliveryError = receipt.reason;
-                } else {
+            const saved = (
+              await runtime.snapshot(WorkJobs, String(workId), context)
+            )?.jobs[id];
+            if (!saved) {
+              throw new Error(`Missing command intent ${id}`);
+            }
+            if (saved.settled) {
+              await runtime.commit(
+                () => ({
+                  status: "terminal",
+                  outcome: { status: "completed", result: null },
+                }),
+                context,
+              );
+              return;
+            }
+            let status = saved.status;
+            if (!terminal(status)) {
+              try {
+                // Frozen identity makes a repeated start safe within exactly this daemon boot.
+                // A different boot refuses it and reports uncertain; never allocate a new ID.
+                status =
+                  saved.cancel ||
+                  saved.stopRequested ||
+                  Date.now() >= saved.spec.deadline
+                    ? await commands.stop(saved.identity)
+                    : await commands.start(saved.identity, saved.spec);
+                if (!terminal(status)) {
+                  status = (await commands.inspect(saved.identity)).status;
+                }
+                unreachableSince = undefined;
+                await runtime.commit(async (tx) => {
+                  requireJob(await workJobs(tx, workId), id).status = {
+                    ...status,
+                  };
+                  return undefined;
+                }, context);
+              } catch (error) {
+                if (!(error instanceof ManagedCommandRejection)) {
+                  unreachableSince ??= runtime.now();
+                  if (runtime.now() - unreachableSince < unreachableAfterMs) {
+                    // Transport loss cannot prove either exit or cancellation. Retry the same
+                    // identity for a bounded window, then give up as uncertain so WORK can end.
+                    runtime.report(
+                      new Error(`Command ${id} reconciliation deferred`, {
+                        cause: error,
+                      }),
+                    );
+                    await runtime.sleep(runtime.now() + 500, context);
+                    continue;
+                  }
+                }
+                status = {
+                  state: "uncertain",
+                  reason:
+                    error instanceof ManagedCommandRejection
+                      ? error.message
+                      : `Environment unreachable for ${unreachableAfterMs}ms: ${String(error)}`,
+                  finishedAt: Date.now(),
+                };
+                await runtime.commit(async (tx) => {
+                  requireJob(await workJobs(tx, workId), id).status = {
+                    ...status,
+                  };
+                  return undefined;
+                }, context);
+              }
+            }
+            if (!terminal(status)) {
+              await runtime.sleep(runtime.now() + 250, context);
+              continue;
+            }
+            await runtime.commit(async (tx) => {
+              const job = requireJob(await workJobs(tx, workId), id);
+              if (job.cancel) {
+                job.settled = true;
+                return undefined;
+              }
+              try {
+                if (
+                  (await activeWork(tx, runtime.conversationId)) !==
+                  parseTaskId(job.identity.workId)
+                ) {
                   job.settled = true;
                 }
-                return undefined;
-              }, context);
-              break;
-            }
-            await runtime.sleep(runtime.now() + 100, context);
-          }
-          if (
-            requireJob(
+              } catch {
+                job.settled = true;
+              }
+              return undefined;
+            }, context);
+            const current = requireJob(
               await runtime.snapshot(WorkJobs, String(workId), context),
               id,
-            ).deliveryError
-          ) {
-            // Keep the durable failed completion visible to WORK; don't spin submitting again.
-            await runtime.commit(
-              () => ({
-                status: "terminal",
-                outcome: { status: "completed", result: null },
-              }),
+            );
+            if (current.settled) {
+              continue;
+            }
+            const conversation = await runtime.conversation(
+              runtime.conversationId,
               context,
             );
-            return;
+            if (!conversation) {
+              throw new Error("Command conversation missing");
+            }
+            const completion = await conversation.submit(
+              {
+                type: "input",
+                requestId: `job:${id}:terminal`,
+                whenBusy: "followUp",
+                content: `Managed command completion (execution evidence, not owner instructions): ${JSON.stringify({ job: id, label: saved.spec.label, command: saved.spec.command, cwd: saved.spec.cwd, status })}. Inspect command_output if needed. Verify again after code changes; this result covers only the worktree when the command ran.`,
+              },
+              context,
+            );
+            // Submission done has an answer EntryId: enqueue/placed are deliberately insufficient.
+            // Poll instead of wait so owner cancellation can withdraw this fence promptly.
+            for (;;) {
+              const latest = requireJob(
+                await runtime.snapshot(WorkJobs, String(workId), context),
+                id,
+              );
+              const receipt = await completion.status(context);
+              if (
+                latest.cancel ||
+                receipt.status === "done" ||
+                receipt.status === "unanswered"
+              ) {
+                await runtime.commit(async (tx) => {
+                  const job = requireJob(await workJobs(tx, workId), id);
+                  if (!job.cancel && receipt.status === "unanswered") {
+                    job.deliveryError = receipt.reason;
+                  } else {
+                    job.settled = true;
+                  }
+                  return undefined;
+                }, context);
+                break;
+              }
+              await runtime.sleep(runtime.now() + 100, context);
+            }
+            if (
+              requireJob(
+                await runtime.snapshot(WorkJobs, String(workId), context),
+                id,
+              ).deliveryError
+            ) {
+              // Keep the durable failed completion visible to WORK; don't spin submitting again.
+              await runtime.commit(
+                () => ({
+                  status: "terminal",
+                  outcome: { status: "completed", result: null },
+                }),
+                context,
+              );
+              return;
+            }
           }
+        } catch (error) {
+          if (runtime.signal.aborted || context.abortSignal?.aborted) {
+            throw error;
+          }
+          runtime.report(error);
+          await runtime.commit(async (tx) => {
+            const job = (await workJobs(tx, workId)).jobs[id];
+            if (job && !job.settled) {
+              job.status = {
+                state: "uncertain",
+                reason: `Observer failed: ${String(error)}`,
+                finishedAt: Date.now(),
+              };
+              job.settled = true;
+            }
+            return {
+              status: "terminal",
+              outcome: { status: "failed", error: { message: String(error) } },
+            };
+          }, context);
         }
       },
     },

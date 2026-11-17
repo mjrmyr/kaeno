@@ -105,6 +105,7 @@ async function host(
     onCompletion?: () => Promise<void>;
     failCompletion?: boolean;
     unreachableAfterMs?: number;
+    localEnvironment?: boolean;
   },
 ) {
   const faux = fauxProvider();
@@ -223,7 +224,10 @@ async function host(
         release: async () => {},
         suspend,
         reconcile: async () => {},
-        executionEnvironment: async () => box.remote(),
+        executionEnvironment: async () =>
+          options.localEnvironment
+            ? new NodeExecutionEnv({ cwd: box.root })
+            : box.remote(),
       },
     },
   });
@@ -562,6 +566,52 @@ it("a vanished environment fails the Assignment instead of waiting forever", asy
     expect(job.settled).toBe(true);
   } finally {
     await fixture.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("an observer that cannot reconcile records the job uncertain and fails the Assignment", async () => {
+  const box = await sandbox();
+  const database = join(box.root, "observer-host.sqlite");
+  const first = await host(box, {
+    command: "sleep 10",
+    storage: await openNodeSqliteStorage(database),
+  });
+  let reopened: Awaited<ReturnType<typeof host>> | undefined;
+  try {
+    const ticket = await startTicket(first.core, {
+      content: "Run command",
+      key: "observer-failure",
+    });
+    const work = await assignment(first.core, ticket);
+    await until(() => first.turns >= 2, "command to start");
+    await first.core.close();
+    reopened = await host(box, {
+      command: "sleep 10",
+      storage: await openNodeSqliteStorage(database),
+      localEnvironment: true,
+    });
+    const receipt = await reopened.core.harness.waitForTask(work, context);
+    expect(JSON.stringify(receipt)).toContain("failed");
+    expect(JSON.stringify(receipt)).toContain("Observer failed");
+    const job = required(
+      Object.values(
+        required(
+          await reopened.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
+      )[0],
+    );
+    expect(job.status).toMatchObject({ state: "uncertain" });
+    expect(job.cancel).not.toBeNull();
+    expect(
+      await reopened.core.harness.commit(
+        (tx) => required(reopened).jobs.activity.pending(tx, work),
+        context,
+      ),
+    ).toBe(false);
+  } finally {
+    await first.core.close();
+    await reopened?.core.close();
     await box.close();
   }
 }, 20_000);
