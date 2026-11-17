@@ -205,20 +205,16 @@ export class CalDavClient {
       });
   }
 
-  async objects(
+  async events(
     collection: Collection,
-    component: "VEVENT" | "VTODO",
-    range: { start: Date; end: Date } | undefined,
+    range: { start: Date; end: Date },
     signal?: AbortSignal,
   ): Promise<string[]> {
-    const timeRange = range
-      ? `<c:time-range start="${icalUtc(range.start)}" end="${icalUtc(range.end)}"/>`
-      : "";
     const rows = await this.request(
       davUrl(collection.id),
       "REPORT",
       "1",
-      `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="${component}">${timeRange}</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`,
+      `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${icalUtc(range.start)}" end="${icalUtc(range.end)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`,
       signal,
     );
     return rows

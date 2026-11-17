@@ -1,7 +1,6 @@
 import {
   expandEvents,
   loadICloudClients,
-  parseReminders,
 } from "../src/extensions/icloud/index.ts";
 
 // Usage: node scripts/icloud-smoke.ts <icloud-config.json>
@@ -46,12 +45,10 @@ const collections = await calendar.collections().catch((error: unknown) => {
   process.exitCode = 1;
   return [];
 });
-await step("Calendars and reminder lists", async () =>
-  collections.map(({ name, components, writable }) => ({
-    name,
-    components,
-    writable,
-  })),
+await step("Calendars", async () =>
+  collections
+    .filter((entry) => entry.components.includes("VEVENT"))
+    .map(({ name, writable }) => ({ name, writable })),
 );
 await step("Events in the next 7 days", async () => {
   const window = {
@@ -62,7 +59,7 @@ await step("Events in the next 7 days", async () => {
   for (const collection of collections.filter((entry) =>
     entry.components.includes("VEVENT"),
   )) {
-    for (const data of await calendar.objects(collection, "VEVENT", window)) {
+    for (const data of await calendar.events(collection, window)) {
       events.push(
         ...expandEvents(
           { calendar: collection.name, calendarId: collection.id },
@@ -82,28 +79,4 @@ await step("Events in the next 7 days", async () => {
       end,
       busy,
     }));
-});
-await step("Open reminders", async () => {
-  const lists = collections.filter((entry) =>
-    entry.components.includes("VTODO"),
-  );
-  const reminders = [];
-  for (const list of lists) {
-    for (const data of await calendar.objects(list, "VTODO", undefined)) {
-      reminders.push(
-        ...parseReminders(
-          { calendar: list.name, calendarId: list.id },
-          data,
-          timeZone,
-        ),
-      );
-    }
-  }
-  return {
-    lists: lists.map((list) => list.name),
-    open: reminders
-      .filter((reminder) => !reminder.completed)
-      .map(({ calendar: list, title, due }) => ({ list, title, due })),
-    completed: reminders.filter((reminder) => reminder.completed).length,
-  };
 });

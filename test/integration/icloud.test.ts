@@ -84,26 +84,6 @@ SUMMARY:Cancelled sync
 STATUS:CANCELLED
 END:VEVENT`);
 
-const todos = calendar(`BEGIN:VTODO
-UID:taxes
-SUMMARY:File taxes
-DUE;VALUE=DATE:20261130
-PRIORITY:1
-DESCRIPTION:Use the new form
-END:VTODO
-BEGIN:VTODO
-UID:milk
-SUMMARY:Buy milk
-STATUS:COMPLETED
-COMPLETED:20261110T080000Z
-END:VTODO
-BEGIN:VTODO
-UID:call
-SUMMARY:Call Ann
-DUE:20261117T090000Z
-PRIORITY:5
-END:VTODO`);
-
 function escape(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -195,11 +175,8 @@ function caldav(
     const data = {
       "/123/calendars/home/": [standup],
       "/123/calendars/shared/": [offsite],
-      "/123/calendars/tasks/": [todos],
     }[url.pathname];
-    expect(body).toContain(
-      url.pathname.endsWith("tasks/") ? 'name="VTODO"' : 'name="VEVENT"',
-    );
+    expect(body).toContain('name="VEVENT"');
     return xml(
       multistatus(
         (data ?? []).map((ics, index) => ({
@@ -283,7 +260,7 @@ it("registers every tool as read-only and safe to replay", () => {
   }
 });
 
-it("separates calendars from reminder lists", async () => {
+it("lists calendars with write access, leaving out other collections", async () => {
   const extension = icloud(caldav());
   expect(await call(extension, "icloud_calendar_list", {})).toEqual([
     {
@@ -295,12 +272,6 @@ it("separates calendars from reminder lists", async () => {
       name: "Family",
       id: "https://p42-caldav.icloud.com/123/calendars/shared/",
       writable: false,
-    },
-  ]);
-  expect(await call(extension, "icloud_reminder_lists", {})).toEqual([
-    {
-      name: "Errands",
-      id: "https://p42-caldav.icloud.com/123/calendars/tasks/",
     },
   ]);
 });
@@ -383,30 +354,6 @@ it("reports an unreadable calendar as missing coverage, never as free time", asy
     failed: ["Family"],
     complete: false,
   });
-});
-
-it("lists open reminders by due date with priority and notes", async () => {
-  const result = await call(icloud(caldav()), "icloud_reminders", {});
-  expect(result.reminders).toMatchObject([
-    {
-      title: "Call Ann",
-      due: "2026-11-17T10:00:00+01:00",
-      priority: "medium",
-      completed: false,
-      calendar: "Errands",
-    },
-    {
-      title: "File taxes",
-      due: "2026-11-30",
-      priority: "high",
-      completed: false,
-      calendar: "Errands",
-    },
-  ]);
-  const all = await call(icloud(caldav()), "icloud_reminders", {
-    includeCompleted: true,
-  });
-  expect(all.total).toBe(3);
 });
 
 it("refuses CalDAV destinations outside iCloud", async () => {

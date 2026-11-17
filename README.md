@@ -156,13 +156,12 @@ The optional Zotero extension gives workers read-only access to one Zotero libra
 
 `id` is the numeric userID shown at <https://www.zotero.org/settings/keys>, or a group ID with `"type": "group"`. `apiKeyFile` resolves next to the config and holds a private key with library read access. The key stays on the host and is read once at startup.
 
-## iCloud Mail, Calendar and Reminders
+## iCloud Mail and Calendar
 
 The optional iCloud extension gives Kaeno (the assistant, not workers) read-only access to the owner's iCloud account straight from the cluster, over IMAP and CalDAV. No Mac or iCloud.com session is involved.
 
 - Mail: `icloud_mail_mailboxes`, `icloud_mail_search`, `icloud_mail_read` and `icloud_mail_thread` (a Message-ID's conversation across Inbox and Sent). Mailboxes open with `EXAMINE` and bodies are fetched with `BODY.PEEK`, so nothing is marked read. Attachments are listed, never downloaded.
 - Calendar: `icloud_calendar_list`, `icloud_calendar_events` (recurring events expanded, with moved and excluded occurrences) and `icloud_calendar_free` (gaps within working hours). A calendar that fails to load is reported as missing coverage, never as free time.
-- Reminders: `icloud_reminder_lists` and `icloud_reminders`, read as CalDAV `VTODO`s. **Only lists that iCloud still serves over CalDAV are visible.** Lists upgraded to the new Reminders format live in CloudKit, and Apple offers no supported account API for them.
 
 Set `KAENO_ICLOUD_CONFIG` to an owner-controlled file:
 

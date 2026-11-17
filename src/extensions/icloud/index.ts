@@ -8,6 +8,6 @@ export {
   icloudExtension,
 } from "./extension.ts";
 export type { ICloudClients } from "./extension.ts";
-export { expandEvents, parseReminders } from "./ics.ts";
+export { expandEvents } from "./ics.ts";
 export { ICLOUD_IMAP, MailClient } from "./mail.ts";
 export type { MailServer } from "./mail.ts";

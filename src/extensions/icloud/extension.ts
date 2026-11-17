@@ -2,7 +2,7 @@ import { Type } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import type { KaenoExtension } from "../../core/application/index.ts";
 import type { CalDavClient, Collection } from "./dav.ts";
-import { expandEvents, parseReminders, type Occurrence } from "./ics.ts";
+import { expandEvents, type Occurrence } from "./ics.ts";
 import type { MailClient } from "./mail.ts";
 import { addDays, atLocal, formatInstant, localDate, weekday } from "./time.ts";
 
@@ -15,8 +15,6 @@ export const ICLOUD_TOOLS = [
   "icloud_calendar_list",
   "icloud_calendar_events",
   "icloud_calendar_free",
-  "icloud_reminder_lists",
-  "icloud_reminders",
 ] as const;
 
 const MAX_RANGE_DAYS = 92;
@@ -56,11 +54,10 @@ function range(start: string, end: string, timeZone: string) {
 
 function pick(
   collections: Collection[],
-  component: "VEVENT" | "VTODO",
   names: string[] | undefined,
 ): Collection[] {
   const supporting = collections.filter((collection) =>
-    collection.components.includes(component),
+    collection.components.includes("VEVENT"),
   );
   if (!names?.length) {
     return supporting;
@@ -76,9 +73,7 @@ function pick(
       ),
   );
   if (unknown.length) {
-    throw new Error(
-      `Unknown ${component === "VEVENT" ? "calendars" : "reminder lists"}: ${unknown.join(", ")}`,
-    );
+    throw new Error(`Unknown calendars: ${unknown.join(", ")}`);
   }
   return chosen;
 }
@@ -151,21 +146,16 @@ export function icloudExtension(clients: ICloudClients): KaenoExtension {
     signal: AbortSignal | undefined,
   ) {
     const window = range(start, end, timeZone);
-    const collections = pick(
-      await calendar.collections(signal),
-      "VEVENT",
-      chosen,
-    );
+    const collections = pick(await calendar.collections(signal), chosen);
     const results = await Promise.allSettled(
       collections.map(async (collection) =>
-        (await calendar.objects(collection, "VEVENT", window, signal)).flatMap(
-          (data) =>
-            expandEvents(
-              { calendar: collection.name, calendarId: collection.id },
-              data,
-              window,
-              timeZone,
-            ),
+        (await calendar.events(collection, window, signal)).flatMap((data) =>
+          expandEvents(
+            { calendar: collection.name, calendarId: collection.id },
+            data,
+            window,
+            timeZone,
+          ),
         ),
       ),
     );
@@ -265,15 +255,13 @@ export function icloudExtension(clients: ICloudClients): KaenoExtension {
       ...common,
       name: ICLOUD_TOOLS[4],
       description:
-        "List the owner's iCloud calendars (not reminder lists) with whether each is writable.",
+        "List the owner's iCloud calendars with whether each is writable.",
       parameters: Type.Object({}),
       execute: async (_args, _api, context) =>
         text(
-          pick(
-            await calendar.collections(context.abortSignal),
-            "VEVENT",
-            undefined,
-          ).map(({ name, id, writable }) => ({ name, id, writable })),
+          pick(await calendar.collections(context.abortSignal), undefined).map(
+            ({ name, id, writable }) => ({ name, id, writable }),
+          ),
         ),
     }),
     defineTool({
@@ -347,90 +335,6 @@ export function icloudExtension(clients: ICloudClients): KaenoExtension {
             start: formatInstant(start, timeZone),
             end: formatInstant(end, timeZone),
           })),
-        });
-      },
-    }),
-    defineTool({
-      ...common,
-      name: ICLOUD_TOOLS[7],
-      description:
-        "List the owner's iCloud Reminders lists that are reachable over CalDAV. Lists upgraded to the new Reminders format may be missing; say so if an expected list is absent.",
-      parameters: Type.Object({}),
-      execute: async (_args, _api, context) =>
-        text(
-          pick(
-            await calendar.collections(context.abortSignal),
-            "VTODO",
-            undefined,
-          ).map(({ name, id }) => ({ name, id })),
-        ),
-    }),
-    defineTool({
-      ...common,
-      name: ICLOUD_TOOLS[8],
-      description: `List reminders from the owner's iCloud Reminders lists, open ones by default, ordered by due date. Times are in ${timeZone}. Lists upgraded to the new Reminders format may not be visible. ${UNTRUSTED}`,
-      parameters: Type.Object({
-        lists: names,
-        includeCompleted: Type.Optional(Type.Boolean()),
-        dueBefore: Type.Optional(
-          isoDate("Only reminders due before this date"),
-        ),
-        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })),
-      }),
-      execute: async (args, _api, context) => {
-        const lists = pick(
-          await calendar.collections(context.abortSignal),
-          "VTODO",
-          args.lists,
-        );
-        const dueBefore = args.dueBefore
-          ? boundary(args.dueBefore, "start", timeZone)
-          : undefined;
-        const results = await Promise.allSettled(
-          lists.map(async (list) =>
-            (
-              await calendar.objects(
-                list,
-                "VTODO",
-                undefined,
-                context.abortSignal,
-              )
-            ).flatMap((data) =>
-              parseReminders(
-                { calendar: list.name, calendarId: list.id },
-                data,
-                timeZone,
-              ),
-            ),
-          ),
-        );
-        const failed = lists
-          .filter((_, index) => results[index]?.status === "rejected")
-          .map((list) => list.name);
-        const reminders = results
-          .flatMap((result) =>
-            result.status === "fulfilled" ? result.value : [],
-          )
-          .filter((reminder) => args.includeCompleted || !reminder.completed)
-          .filter(
-            (reminder) =>
-              !dueBefore ||
-              (reminder.due !== null && new Date(reminder.due) < dueBefore),
-          )
-          .sort((left, right) =>
-            (left.due ?? "9999").localeCompare(right.due ?? "9999"),
-          );
-        const limit = args.limit ?? 100;
-        return text({
-          coverage: {
-            lists: lists
-              .map((list) => list.name)
-              .filter((name) => !failed.includes(name)),
-            failed,
-            complete: failed.length === 0,
-          },
-          total: reminders.length,
-          reminders: reminders.slice(0, limit),
         });
       },
     }),
