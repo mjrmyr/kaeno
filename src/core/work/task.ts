@@ -1,5 +1,6 @@
 import type { Context } from "@earendil-works/chord";
 import { withAbortSignal } from "@earendil-works/chord/context";
+import type { Message } from "@earendil-works/pi-ai";
 import {
   AssistantEntry,
   defineTask,
@@ -239,13 +240,7 @@ export function createWorkTask(
         }
         changed = true;
         const scope = await tx.doc(WorkScope, conversationId);
-        const final = response?.model?.[0];
-        if (
-          scope.mailbox !== null &&
-          final?.role === "assistant" &&
-          final.stopReason === "stop" &&
-          !final.content.some((block) => block.type === "toolCall")
-        ) {
+        if (scope.mailbox !== null && endedTurn(response?.model?.[0])) {
           scope.mailbox = null;
         }
         if (scope.mailbox !== null) {
@@ -270,11 +265,10 @@ export function createWorkTask(
           };
         }
         const message = response?.model?.[0];
-        const answered =
-          message?.role === "assistant" &&
-          ["stop", "length", "toolUse"].includes(message.stopReason) &&
-          !message.content.some((block) => block.type === "toolCall");
-        const text = answered && response ? assistantText(response) : undefined;
+        const text =
+          isFinalAnswer(message) && response
+            ? assistantText(response)
+            : undefined;
         const failure =
           message?.role === "assistant" && message.stopReason === "error"
             ? `Work failed: ${message.errorMessage ?? "model_error"}`
@@ -574,4 +568,18 @@ function preamble(ticket: boolean, tools: readonly string[]): string {
     return `You are Kaeno WORK, responsible for one task. Do the work yourself with the tools you have and verify it. Messages from whoever started you may arrive while you work.${parent} Your final answer is your report: concise, verified and complete.`;
   }
   return `You are Kaeno WORK, responsible for one ticket. Do the work yourself with the tools you have and verify it. The owner's messages and events from the owner's systems in your ticket's threads arrive here directly, and Kaeno's router may add notes; nobody else reads this conversation. Kaeno's router tells the owner what you report.${tools.includes(REPORT) ? progress : parent} Your final answer is your result: concise, verified and complete; it may be shortened for the owner, so lead with the conclusion.`;
+}
+function endedTurn(message: Message | undefined): boolean {
+  return (
+    message?.role === "assistant" &&
+    message.stopReason === "stop" &&
+    !message.content.some((block) => block.type === "toolCall")
+  );
+}
+function isFinalAnswer(message: Message | undefined): boolean {
+  return (
+    message?.role === "assistant" &&
+    ["stop", "length", "toolUse"].includes(message.stopReason) &&
+    !message.content.some((block) => block.type === "toolCall")
+  );
 }
