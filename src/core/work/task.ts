@@ -120,8 +120,8 @@ export function createWorkTask(
       );
       return;
     }
-    const check = settings.environment?.check;
-    if (!check) {
+    const lostReason = settings.environment?.lostReason;
+    if (!lostReason) {
       return watchWork(workId, brief, conversationId, runtime, context);
     }
     const stopping = new AbortController();
@@ -135,7 +135,7 @@ export function createWorkTask(
         signal.throwIfAborted();
         let reason: string | undefined;
         try {
-          reason = await check.call(
+          reason = await lostReason.call(
             settings.environment,
             { workId, conversationId },
             harness(),
