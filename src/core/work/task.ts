@@ -263,7 +263,9 @@ export function createWorkTask(
             },
           };
         }
-        if (latest === checkpoint.seen) {
+        const settled =
+          checkpoint.awaiting === "activity" && !live && !activity;
+        if (latest === checkpoint.seen && !settled) {
           let unanswered: { reason: string } | undefined;
           if (nudgeStatus?.status === "unanswered") {
             unanswered = nudgeStatus;
@@ -285,13 +287,8 @@ export function createWorkTask(
               },
             };
           }
-          // Children or commands settled without a newer turn: wake WORK so it decides how to finish.
-          if (
-            (checkpoint.awaiting === "children" ||
-              checkpoint.awaiting === "activity") &&
-            !live &&
-            !activity
-          ) {
+          // Children settled without a newer turn: wake WORK so it decides how to finish.
+          if (checkpoint.awaiting === "children" && !live && !activity) {
             nudge = `work-nudge:${workId}:${latest}`;
           }
           return undefined;
