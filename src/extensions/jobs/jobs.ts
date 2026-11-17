@@ -75,10 +75,10 @@ function requireJob(ledger: JobLedger | undefined, id: string): SavedJob {
   }
   return job;
 }
-function refuse(job: SavedJob, reason: string): void {
+function refuse(job: SavedJob, reason: string, settled: boolean): void {
   if (job.status.state === "intent") {
     job.status = { state: "cancelled", reason, finishedAt: Date.now() };
-    job.settled = true;
+    job.settled = settled;
   }
 }
 function copyJob(job: SavedJob): SavedJob {
@@ -201,6 +201,7 @@ export function jobsExtension(
                     refuse(
                       requireJob(await workJobs(tx, workId), id),
                       error.message,
+                      false,
                     );
                     return undefined;
                   }, context);
@@ -495,6 +496,7 @@ export function jobsExtension(
                 id,
               ),
               error.message,
+              true,
             );
             return undefined;
           }, context);
