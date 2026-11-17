@@ -290,7 +290,7 @@ export class Engine {
         await this.deliverInput(tx, ticket, {
           id,
           trigger: id,
-          ...(draft.authority === "system" ? { system: true } : {}),
+          ...(draft.authority === "system" ? { fromSystem: true } : {}),
         });
       }
       record.disposition = {
@@ -732,16 +732,16 @@ export class Engine {
       return;
     }
     const owed = await this.owed(tx, ticket);
-    const seen = owed.filter((input) => input.seen);
+    const delivered = owed.filter((input) => input.delivered);
     const answerTo =
-      reported.state === "progress" ? seen.at(-1)?.id : undefined;
+      reported.state === "progress" ? delivered.at(-1)?.id : undefined;
     const now = this.now();
     const quiet =
       reported.state === "quiet" &&
       owed.length === 0 &&
       ticket.assignments.some(
         (assignment) =>
-          assignment.workId === reported.workId && assignment.system,
+          assignment.workId === reported.workId && assignment.systemWake,
       );
     const state =
       reported.state === "quiet" && !quiet ? "ready" : reported.state;
@@ -810,7 +810,7 @@ export class Engine {
       state === "progress" ||
       quiet ||
       (state === "dropped" && owed.length === 0);
-    const answered = answerTo || !silent ? seen : [];
+    const answered = answerTo || !silent ? delivered : [];
     for (const { disposition } of state === "dropped" ? owed : answered) {
       disposition.answered = now;
     }
@@ -1012,7 +1012,7 @@ export class Engine {
       const included = ticket.pending.map((input) => input.id);
       const system =
         ticket.pending.length > 0 &&
-        ticket.pending.every((input) => input.system);
+        ticket.pending.every((input) => input.fromSystem);
       let workId: TaskId;
       try {
         workId = await work.launch(
@@ -1070,7 +1070,7 @@ export class Engine {
           number,
           workId,
           startedAt: this.now(),
-          ...(system ? { system: true } : {}),
+          ...(system ? { systemWake: true } : {}),
         });
         trim(current.assignments, LIMITS.assignments);
         current.pending = current.pending.filter(
@@ -1272,7 +1272,7 @@ export class Engine {
         });
       }
     }
-    if (!input.system) {
+    if (!input.fromSystem) {
       ticket.systemWakes = 0;
       const scope = await tx.doc(
         WorkScope,
@@ -1299,8 +1299,8 @@ export class Engine {
       const live = ticket.assignments.findLast(
         (assignment) => assignment.endedAt === undefined,
       );
-      if (live && !input.system) {
-        delete live.system;
+      if (live && !input.fromSystem) {
+        delete live.systemWake;
       }
       await this.dispatch(tx, {
         kind: "steer",
@@ -1316,7 +1316,7 @@ export class Engine {
       trim(ticket.pending, LIMITS.pending);
     }
     if (ticket.status === "idle") {
-      if (input.system && !(await this.admitSystemWake(tx, ticket))) {
+      if (input.fromSystem && !(await this.admitSystemWake(tx, ticket))) {
         return;
       }
       ticket.status = "queued";
@@ -1332,8 +1332,9 @@ export class Engine {
   private async owed(
     tx: Tx,
     ticket: Ticket,
-  ): Promise<{ id: string; disposition: Disposition; seen: boolean }[]> {
-    const owed: { id: string; disposition: Disposition; seen: boolean }[] = [];
+  ): Promise<{ id: string; disposition: Disposition; delivered: boolean }[]> {
+    const owed: { id: string; disposition: Disposition; delivered: boolean }[] =
+      [];
     const conversation = parseConversationId(ticket.conversation);
     for (const { trigger: id, steer } of ticket.owed) {
       const { disposition } = await tx.doc(TriggerDoc, id, null);
@@ -1344,7 +1345,7 @@ export class Engine {
         owed.push({
           id,
           disposition,
-          seen: !steer || submission?.entry !== undefined,
+          delivered: !steer || submission?.entry !== undefined,
         });
       }
     }
@@ -1379,7 +1380,7 @@ export class Engine {
       Boolean((await tx.doc(LiveDoc, conversation)).run) ||
       (await tx.doc(InboxDoc, conversation)).items.length > 0;
     const owed =
-      ticket.pending.some((input) => !input.system) ||
+      ticket.pending.some((input) => !input.fromSystem) ||
       (ticket.pending.length > 0 && (await this.admitSystemWake(tx, ticket)));
     if (!owed && !busy) {
       ticket.status = "idle";

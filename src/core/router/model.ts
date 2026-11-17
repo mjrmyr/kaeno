@@ -62,7 +62,7 @@ export interface TicketInput {
   id: string;
   trigger?: string;
   text?: string;
-  system?: boolean;
+  fromSystem?: boolean;
 }
 export interface TicketReport {
   state: ReportState;
@@ -89,7 +89,7 @@ export interface TicketRecord {
     workId: number;
     startedAt: number;
     endedAt?: number;
-    system?: boolean;
+    systemWake?: boolean;
   }[];
   pending: TicketInput[];
   owed: { trigger: string; steer?: string }[];
