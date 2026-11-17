@@ -134,10 +134,9 @@ const coreForbiddenModules = new Set([
 ]);
 const compatibilityPattern =
   /legacy|backfill|deprecat|backward.?compat|no longer supported|predates?/i;
-function textOf(node: ts.Node): string | undefined {
+const ownerPattern = /\b(?:Kai|mjrmyr|kaimayer)\b/;
+function literalTextOf(node: ts.Node): string | undefined {
   if (
-    ts.isIdentifier(node) ||
-    ts.isPrivateIdentifier(node) ||
     ts.isStringLiteral(node) ||
     ts.isNoSubstitutionTemplateLiteral(node) ||
     ts.isTemplateHead(node) ||
@@ -147,6 +146,12 @@ function textOf(node: ts.Node): string | undefined {
     return node.text;
   }
   return undefined;
+}
+function textOf(node: ts.Node): string | undefined {
+  if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+    return node.text;
+  }
+  return literalTextOf(node);
 }
 const maximumFileLines = 800;
 const oversizedFilesToSplit = new Set(["src/core/router/engine.ts"]);
@@ -223,6 +228,10 @@ for (const path of paths) {
         node,
         "Compatibility code is not wanted; breaking changes are fine.",
       );
+    }
+    const literal = production ? literalTextOf(node) : undefined;
+    if (literal !== undefined && ownerPattern.test(literal)) {
+      report(file, node, "Keep personal names and handles out of source.");
     }
     if (
       ts.isConditionalExpression(node) &&
