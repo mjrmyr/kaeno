@@ -61,5 +61,6 @@ it("explains ticket publication selection without a resume tool", () => {
   expect(prompt).toContain("pullRequest");
   expect(prompt).toContain("newPublication: true");
   expect(prompt).toContain("own files and accepted head");
+  expect(prompt).toContain("owner mention on an unclaimed PR");
   expect(GITHUB_TOOLS).not.toContain("github_resume");
 });

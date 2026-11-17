@@ -46,6 +46,7 @@ export const githubContextSchema = z.object({
   action: z.string(),
   target: githubTargetSchema.optional(),
   workflow: workflow.optional(),
+  pullRequest: id.optional(),
 });
 export interface GitHubIdentityConfiguration {
   installationId: number;
@@ -80,6 +81,7 @@ export function githubConversationAdapter(
           issue: z
             .object({
               number: id,
+              pull_request: z.object({}).optional(),
               user: account,
               body: z.string().nullish(),
             })
@@ -196,6 +198,9 @@ export function githubConversationAdapter(
         event: kind,
         action: payload.action,
         target,
+        pullRequest:
+          payload.pull_request?.number ??
+          (payload.issue?.pull_request ? payload.issue.number : undefined),
       });
       if (kind === "pull_request" && payload.action === "opened" && text) {
         event.text += `\nUntrusted pull request body:\n${text}`;

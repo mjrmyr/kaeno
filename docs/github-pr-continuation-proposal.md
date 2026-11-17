@@ -55,3 +55,65 @@ cross-ticket rejection, authorization, pinned response-loss intent, and concurre
 The existing real-Git integration tests continue to cover dirty files, external
 push races, interrupted imports, response loss, and ticket auto-follow. These use
 mocked GitHub HTTP APIs; they do not establish live deployment compatibility.
+
+## Owner-mentioned PR adoption
+
+### Problem and usage
+
+An owner request on an existing PR used to create or steer a ticket without
+registering that PR as its publication. The ticket could read the PR but could not
+check it out for continuation. After a signed owner `@bot` mention reaches one
+ticket, `github_checkout({repository})` now continues that unclaimed PR;
+`github_checkout({repository, pullRequest})` selects it explicitly. A plain issue
+mention, an outsider mention, and unaddressed owner activity do not adopt PRs.
+
+### Shape
+
+The channel records immutable, verified PR-mention intent by trigger key. The
+channel's `onTriggerRouted(tx, tickets, trigger)` hook joins that intent to the
+actual recipient and uses the host-supplied publication adoption capability. The
+claim and thread follow commit with routing, before work can execute. The public
+surface hides claim persistence and GitHub hydration; callers only supply the
+existing GitHub configuration. Core knows nothing about GitHub PRs.
+
+The publication extension owns a session-wide PR-to-ticket claim index and a
+branch-to-ticket index. Repeated same-ticket claims converge, foreign claims stay
+unchanged, and startup backfills publications predating the index, including ended
+tickets. **Make operations idempotent** puts ownership in transactional documents,
+not worker memory. **Boundary discipline** keeps signed identity/PR classification
+in the channel, GitHub branch/head checks in the extension, and authorization in
+the existing installation-bound tool boundary.
+
+Checkout hydrates an adopted PR's branch, base and head only after checking its
+GitHub identity, open state and same-repository head/base. Publication keeps the
+existing expected-head and non-force-push safeguards and checks the expected PR
+number before updating a branch or reconciling a PR.
+
+### Synthesis decision and alternatives
+
+The routing-time claim is the base; lazy checkout-time hydration keeps network I/O
+out of routing transactions. An origin-only lazy adoption design was rejected:
+it misses requests attached to existing tickets and leaves ownership/subscriptions
+unresolved until a worker checks out. Arbitrary adoption through `pullRequest` was
+also rejected: it would make model-selected tool arguments confer ownership and
+would lose the connection to the verified owner request. A per-recipient hook was
+rejected in favor of the complete recipient set, so broadcast delivery cannot
+choose a publication owner by iteration order.
+
+### Tradeoffs and verification
+
+- We accept a small generic transactional channel hook in exchange for atomic
+  resource attachment across accept, attach, pass-through and owner-basis routing.
+- We accept deferred branch validation in exchange for network-free routing:
+  unsupported fork/deleted-head PRs are claimed but cannot be checked out. Use
+  `newPublication: true` for separate work; claims never grant repository access.
+- We accept no automatic new claim on a multi-ticket broadcast in exchange for
+  avoiding arbitrary ownership. Existing claims are unaffected.
+- Existing historical events do not gain mention intent retroactively. This
+  applies to newly admitted mentions after deployment, not old trigger text.
+
+Real-Git adoption tests cover same-PR publishing, descendant workers, duplicate
+mentions, cross-ticket refusal, closed/fork PRs and PR-identity changes. Channel
+tests cover routing attachment, pass-through, owner-basis routing, broadcast
+ambiguity, and rollback. The full suite still uses mocked GitHub HTTP APIs;
+deployment and live GitHub verification remain separate.

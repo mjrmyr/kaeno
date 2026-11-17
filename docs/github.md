@@ -166,6 +166,13 @@ The extension requires supported, patched host/worker Git versions. Git bundles 
 ## Ticket-owned publications
 
 Fresh workers in a ticket can continue its open PR without a resume/adoption tool.
+An addressed owner mention on a PR (including PR issue comments, reviews and inline
+review replies) attaches an unclaimed PR to the ticket receiving that request and
+follows its thread before work starts. Existing publication ownership is never
+transferred, even from an ended ticket. Multiple recipient tickets do not choose an
+arbitrary new publication owner. Checkout validates the open PR through GitHub and
+continues its original branch; fork/deleted-head PRs are rejected rather than pushing
+to the base repository or creating a replacement PR.
 `github_checkout` accepts `pullRequest` to disambiguate parallel PRs, or
 `newPublication: true` to start another. Closed PRs are not continued; local files
 and accepted/fetched heads remain worker-local. See [ticket-owned GitHub publications](github-pr-continuation-proposal.md) for ownership and safety.

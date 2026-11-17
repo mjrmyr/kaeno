@@ -17,7 +17,19 @@ import {
   githubTargetSchema,
   type GitHubConversationTransport,
   type GitHubTarget,
+  type GitHubPublicationAdoption,
 } from "./ports.ts";
+
+type Mention =
+  | { repository: number; pullRequest: number; thread: string }
+  | { repository: null };
+const Mentions = defineDocFamily<Stored<Mention>, Stored<Mention>>({
+  kind: "kaeno.github-pr-mention",
+  version: 1,
+  scope: "session",
+  family: true,
+  initial: (mention) => mention,
+});
 
 interface Intent {
   target: GitHubTarget | null;
@@ -58,6 +70,7 @@ export function githubChannel(
   options: GitHubIdentityConfiguration & {
     secret: string;
     transport: GitHubConversationTransport;
+    publications?: GitHubPublicationAdoption;
   },
 ): KaenoChannel & {
   delivery: ChannelDelivery;
@@ -118,6 +131,32 @@ export function githubChannel(
         core = undefined;
       };
     },
+    onTriggerRouted: async (tx, tickets, trigger) => {
+      // A broadcast must not choose an arbitrary publication owner.
+      const ticket = tickets.length === 1 ? tickets[0] : undefined;
+      if (
+        trigger.source !== "github" ||
+        trigger.authority !== "owner" ||
+        !options.publications ||
+        !ticket
+      ) {
+        return;
+      }
+      const mention = await tx.doc(Mentions, trigger.key, { repository: null });
+      if (mention.repository === null) {
+        return;
+      }
+      if (
+        await options.publications.adopt(
+          tx,
+          ticket,
+          mention.repository,
+          mention.pullRequest,
+        )
+      ) {
+        await attached().router.follow(tx, ticket, mention.thread);
+      }
+    },
     source: {
       name: "github",
       adapter: githubConversationAdapter(options.secret, options),
@@ -169,6 +208,18 @@ export function githubChannel(
             return null;
           }
         }
+        // First admission wins, just like the trigger's source-scoped idempotency key.
+        await tx.doc(
+          Mentions,
+          draft.key,
+          verified.owner && verified.addressed && verified.pullRequest
+            ? {
+                repository: verified.repositoryId,
+                pullRequest: verified.pullRequest,
+                thread: threads[0],
+              }
+            : { repository: null },
+        );
         const owner = verified.owner && (verified.addressed || subscribed);
         let authority: Authority = "none";
         if (owner) {

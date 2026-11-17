@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { execFile } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { createHmac, generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
   defineTask,
+  defineDoc,
   defineExtension,
   type ConversationId,
   MemoryStorage,
@@ -19,6 +20,7 @@ import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { expect, it, vi } from "vitest";
 import { openKaeno } from "../../src/core/application/index.ts";
 import { ConversationBindings } from "../../src/core/conversation/index.ts";
+import { githubChannel } from "../../src/channels/github/index.ts";
 import { WorkScope } from "../../src/core/work/index.ts";
 import { TicketRef } from "../../src/core/router/index.ts";
 import {
@@ -104,6 +106,13 @@ async function fixture() {
         branch && pulls.has(branch) ? [pulls.get(branch)] : [],
       );
     }
+    const match = /^\/repos\/owner\/private\/pulls\/(\d+)$/.exec(url.pathname);
+    if (match) {
+      const pull = [...pulls.values()].find(
+        (value) => value.number === Number(match[1]),
+      );
+      return Response.json(pull ?? {}, { status: pull ? 200 : 404 });
+    }
     throw new Error(`Unexpected GitHub request ${url.pathname}`);
   });
   const extension = githubExtension({
@@ -112,6 +121,19 @@ async function fixture() {
     privateKey,
     fetch,
     transport,
+  });
+  const secret = "github-publication-test-secret-long-enough";
+  const channel = githubChannel({
+    installationId: 12,
+    repositoryIds: [34],
+    ownerId: 7,
+    botId: 42,
+    botLogin: "bot-kaeno",
+    secret,
+    publications: extension.publications,
+    transport: {
+      send: async () => ({ externalId: "ack", url: "https://github.com/ack" }),
+    },
   });
   const ancestryTask = defineTask<
     { parent: JsonObject },
@@ -150,6 +172,7 @@ async function fixture() {
       model: { provider: "faux", modelId: "faux-1" },
       instructions: "Test",
     },
+    channels: [channel],
     extensions: [
       extension.runtime,
       {
@@ -241,9 +264,107 @@ async function fixture() {
         call("github_publish", { title: "Change", body: "Verified" }),
     };
   }
+  async function externalPull(number = 104) {
+    const branch = `human/feature-${number}`;
+    await git(initial, "push", "origin", `HEAD:refs/heads/${branch}`);
+    const sha = await git(initial, "rev-parse", "HEAD");
+    const pull = {
+      number,
+      node_id: `PR_${number}`,
+      title: "Human PR",
+      html_url: `https://github.com/owner/private/pull/${number}`,
+      state: "open",
+      merged: false,
+      draft: false,
+      head: { ref: branch, sha, repo },
+      base: { ref: "main", sha, repo },
+    };
+    pulls.set(branch, pull);
+    return pull;
+  }
+  async function mention(
+    number: number,
+    key = "owner-mention",
+    options: {
+      owner?: boolean;
+      addressed?: boolean;
+      isPull?: boolean;
+    } = {},
+  ) {
+    const sender = {
+      id: options.owner === false ? 8 : 7,
+      login: "author",
+      type: "User",
+    };
+    const payload = {
+      action: "created",
+      sender,
+      installation: { id: 12 },
+      repository: { id: 34, full_name: "owner/private" },
+      issue: {
+        title: "PR mention",
+        html_url: `https://github.com/owner/private/issues/${number}`,
+        number,
+        user: sender,
+        ...(options.isPull === false
+          ? {}
+          : {
+              pull_request: { url: `https://api.github.com/pulls/${number}` },
+            }),
+      },
+      comment: {
+        id: 55,
+        body:
+          options.addressed === false ? "Please fix" : "@bot-kaeno please fix",
+        user: sender,
+        html_url: `https://github.com/owner/private/issues/${number}#55`,
+        updated_at: "2026-04-01T12:00:00Z",
+      },
+    };
+    const body = Buffer.from(JSON.stringify(payload));
+    const event = channel.source.adapter.read(
+      {
+        "x-github-delivery": key,
+        "x-github-event": "issue_comment",
+        "x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+      },
+      body,
+    );
+    if (!event) {
+      throw new Error("Missing event");
+    }
+    return core.harness.commit(async (tx) => {
+      const draft = await channel.source.admit(tx, event, {
+        key,
+        source: "github",
+        threads: event.threads.map((thread) => `github:${thread}`),
+        actor: event.actor,
+        content: event.text,
+      });
+      if (!draft) {
+        throw new Error("Missing draft");
+      }
+      return core.router.receive(tx, draft);
+    }, context);
+  }
+  async function accept(trigger: string) {
+    return core.harness.commit(
+      (tx) =>
+        core.router.accept(tx, {
+          trigger,
+          title: "Fix PR",
+          ack: "Working on it",
+        }),
+      context,
+    );
+  }
   return {
     core,
     worker,
+    externalPull,
+    mention,
+    accept,
+    channel,
     remote,
     pulls,
     follow,
@@ -439,6 +560,257 @@ it("does not regress shared metadata when two workers race ordinary pushes", asy
     expect(remoteHead).toBe(winner.value.sha);
     const freshWorker = await fixtureState.worker();
     expect((await freshWorker.call("github_checkout")).sha).toBe(remoteHead);
+  } finally {
+    await fixtureState.close();
+  }
+});
+
+it("adopts an owner-mentioned human PR at routing time and publishes to that same PR", async () => {
+  const fixtureState = await fixture();
+  try {
+    await fixtureState.core.router.idle();
+    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
+      () => {},
+    );
+    const pull = await fixtureState.externalPull();
+    const input = await fixtureState.mention(pull.number);
+    const ticket = await fixtureState.accept(input.id);
+    expect(
+      (await fixtureState.core.router.ticket(ticket, context)).followed,
+    ).toContain("github:owner/private#104");
+    // Claim is durable before any checkout, and another ticket cannot take it.
+    expect(
+      await fixtureState.core.harness.commit(
+        (tx) => fixtureState.extension.publications.adopt(tx, "k2", 34, 104),
+        context,
+      ),
+    ).toBe(false);
+    expect((await fixtureState.mention(104)).duplicate).toBe(true);
+    const worker = await fixtureState.worker(ticket);
+    const checkout = await worker.call("github_checkout");
+    expect(checkout).toMatchObject({
+      branch: pull.head.ref,
+      base: "main",
+      sha: pull.head.sha,
+    });
+    await writeFile(join(worker.path, "fix.txt"), "fixed\n");
+    const published = await worker.publish();
+    expect(published).toMatchObject({ number: 104, branch: pull.head.ref });
+    expect(fixtureState.pulls.size).toBe(1);
+    expect(
+      await git(
+        fixtureState.remote,
+        "rev-parse",
+        `refs/heads/${pull.head.ref}`,
+      ),
+    ).toBe(published.sha);
+    const child = await fixtureState.worker(ticket, true, worker.id);
+    expect(
+      (await child.call("github_checkout", { pullRequest: 104 })).sha,
+    ).toBe(published.sha);
+    const other = await fixtureState.worker("k2");
+    await expect(
+      other.call("github_checkout", { pullRequest: 104 }),
+    ).rejects.toThrow("not an open publication");
+  } finally {
+    await fixtureState.close();
+  }
+});
+
+it.each([{ owner: false }, { addressed: false }, { isPull: false }])(
+  "does not adopt without a verified addressed owner PR mention: %j",
+  async (options) => {
+    const fixtureState = await fixture();
+    try {
+      await fixtureState.core.router.idle();
+      vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
+        () => {},
+      );
+      await fixtureState.externalPull();
+      const input = await fixtureState.mention(104, "not-authorized", options);
+      const ticket = await fixtureState.accept(input.id);
+      const worker = await fixtureState.worker(ticket);
+      await expect(
+        worker.call("github_checkout", { pullRequest: 104 }),
+      ).rejects.toThrow("not an open publication");
+      expect((await worker.call("github_checkout")).branch).toMatch(/^kaeno\//);
+    } finally {
+      await fixtureState.close();
+    }
+  },
+);
+
+it("keeps adoption through a fresh integration start and rejects fork heads before Git checkout", async () => {
+  const fixtureState = await fixture();
+  try {
+    await fixtureState.core.router.idle();
+    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
+      () => {},
+    );
+    const pull = await fixtureState.externalPull();
+    const ticket = await fixtureState.accept(
+      (await fixtureState.mention(104)).id,
+    );
+    await fixtureState.extension.runtime.start?.(
+      fixtureState.core,
+      new AbortController().signal,
+    );
+    fixtureState.pulls.set(pull.head.ref, {
+      ...pull,
+      head: { ...pull.head, repo: { id: 99, full_name: "fork/private" } },
+    });
+    const worker = await fixtureState.worker(ticket);
+    await expect(worker.call("github_checkout")).rejects.toThrow(
+      "fork PRs are not supported",
+    );
+    expect(fixtureState.transport.checkout).not.toHaveBeenCalled();
+    fixtureState.pulls.set(pull.head.ref, pull);
+    expect((await worker.call("github_checkout")).branch).toBe(pull.head.ref);
+  } finally {
+    await fixtureState.close();
+  }
+});
+
+it("does not adopt closed PRs or create a replacement when a selected PR identity changes", async () => {
+  const fixtureState = await fixture();
+  try {
+    await fixtureState.core.router.idle();
+    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
+      () => {},
+    );
+    const pull = await fixtureState.externalPull();
+    const ticket = await fixtureState.accept(
+      (await fixtureState.mention(104)).id,
+    );
+    fixtureState.pulls.set(pull.head.ref, {
+      ...pull,
+      state: "closed",
+      merged: true,
+    });
+    const worker = await fixtureState.worker(ticket);
+    await expect(
+      worker.call("github_checkout", { pullRequest: 104 }),
+    ).rejects.toThrow("not an open publication");
+    fixtureState.pulls.set(pull.head.ref, pull);
+    await worker.call("github_checkout", { pullRequest: 104 });
+    await writeFile(join(worker.path, "fix.txt"), "fixed\n");
+    fixtureState.pulls.set(pull.head.ref, { ...pull, number: 105 });
+    await expect(worker.publish()).rejects.toThrow(
+      "publication PR identity changed",
+    );
+    expect(fixtureState.transport.publish).not.toHaveBeenCalled();
+  } finally {
+    await fixtureState.close();
+  }
+});
+
+it("backfills legacy publications from ended tickets and protects their PRs and branches", async () => {
+  const fixtureState = await fixture();
+  try {
+    await fixtureState.core.router.idle();
+    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
+      () => {},
+    );
+    const ticket = await fixtureState.core.harness.commit(
+      (tx) =>
+        fixtureState.core.router.startTicket(tx, {
+          key: "legacy",
+          source: "test",
+          thread: "test:legacy",
+          replyThread: "test:legacy",
+          title: "Legacy publication",
+          content: "Publish work",
+        }),
+      context,
+    );
+    const worker = await fixtureState.worker(ticket);
+    await worker.call("github_checkout");
+    await writeFile(join(worker.path, "legacy.txt"), "legacy\n");
+    const published = await worker.publish();
+    // Simulate storage predating the new global claim index.
+    const legacyClaims = defineDoc<JsonObject>({
+      kind: "kaeno.github-publication-claims",
+      version: 1,
+      scope: "session",
+      initial: () => ({ pulls: {}, branches: {} }),
+    });
+    await fixtureState.core.harness.commit(async (tx) => {
+      await fixtureState.core.router.stopTicket(
+        tx,
+        ticket,
+        "owner",
+        "Finished",
+      );
+      const claims = await tx.doc(legacyClaims);
+      claims.pulls = {};
+      claims.branches = {};
+    }, context);
+    await fixtureState.extension.runtime.start?.(
+      fixtureState.core,
+      new AbortController().signal,
+    );
+    expect(
+      await fixtureState.core.harness.commit(
+        (tx) =>
+          fixtureState.extension.publications.adopt(
+            tx,
+            "k2",
+            34,
+            published.number,
+          ),
+        context,
+      ),
+    ).toBe(false);
+    const otherPull = await fixtureState.externalPull(105);
+    fixtureState.pulls.set(otherPull.head.ref, {
+      ...otherPull,
+      head: { ...otherPull.head, ref: published.branch },
+    });
+    expect(
+      await fixtureState.core.harness.commit(
+        (tx) => fixtureState.extension.publications.adopt(tx, "k2", 34, 105),
+        context,
+      ),
+    ).toBe(true);
+    const other = await fixtureState.worker("k2");
+    await expect(other.call("github_checkout")).rejects.toThrow(
+      "publication branch belongs to another ticket",
+    );
+    const results = await Promise.all(
+      ["k2", "k3"].map((owner) =>
+        fixtureState.core.harness.commit(
+          (tx) => fixtureState.extension.publications.adopt(tx, owner, 34, 999),
+          context,
+        ),
+      ),
+    );
+    expect(results.filter(Boolean)).toHaveLength(1);
+  } finally {
+    await fixtureState.close();
+  }
+});
+
+it("refuses another ticket's PR before pushing even if it appears on an unpublished work branch", async () => {
+  const fixtureState = await fixture();
+  try {
+    const worker = await fixtureState.worker("k1");
+    const checkout = await worker.call("github_checkout");
+    const pull = await fixtureState.externalPull(104);
+    fixtureState.pulls.set(checkout.branch, {
+      ...pull,
+      head: { ...pull.head, ref: checkout.branch },
+    });
+    expect(
+      await fixtureState.core.harness.commit(
+        (tx) => fixtureState.extension.publications.adopt(tx, "k2", 34, 104),
+        context,
+      ),
+    ).toBe(true);
+    await writeFile(join(worker.path, "fix.txt"), "fixed\n");
+    await expect(worker.publish()).rejects.toThrow(
+      "PR belongs to another ticket",
+    );
+    expect(fixtureState.transport.publish).not.toHaveBeenCalled();
   } finally {
     await fixtureState.close();
   }
