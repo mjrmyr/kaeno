@@ -115,7 +115,6 @@ export class EnvironmentServer {
       }
       const input: unknown = JSON.parse(raw);
       if (req.url === "/commands") {
-        // No request AbortController: admitted commands outlive this connection.
         const call = commandRequestSchema.parse(input);
         let result: unknown;
         switch (call.method) {

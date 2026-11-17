@@ -198,9 +198,7 @@ async function host(
             ) {
               knownJob = value.job;
             }
-          } catch {
-            /* Other tool diagnostics need not be JSON. */
-          }
+          } catch {}
         }
       }
       const job = knownJob;

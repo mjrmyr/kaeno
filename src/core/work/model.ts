@@ -176,9 +176,6 @@ export interface WorkDetails extends WorkView {
   latest?: string;
   children: WorkView[];
 }
-/** Managed execution is independent of housekeeping tasks and child WORK ownership.
- * cancel only writes durable intent in this transaction; implementations perform I/O later.
- */
 export interface WorkActivity {
   pending(tx: Tx, workId: TaskId): Promise<boolean>;
   cancel(tx: Tx, workId: TaskId, reason: string): Promise<void>;

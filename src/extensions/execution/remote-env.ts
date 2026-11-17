@@ -80,8 +80,6 @@ export class RemoteExecutionEnv {
     };
   }
   private async commandRequest(body: object): Promise<unknown> {
-    // A short transport timeout is not a command cancellation. On start failure,
-    // callers must inspect the SAME identity; acceptance may be uncertain.
     const response = await this.post(
       "/commands",
       body,

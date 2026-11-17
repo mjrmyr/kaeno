@@ -72,7 +72,7 @@ it("accepts promptly, deduplicates frozen identity/spec and never replays across
 it("captures exit status and bounded UTF8 output with job-bound paginated cursors", async () => {
   const commands = runner();
   const id = await identity(commands);
-  const initial = commands.output.bind(commands); // output before admission is rejected
+  const initial = commands.output.bind(commands);
   await expect(initial(id)).rejects.toThrow("identity");
   await commands.start(id, {
     ...spec(
@@ -287,8 +287,6 @@ it("kills descendants when supervisor terminal reporting loses its daemon pipe",
   const root = await mkdtemp(join(tmpdir(), "managed-pipe-loss-"));
   const witness = join(root, "witness");
   const preload = join(root, "pipe-fault.cjs");
-  // Inject EPIPE only in the supervisor (its argv includes parent PID + duration),
-  // not in the daemon or command. This deterministically hits the reporting race.
   await writeFile(
     preload,
     `
@@ -341,7 +339,6 @@ it("kills descendants when supervisor terminal reporting loses its daemon pipe",
         daemon.once("close", () => resolve()),
       );
     }
-    // Command's own two-second lifetime bounds cleanup even if the regression recurs.
     await new Promise((resolve) => setTimeout(resolve, 2000));
     await rm(root, { recursive: true, force: true });
   }

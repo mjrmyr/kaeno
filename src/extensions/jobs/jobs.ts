@@ -94,7 +94,6 @@ function result(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
 }
 
-/** Managed command intent, reconciliation and exact completion-consumption fence. */
 export function jobsExtension(
   options: { unreachableAfterMs?: number } = {},
 ): KaenoExtension & { activity: WorkActivity } {
@@ -174,8 +173,6 @@ export function jobsExtension(
             let status = saved.status;
             if (!terminal(status)) {
               try {
-                // Frozen identity makes a repeated start safe within exactly this daemon boot.
-                // A different boot refuses it and reports uncertain; never allocate a new ID.
                 if (
                   (saved.cancel ||
                     saved.stopRequested ||
@@ -217,8 +214,6 @@ export function jobsExtension(
                 if (!(error instanceof ManagedCommandRejection)) {
                   unreachableSince ??= runtime.now();
                   if (runtime.now() - unreachableSince < unreachableAfterMs) {
-                    // Transport loss cannot prove either exit or cancellation. Retry the same
-                    // identity for a bounded window, then give up as uncertain so WORK can end.
                     runtime.report(
                       new Error(`Command ${id} reconciliation deferred`, {
                         cause: error,
@@ -289,8 +284,6 @@ export function jobsExtension(
               },
               context,
             );
-            // Submission done has an answer EntryId: enqueue/placed are deliberately insufficient.
-            // Poll instead of wait so owner cancellation can withdraw this fence promptly.
             for (;;) {
               const latest = requireJob(
                 await runtime.snapshot(WorkJobs, String(workId), context),
@@ -321,7 +314,6 @@ export function jobsExtension(
                 id,
               ).deliveryError
             ) {
-              // Keep the durable failed completion visible to WORK; don't spin submitting again.
               await runtime.commit(
                 () => ({
                   status: "terminal",
@@ -405,7 +397,6 @@ export function jobsExtension(
     }),
     execute: async (args, api, context) => {
       const commands = transport(api.env);
-      // A durable memo pins incarnation, spec and deadline across tool replay.
       const frozen =
         (await api.memo("command-intent", context)) ??
         (await api.memo(

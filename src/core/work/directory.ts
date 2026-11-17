@@ -274,7 +274,6 @@ export async function requireChild(
   return briefed ? { conversation } : {};
 }
 
-/** Resolve execution authority from the current live Assignment, never from tool arguments. */
 export async function activeWork(
   tx: Tx,
   conversationId: ConversationId,

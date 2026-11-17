@@ -115,7 +115,6 @@ export function createWorkTask(
     context: Context,
   ): Promise<void> {
     // Converge on a ready environment at every entry: after a restart it may be gone.
-    // Never recreate it while commands are pending: their daemon must be observed, not replaced.
     try {
       const pendingActivity = await harness().commit(
         async (tx) => (await settings.activity?.pending(tx, workId)) ?? false,
@@ -280,7 +279,6 @@ export function createWorkTask(
               },
             };
           }
-          // Children settled without a newer turn: wake WORK so it decides how to finish.
           if (checkpoint.awaiting === "children" && !live && !activity) {
             nudge = `work-nudge:${workId}:${latest}`;
           }

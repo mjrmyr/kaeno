@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import { z } from "zod";
 
-/** A permanent protocol/admission rejection. Retrying the same request cannot help. */
 export class ManagedCommandRejection extends Error {
   readonly code = "managed_command_rejected";
   readonly notAdmitted: boolean;
@@ -118,7 +117,6 @@ interface Job {
   deadline?: ReturnType<typeof setTimeout>;
   kill?: ReturnType<typeof setTimeout>;
 }
-// Linux starttime identifies the group leader, not just its recyclable PID.
 function birth(pid: number): string | undefined {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
@@ -130,10 +128,6 @@ function birth(pid: number): string | undefined {
 function terminal(status: JobStatus): boolean {
   return status.state !== "running" && status.state !== "stopping";
 }
-/** Live boot-local authority only. Files in the worker workspace never authorize replay/adoption.
- * Retains a bounded output ring, not an unbounded full-output file. At capacity admission
- * fails closed; terminal identities are never evicted and accidentally respawned.
- */
 export class ManagedCommandRunner implements ManagedCommands {
   readonly environmentIncarnation = randomUUID();
   private readonly jobs = new Map<string, Job>();
@@ -230,9 +224,6 @@ export class ManagedCommandRunner implements ManagedCommands {
       });
       return { ...status };
     }
-    // Keep a live session/group leader until the daemon tears down the group.
-    // TERM is ignored by this tiny supervisor, not by the actual command. This
-    // prevents PID reuse between TERM and KILL and cleans up orphan descendants.
     const supervisor = `
       const {spawn} = require('node:child_process');
       const {writeSync} = require('node:fs');
@@ -421,7 +412,6 @@ export class ManagedCommandRunner implements ManagedCommands {
       return;
     }
     const current = birth(pid);
-    // Only the exact live supervisor authorizes signals, never a saved PID.
     if (current !== job.birth) {
       return;
     }
@@ -450,8 +440,6 @@ export class ManagedCommandRunner implements ManagedCommands {
           "Managed command ledger capacity reached",
         );
       }
-      // A cancellation can overtake acceptance. Keep an immutable identity
-      // tombstone so a delayed start cannot spawn after cancellation succeeded.
       this.jobs.set(identity.id, {
         identity,
         tombstone: true,

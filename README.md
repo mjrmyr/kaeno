@@ -145,8 +145,7 @@ an owned completion back to that same conversation. WORK retains the environment
 until commands and their completion turns settle. Host restart reconciles saved
 IDs; executor restart is uncertain and never blindly replays shell effects.
 Output retention is bounded in v1. Do not edit files used by running verification
-and claim that its result covers a later revision. See [managed commands](docs/managed-commands.md)
-for lifecycle, recovery and staging verification limits.
+and claim that its result covers a later revision.
 
 ### WORK browser tools
 
