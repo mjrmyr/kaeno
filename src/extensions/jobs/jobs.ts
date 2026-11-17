@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { Context } from "@earendil-works/chord";
 import { Type } from "@earendil-works/pi-ai";
@@ -175,22 +176,28 @@ export function jobsExtension(
               try {
                 // Frozen identity makes a repeated start safe within exactly this daemon boot.
                 // A different boot refuses it and reports uncertain; never allocate a new ID.
-                status =
-                  saved.cancel ||
-                  saved.stopRequested ||
-                  Date.now() >= saved.spec.deadline
-                    ? await commands.stop(saved.identity)
-                    : await commands.start(saved.identity, saved.spec);
+                if (
+                  (saved.cancel ||
+                    saved.stopRequested ||
+                    Date.now() >= saved.spec.deadline) &&
+                  saved.status.state !== "stopping"
+                ) {
+                  status = await commands.stop(saved.identity);
+                } else if (saved.status.state === "intent") {
+                  status = await commands.start(saved.identity, saved.spec);
+                }
                 if (!terminal(status)) {
                   status = (await commands.inspect(saved.identity)).status;
                 }
                 unreachableSince = undefined;
-                await runtime.commit(async (tx) => {
-                  requireJob(await workJobs(tx, workId), id).status = {
-                    ...status,
-                  };
-                  return undefined;
-                }, context);
+                if (!isDeepStrictEqual(status, saved.status)) {
+                  await runtime.commit(async (tx) => {
+                    requireJob(await workJobs(tx, workId), id).status = {
+                      ...status,
+                    };
+                    return undefined;
+                  }, context);
+                }
               } catch (error) {
                 if (
                   error instanceof ManagedCommandRejection &&

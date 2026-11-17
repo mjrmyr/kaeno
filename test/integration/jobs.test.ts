@@ -41,8 +41,37 @@ function required<T>(value: T | undefined): T {
   }
   return value;
 }
+function countingStorage() {
+  const storage = new MemoryStorage();
+  const ledgers = new Set<number>();
+  let ledgerWrites = 0;
+  const commit = storage.commit.bind(storage);
+  storage.commit = async (writes, context) => {
+    for (const write of writes) {
+      if (
+        write.type === "document.create" &&
+        write.record.kind === "kaeno.work-jobs"
+      ) {
+        ledgers.add(write.record.id);
+      }
+      if (write.type === "document.change" && ledgers.has(write.id)) {
+        ledgerWrites++;
+      }
+    }
+    return commit(writes, context);
+  };
+  return {
+    storage,
+    get ledgerWrites() {
+      return ledgerWrites;
+    },
+  };
+}
 async function sandbox(
-  options: { start?: (observer: boolean) => Promise<void> } = {},
+  options: {
+    start?: (observer: boolean) => Promise<void>;
+    stop?: () => Promise<void>;
+  } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "kaeno-jobs-"));
   let lost = false;
@@ -89,6 +118,9 @@ async function sandbox(
             await options.start?.(
               new Error().stack?.includes(".observe ") ?? false,
             );
+          }
+          if (String(init?.body).includes('"method":"stop"')) {
+            await options.stop?.();
           }
           return fetch(input, init);
         },
@@ -322,6 +354,148 @@ it("real slow command releases the worker for owner steering and process-group s
       context,
     );
     expect(receipt).toMatchObject({ status: "done" });
+    await expect(
+      readFile(join(box.root, "should-not-exist"), "utf8"),
+    ).rejects.toThrow();
+  } finally {
+    await fixture.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("a running command is observed without repeated starts or unchanged ledger writes", async () => {
+  let observerStarts = 0;
+  const box = await sandbox({
+    start: async (observer) => {
+      if (observer) {
+        observerStarts++;
+      }
+    },
+  });
+  const counted = countingStorage();
+  const fixture = await host(box, {
+    command: "sleep 3",
+    storage: counted.storage,
+  });
+  try {
+    const ticket = await startTicket(fixture.core, {
+      content: "Run steady command",
+      key: "steady",
+    });
+    const work = await assignment(fixture.core, ticket);
+    async function job() {
+      return required(
+        Object.values(
+          required(
+            await fixture.core.harness.snapshot(
+              WorkJobs,
+              String(work),
+              context,
+            ),
+          ).jobs,
+        )[0],
+      );
+    }
+    await until(() => fixture.turns >= 2, "start tool result");
+    await until(
+      async () => (await job()).status.state === "running",
+      "command to run",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const writes = counted.ledgerWrites;
+    expect(writes).toBeGreaterThan(0);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect((await job()).status.state).toBe("running");
+    expect(counted.ledgerWrites).toBe(writes);
+    expect(observerStarts).toBeLessThanOrEqual(1);
+    await fixture.core.harness.waitForTask(work, context);
+    expect((await job()).status).toMatchObject({
+      state: "exited",
+      exitCode: 0,
+    });
+    expect(observerStarts).toBeLessThanOrEqual(1);
+  } finally {
+    await fixture.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("the observer reconciles an acceptance-uncertain tool start", async () => {
+  let observerStarts = 0;
+  const box = await sandbox({
+    start: async (observer) => {
+      if (!observer) {
+        throw new TypeError("fetch failed");
+      }
+      observerStarts++;
+    },
+  });
+  const fixture = await host(box, {
+    command: "sleep 0.5; printf ran >> reconciled",
+  });
+  try {
+    const ticket = await startTicket(fixture.core, {
+      content: "Run command",
+      key: "uncertain-start",
+    });
+    const work = await assignment(fixture.core, ticket);
+    const receipt = await fixture.core.harness.waitForTask(work, context);
+    expect(JSON.parse(required(fixture.startResult))).toMatchObject({
+      state: "acceptance_uncertain",
+    });
+    expect(JSON.stringify(receipt)).not.toContain("failed");
+    expect(observerStarts).toBeGreaterThanOrEqual(1);
+    const job = required(
+      Object.values(
+        required(
+          await fixture.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
+      )[0],
+    );
+    expect(job.status).toMatchObject({ state: "exited", exitCode: 0 });
+    expect(job.settled).toBe(true);
+    expect(fixture.completionTurns).toBe(1);
+    expect(await readFile(join(box.root, "reconciled"), "utf8")).toBe("ran");
+  } finally {
+    await fixture.core.close();
+    await box.close();
+  }
+}, 20_000);
+
+it("a stop lost in transport is retried until the daemon records it", async () => {
+  let stops = 0;
+  const box = await sandbox({
+    stop: async () => {
+      stops++;
+      if (stops === 1) {
+        throw new TypeError("fetch failed");
+      }
+    },
+  });
+  const fixture = await host(box, {
+    command: "sleep 10; printf unexpected > should-not-exist",
+  });
+  try {
+    const ticket = await startTicket(fixture.core, {
+      content: "Run regression",
+      key: "stop-retry",
+    });
+    const work = await assignment(fixture.core, ticket);
+    await until(() => fixture.turns >= 2, "command to start");
+    await receive(fixture.core, "STOP REGRESSION NOW", {
+      thread: "test:ticket:stop-retry",
+    });
+    await fixture.core.harness.waitForTask(work, context);
+    const job = required(
+      Object.values(
+        required(
+          await fixture.core.harness.snapshot(WorkJobs, String(work), context),
+        ).jobs,
+      )[0],
+    );
+    expect(job.status.state).toBe("cancelled");
+    expect(job.settled).toBe(true);
+    expect(stops).toBe(2);
     await expect(
       readFile(join(box.root, "should-not-exist"), "utf8"),
     ).rejects.toThrow();
