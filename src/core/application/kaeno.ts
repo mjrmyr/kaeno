@@ -42,6 +42,7 @@ import {
   Engine,
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
+  fromOwner,
   routerInstructions,
   routerTools,
   ticketTools,
@@ -249,7 +250,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const engine = new Engine({
     harness: reference.getHarness,
     gate: (trigger: TriggerDraft) =>
-      trigger.authority === "owner"
+      fromOwner(trigger)
         ? "explicit"
         : (options.sources?.[trigger.source] ?? "explicit"),
     channel: (name) => deliveries.get(name),

@@ -9,6 +9,13 @@ import type { ChannelRoute } from "../outbox/index.ts";
 export type Authority = "owner" | "system" | "none";
 export type GateMode = "explicit" | "candidate" | "ignore";
 
+export function fromOwner(trigger: { authority: Authority }): boolean {
+  return trigger.authority === "owner";
+}
+export function reachesFollowers(trigger: { authority: Authority }): boolean {
+  return trigger.authority !== "none";
+}
+
 export interface TriggerDraft {
   key: string;
   source: string;
