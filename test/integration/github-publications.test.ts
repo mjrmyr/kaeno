@@ -9,6 +9,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
   defineTask,
+  defineDoc,
   defineExtension,
   type ConversationId,
   MemoryStorage,
@@ -693,6 +694,53 @@ it("refuses another ticket's PR before pushing even if it appears on an unpublis
       "PR belongs to another ticket",
     );
     expect(fixtureState.transport.publish).not.toHaveBeenCalled();
+  } finally {
+    await fixtureState.close();
+  }
+});
+
+it("preserves legacy publication ownership from ended tickets after the claim index is introduced", async () => {
+  const fixtureState = await fixture();
+  try {
+    await fixtureState.core.router.idle();
+    vi.spyOn(fixtureState.core.router, "schedulePump").mockImplementation(
+      () => {},
+    );
+    const owner = await tagged(fixtureState, 15, "legacy-owner", false);
+    const worker = await fixtureState.worker(owner);
+    await worker.call("github_checkout");
+    await writeFile(join(worker.path, "legacy.txt"), "legacy\n");
+    const published = await worker.publish();
+    const repository = { id: 34, full_name: "owner/private" };
+    const pull = fixtureState.pulls.get(published.branch);
+    fixtureState.pulls.set(published.branch, {
+      ...pull,
+      title: "Legacy publication",
+      merged: false,
+      head: { ref: published.branch, sha: published.sha, repo: repository },
+      base: { ref: "main", sha: published.sha, repo: repository },
+    });
+    // A pre-feature session has Publications but no global claim index.
+    const legacyClaims = defineDoc<{ pulls: Record<string, string> }>({
+      kind: "kaeno.github-publication-claims",
+      version: 1,
+      scope: "session",
+      initial: () => ({ pulls: {} }),
+    });
+    await fixtureState.core.harness.commit(async (tx) => {
+      await fixtureState.core.router.stopTicket(tx, owner, "owner", "Finished");
+      (await tx.doc(legacyClaims)).pulls = {};
+    }, context);
+    await fixtureState.extension.runtime.start?.(
+      fixtureState.core,
+      new AbortController().signal,
+    );
+    const rival = await fixtureState.worker(
+      await tagged(fixtureState, published.number, "rival"),
+    );
+    await expect(
+      rival.call("github_checkout", { pullRequest: published.number }),
+    ).rejects.toThrow("PR belongs to another ticket");
   } finally {
     await fixtureState.close();
   }
