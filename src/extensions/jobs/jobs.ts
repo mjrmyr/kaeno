@@ -75,6 +75,12 @@ function requireJob(ledger: JobLedger | undefined, id: string): SavedJob {
   }
   return job;
 }
+function refuse(job: SavedJob, reason: string): void {
+  if (job.status.state === "intent") {
+    job.status = { state: "cancelled", reason, finishedAt: Date.now() };
+    job.settled = true;
+  }
+}
 function copyJob(job: SavedJob): SavedJob {
   return {
     ...job,
@@ -186,6 +192,20 @@ export function jobsExtension(
                   return undefined;
                 }, context);
               } catch (error) {
+                if (
+                  error instanceof ManagedCommandRejection &&
+                  error.notAdmitted &&
+                  saved.status.state === "intent"
+                ) {
+                  await runtime.commit(async (tx) => {
+                    refuse(
+                      requireJob(await workJobs(tx, workId), id),
+                      error.message,
+                    );
+                    return undefined;
+                  }, context);
+                  continue;
+                }
                 if (!(error instanceof ManagedCommandRejection)) {
                   unreachableSince ??= runtime.now();
                   if (runtime.now() - unreachableSince < unreachableAfterMs) {
@@ -466,7 +486,20 @@ export function jobsExtension(
           label: job.spec.label,
           cwd: job.spec.cwd,
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof ManagedCommandRejection && error.notAdmitted) {
+          await api.commit(async (tx) => {
+            refuse(
+              requireJob(
+                await workJobs(tx, parseTaskId(job.identity.workId)),
+                id,
+              ),
+              error.message,
+            );
+            return undefined;
+          }, context);
+          return result({ job: id, state: "rejected", reason: error.message });
+        }
         return result({
           job: id,
           state: "acceptance_uncertain",

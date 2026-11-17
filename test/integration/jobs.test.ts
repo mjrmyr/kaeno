@@ -121,6 +121,7 @@ async function host(
   let foreignAttempted = false;
   let foreignDenied = false;
   let knownJob: string | undefined;
+  let startResult: string | undefined;
   faux.setResponses(
     Array.from({ length: 150 }, () => async (request) => {
       if (isRouterRequest(request)) {
@@ -138,6 +139,7 @@ async function host(
           if (block.type !== "text") {
             continue;
           }
+          startResult = block.text;
           try {
             const value: unknown = JSON.parse(block.text);
             if (
@@ -247,6 +249,9 @@ async function host(
     },
     get completionTurns() {
       return completionTurns;
+    },
+    get startResult() {
+      return startResult;
     },
   };
 }
@@ -486,6 +491,81 @@ it("a different Assignment cannot inspect or stop an owned command by guessing i
     await box.close();
   }
 }, 20_000);
+
+it.each([
+  [
+    "closed",
+    async (box: Awaited<ReturnType<typeof sandbox>>) => {
+      await box.envd.managedCommands.close();
+    },
+  ],
+  [
+    "full",
+    async (box: Awaited<ReturnType<typeof sandbox>>) => {
+      const { environmentIncarnation } =
+        await box.envd.managedCommands.capabilities();
+      for (let index = 0; index < 1024; index++) {
+        await box.envd.managedCommands.stop({
+          id: `filler${index}`,
+          workId: 1,
+          conversationId: 1,
+          environmentIncarnation,
+        });
+      }
+    },
+  ],
+])(
+  "a %s runner refuses the start as rejected without failing the Assignment",
+  async (_, refuse) => {
+    const box = await sandbox();
+    await refuse(box);
+    const fixture = await host(box, { command: "printf ran > refused" });
+    try {
+      const ticket = await startTicket(fixture.core, {
+        content: "Run command",
+        key: "refused",
+      });
+      const work = await assignment(fixture.core, ticket);
+      const receipt = await fixture.core.harness.waitForTask(work, context);
+      expect(JSON.stringify(receipt)).not.toContain("failed");
+      expect(JSON.parse(required(fixture.startResult))).toMatchObject({
+        state: "rejected",
+        reason: expect.stringMatching(/closed|capacity/),
+      });
+      const job = required(
+        Object.values(
+          required(
+            await fixture.core.harness.snapshot(
+              WorkJobs,
+              String(work),
+              context,
+            ),
+          ).jobs,
+        )[0],
+      );
+      expect(job.status.state).toBe("cancelled");
+      expect(job.settled).toBe(true);
+      expect(fixture.completionTurns).toBe(0);
+      expect(
+        await fixture.core.harness.commit(
+          (tx) =>
+            tx.submissionByRequest(
+              parseConversationId(job.identity.conversationId),
+              `job:${job.identity.id}:terminal`,
+            ),
+          context,
+        ),
+      ).toBeUndefined();
+      await expect(
+        readFile(join(box.root, "refused"), "utf8"),
+      ).rejects.toThrow();
+    } finally {
+      await fixture.core.close();
+      await box.close();
+    }
+  },
+  20_000,
+);
 
 it("daemon incarnation loss fails the saved Assignment without replay or backend recreation", async () => {
   const box = await sandbox();

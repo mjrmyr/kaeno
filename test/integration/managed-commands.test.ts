@@ -143,7 +143,7 @@ it("fails closed for concurrency, expired deadlines and ledger capacity", async 
   await second.start(secondId, spec("sleep 10"));
   await expect(
     second.start(await identity(second, "j2"), spec("true")),
-  ).rejects.toThrow("capacity");
+  ).rejects.toMatchObject({ message: /capacity/, notAdmitted: true });
   const concurrentRunner = runner({ maxConcurrent: 1 });
   await concurrentRunner.start(
     await identity(concurrentRunner),
@@ -189,7 +189,9 @@ it("transports authenticated managed operations independently of disconnected re
         { ...id, environmentIncarnation: "lost" },
         spec("true"),
       ),
-    ).rejects.toBeInstanceOf(ManagedCommandRejection);
+    ).rejects.toSatisfy(
+      (error) => error instanceof ManagedCommandRejection && !error.notAdmitted,
+    );
     const commandSpec = spec("sleep .2; printf survived");
     const response = await fetch(url + "/commands", {
       method: "POST",
@@ -221,6 +223,15 @@ it("transports authenticated managed operations independently of disconnected re
       body: JSON.stringify({ method: "exec", command: "true" }),
     });
     expect(await invalid.text()).toContain('"err"');
+    await envd.managedCommands.close();
+    await expect(
+      remote.managedCommands.start(
+        await identity(remote.managedCommands, "j2"),
+        spec("true"),
+      ),
+    ).rejects.toSatisfy(
+      (error) => error instanceof ManagedCommandRejection && error.notAdmitted,
+    );
   } finally {
     await envd.managedCommands.close();
     await new Promise<void>((resolve, reject) =>

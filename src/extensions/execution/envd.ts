@@ -269,7 +269,10 @@ export class EnvironmentServer {
       write({
         err:
           error instanceof ManagedCommandRejection
-            ? { $commandRejected: error.message }
+            ? {
+                $commandRejected: error.message,
+                notAdmitted: error.notAdmitted,
+              }
             : encode(error instanceof Error ? error : new Error(String(error))),
       });
       res.end();

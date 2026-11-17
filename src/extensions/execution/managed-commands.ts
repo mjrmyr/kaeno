@@ -7,6 +7,11 @@ import { z } from "zod";
 /** A permanent protocol/admission rejection. Retrying the same request cannot help. */
 export class ManagedCommandRejection extends Error {
   readonly code = "managed_command_rejected";
+  readonly notAdmitted: boolean;
+  constructor(message: string, notAdmitted = false) {
+    super(message);
+    this.notAdmitted = notAdmitted;
+  }
 }
 
 export const jobIdentitySchema = z
@@ -188,11 +193,12 @@ export class ManagedCommandRunner implements ManagedCommands {
       return { ...job.status };
     }
     if (this.closed) {
-      throw new ManagedCommandRejection("Managed commands closed");
+      throw new ManagedCommandRejection("Managed commands closed", true);
     }
     if (this.jobs.size >= (this.options.maxJobs ?? 1024)) {
       throw new ManagedCommandRejection(
         "Managed command ledger capacity reached",
+        true,
       );
     }
     const duration = spec.deadline - Date.now();

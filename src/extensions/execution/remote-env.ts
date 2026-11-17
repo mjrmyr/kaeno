@@ -99,10 +99,13 @@ export class RemoteExecutionEnv {
       .parse(JSON.parse(text));
     if (Object.hasOwn(frame, "err")) {
       const rejection = z
-        .object({ $commandRejected: z.string() })
+        .object({ $commandRejected: z.string(), notAdmitted: z.boolean() })
         .safeParse(frame.err);
       if (rejection.success) {
-        throw new ManagedCommandRejection(rejection.data.$commandRejected);
+        throw new ManagedCommandRejection(
+          rejection.data.$commandRejected,
+          rejection.data.notAdmitted,
+        );
       }
       throw decode(frame.err);
     }
