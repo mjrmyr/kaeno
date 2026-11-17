@@ -132,6 +132,22 @@ const coreForbiddenModules = new Set([
   "node:fs/promises",
   "yaml",
 ]);
+const compatibilityPattern =
+  /legacy|backfill|deprecat|backward.?compat|no longer supported|predates?/i;
+function textOf(node: ts.Node): string | undefined {
+  if (
+    ts.isIdentifier(node) ||
+    ts.isPrivateIdentifier(node) ||
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateHead(node) ||
+    ts.isTemplateMiddle(node) ||
+    ts.isTemplateTail(node)
+  ) {
+    return node.text;
+  }
+  return undefined;
+}
 function isForbiddenDynamicImport(node: ts.Node): boolean {
   return (
     ts.isCallExpression(node) &&
@@ -189,7 +205,16 @@ for (const path of paths) {
       );
     }
   }
+  const production = layer !== undefined && !path.endsWith(".test.ts");
   function visit(node: ts.Node): void {
+    const text = production ? textOf(node) : undefined;
+    if (text !== undefined && compatibilityPattern.test(text)) {
+      report(
+        file,
+        node,
+        "Compatibility code is not wanted; breaking changes are fine.",
+      );
+    }
     if (
       ts.isConditionalExpression(node) &&
       (ts.isConditionalExpression(node.whenTrue) ||
