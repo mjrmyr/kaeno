@@ -356,32 +356,17 @@ export function jobsExtension(
       },
     },
     abort: async (task, runtime, context) => {
-      // Normally cancellation is an intent, not an abort of this observer. If an
-      // administrator aborts background tasks, still confirm process termination.
       const workId = parseTaskId(task.input.workId);
-      const commands = transport(await runtime.env(context));
-      const saved = requireJob(
-        await runtime.snapshot(WorkJobs, String(workId), context),
-        task.input.id,
-      );
-      const giveUpAt = runtime.now() + unreachableAfterMs;
-      for (;;) {
-        try {
-          if (terminal(await commands.stop(saved.identity))) {
-            break;
-          }
-        } catch (error) {
-          if (
-            error instanceof ManagedCommandRejection ||
-            runtime.now() >= giveUpAt
-          ) {
-            break;
-          }
-        }
-        await runtime.sleep(runtime.now() + 250, context);
-      }
       await runtime.commit(async (tx) => {
-        requireJob(await workJobs(tx, workId), task.input.id).settled = true;
+        const job = (await workJobs(tx, workId)).jobs[task.input.id];
+        if (job && !job.settled) {
+          job.status = {
+            state: "uncertain",
+            reason: "Observer aborted",
+            finishedAt: Date.now(),
+          };
+          job.settled = true;
+        }
         return { status: "terminal", outcome: { status: "aborted" } };
       }, context);
     },

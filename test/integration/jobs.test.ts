@@ -966,6 +966,63 @@ it("an observer that cannot reconcile records the job uncertain and fails the As
   }
 }, 20_000);
 
+it.each([
+  ["a live environment", false],
+  ["a vanished environment", true],
+])(
+  "an aborted observer with %s records the job uncertain and fails the Assignment",
+  async (_, lost) => {
+    const box = await sandbox();
+    const fixture = await host(box, { command: "sleep 10" });
+    try {
+      const ticket = await startTicket(fixture.core, {
+        content: "Run command",
+        key: "observer-abort",
+      });
+      const work = await assignment(fixture.core, ticket);
+      await until(() => fixture.turns >= 2, "command to start");
+      if (lost) {
+        await box.lose();
+      }
+      const observer = required(
+        (
+          await fixture.core.harness.commit(
+            (tx) => tx.scanTasks({ kind: "kaeno.command" }, 10),
+            context,
+          )
+        ).items[0],
+      );
+      await fixture.core.harness.abortTask(observer.id, context);
+      expect(
+        (await fixture.core.harness.waitForTask(observer.id, context)).state,
+      ).toMatchObject({ status: "terminal", outcome: { status: "aborted" } });
+      const job = required(
+        Object.values(
+          required(
+            await fixture.core.harness.snapshot(
+              WorkJobs,
+              String(work),
+              context,
+            ),
+          ).jobs,
+        )[0],
+      );
+      expect(job.status).toMatchObject({
+        state: "uncertain",
+        reason: "Observer aborted",
+      });
+      expect(job.settled).toBe(true);
+      const receipt = await fixture.core.harness.waitForTask(work, context);
+      expect(JSON.stringify(receipt)).toContain("failed");
+      expect(JSON.stringify(receipt)).toContain("Observer aborted");
+    } finally {
+      await fixture.core.close();
+      await box.close();
+    }
+  },
+  20_000,
+);
+
 it("owner abort frees the environment without waiting for an unreachable command to settle", async () => {
   const box = await sandbox();
   const fixture = await host(box, {
