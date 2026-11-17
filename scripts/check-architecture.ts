@@ -148,6 +148,8 @@ function textOf(node: ts.Node): string | undefined {
   }
   return undefined;
 }
+const maximumFileLines = 800;
+const oversizedFilesToSplit = new Set(["src/core/router/engine.ts"]);
 function isForbiddenDynamicImport(node: ts.Node): boolean {
   return (
     ts.isCallExpression(node) &&
@@ -206,6 +208,13 @@ for (const path of paths) {
     }
   }
   const production = layer !== undefined && !path.endsWith(".test.ts");
+  if (
+    production &&
+    !oversizedFilesToSplit.has(relative(root, path)) &&
+    file.getLineAndCharacterOfPosition(file.end).line > maximumFileLines
+  ) {
+    report(file, file, "Split files over 800 lines into focused modules.");
+  }
   function visit(node: ts.Node): void {
     const text = production ? textOf(node) : undefined;
     if (text !== undefined && compatibilityPattern.test(text)) {
