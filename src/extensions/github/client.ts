@@ -159,13 +159,17 @@ export class GitHubClient {
     number: number,
     signal?: AbortSignal,
   ): Promise<z.infer<typeof pullDetailsSchema>> {
-    return pullDetailsSchema.parse(
+    const pull = pullDetailsSchema.parse(
       await this.request(
         `/repos/${repository.full_name}/pulls/${number}`,
         token,
         signal,
       ),
     );
+    if (pull.number !== number) {
+      throw new Error("GitHub returned a different pull request");
+    }
+    return pull;
   }
 
   async checks(
@@ -469,6 +473,7 @@ export class GitHubClient {
     branch: string,
     base: string,
     signal?: AbortSignal,
+    expectedNumber?: number,
   ): Promise<GitHubPull | undefined> {
     const existing = await this.lookupWorkPull(
       token,
@@ -476,6 +481,11 @@ export class GitHubClient {
       branch,
       signal,
     );
+    if (expectedNumber !== undefined && existing?.number !== expectedNumber) {
+      throw new Error(
+        "GitHub: publication PR identity changed; refusing to update another PR",
+      );
+    }
     if (existing && (existing.state !== "open" || existing.base.ref !== base)) {
       throw new Error(
         "GitHub: existing work PR is closed or has a different base; start new work",
@@ -492,6 +502,7 @@ export class GitHubClient {
     title: string,
     body: string,
     signal?: AbortSignal,
+    expectedNumber?: number,
   ): Promise<GitHubPull> {
     const existing = await this.findWorkPull(
       token,
@@ -499,6 +510,7 @@ export class GitHubClient {
       branch,
       base,
       signal,
+      expectedNumber,
     );
     const pull =
       existing ??

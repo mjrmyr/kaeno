@@ -110,6 +110,11 @@ export interface EngineOptions {
   delivery: DeliveryTask;
   work: TicketWork;
   onReport?: (error: unknown) => void;
+  onTriggerRouted?(
+    tx: Tx,
+    tickets: readonly string[],
+    trigger: TriggerDraft,
+  ): Promise<void>;
 }
 type DispatchInput =
   | {
@@ -296,6 +301,11 @@ export class Engine {
       return { id, duplicate: false, path: "filtered" };
     }
     if (followers.length) {
+      await this.options.onTriggerRouted?.(
+        tx,
+        followers.map((ticket) => ticket.id),
+        record,
+      );
       for (const ticket of followers) {
         await this.deliverInput(tx, ticket, {
           id,
@@ -514,6 +524,7 @@ export class Engine {
     if (ticket.status === "ended") {
       throw new Error(`${ticket.id} has ended; accept a new ticket instead`);
     }
+    await this.options.onTriggerRouted?.(tx, [ticket.id], trigger);
     await this.deliverInput(tx, ticket, {
       id: trigger.id,
       trigger: trigger.id,
@@ -620,6 +631,7 @@ export class Engine {
           ticket.id,
         ];
       }
+      await this.options.onTriggerRouted?.(tx, [ticket.id], trigger);
     }
     await this.deliverInput(tx, ticket, {
       id: `m:${key}`,
@@ -1241,6 +1253,7 @@ export class Engine {
       },
       now,
     );
+    await this.options.onTriggerRouted?.(tx, [id], request.trigger);
     router.open.push(id);
     router.queue.push(id);
     return ticket;

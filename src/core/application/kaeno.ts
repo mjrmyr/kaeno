@@ -109,6 +109,12 @@ export interface ChannelDelivery {
 
 /** Transport integration, with no agent tools, environments or binding ownership. */
 export interface KaenoChannel {
+  /** Bind channel resources atomically when a trigger reaches a ticket, before work can run. No network I/O. */
+  onTriggerRouted?(
+    tx: Tx,
+    tickets: readonly string[],
+    trigger: TriggerDraft,
+  ): Promise<void>;
   delivery?: ChannelDelivery;
   /** Attach and start after recovery checks, before durable work resumes. */
   start?(
@@ -269,6 +275,11 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
         ? "explicit"
         : (options.sources?.[trigger.source] ?? "explicit"),
     channel: (name) => deliveries.get(name),
+    onTriggerRouted: async (tx, tickets, trigger) => {
+      for (const channel of options.channels ?? []) {
+        await channel.onTriggerRouted?.(tx, tickets, trigger);
+      }
+    },
     notifier: () => notifier,
     delivery,
     work,
