@@ -15,6 +15,7 @@ import { parseConversationId } from "../durable/index.ts";
 import {
   WorkIndex,
   WorkScope,
+  briefRequestId,
   checkpointSchema,
   workConversationSchema,
   type WorkDetails,
@@ -257,7 +258,7 @@ export async function requireChild(
     .custom<ConversationId>((value) => typeof value === "number")
     .parse(checkpoint.data.conversation);
   const briefed = await harness().commit(
-    (tx) => tx.submissionByRequest(conversation, `work:${id}`),
+    (tx) => tx.submissionByRequest(conversation, briefRequestId(id)),
     context,
   );
   return briefed ? { conversation } : {};

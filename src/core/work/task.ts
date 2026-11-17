@@ -21,6 +21,7 @@ import {
 import { assistantText, liveWork, workConversation } from "./directory.ts";
 import {
   WorkScope,
+  briefRequestId,
   readParent,
   type WorkInput,
   type WorkParent,
@@ -188,7 +189,7 @@ export function createWorkTask(
       context,
     );
     const briefing = await conversation.submit(
-      { type: "input", content: brief, requestId: `work:${workId}` },
+      { type: "input", content: brief, requestId: briefRequestId(workId) },
       context,
     );
     let nudged: Submission | undefined;

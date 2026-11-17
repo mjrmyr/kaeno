@@ -203,6 +203,9 @@ export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
     z.record(z.string(), jsonValueSchema),
   ]),
 );
+export function briefRequestId(workId: number): string {
+  return `work:${workId}`;
+}
 export function readParent(value: JsonValue): WorkParent {
   const parent = workParentSchema.parse(value);
   return parent.kind === "ticket"

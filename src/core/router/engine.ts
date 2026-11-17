@@ -22,7 +22,12 @@ import {
   requireConversation,
   type Stored,
 } from "../durable/index.ts";
-import { readParent, WorkScope, WORKER_ID } from "../work/index.ts";
+import {
+  briefRequestId,
+  readParent,
+  WorkScope,
+  WORKER_ID,
+} from "../work/index.ts";
 import {
   admitDelivery,
   readReplies,
@@ -1578,7 +1583,8 @@ export class Engine {
   ): Promise<void> {
     for (;;) {
       const briefed = await this.harness().commit(
-        (tx) => tx.submissionByRequest(conversation, `work:${assignment}`),
+        (tx) =>
+          tx.submissionByRequest(conversation, briefRequestId(assignment)),
         context,
       );
       if (briefed) {
