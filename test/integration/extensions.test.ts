@@ -120,7 +120,6 @@ it("composes native tools/tasks/docs, transactional channel ingress and delivery
         );
         return async () => {
           expect(signal.aborted).toBe(true);
-          // Resources are disposed only after durable invocations are quiescent.
           lifecycle.push(`close:${name}`);
         };
       },
@@ -227,7 +226,6 @@ it("composes native tools/tasks/docs, transactional channel ingress and delivery
       lifecycle.indexOf("close:second"),
     );
 
-    // A selected tool's owning extension is a saved conversation dependency. Removing it fails before resume.
     await expect(
       openKaeno({
         history: new DatabaseSync(":memory:"),

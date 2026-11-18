@@ -89,7 +89,6 @@ const Workspace = defineDoc<JsonObject>({
   initial: () => ({ checkouts: {} }),
 });
 
-// Shared publication identity belongs to the ticket, never to a worker filesystem.
 const publicationSchema = z.object({
   repository: z.number().int().positive(),
   branch: branchSchema,
@@ -120,7 +119,6 @@ export interface GitHubExtensionOptions {
   privateKey: string;
   installationId: number;
   fetch?: typeof globalThis.fetch;
-  /** Host-side repository transport; default is authenticated Git over HTTPS. */
   transport?: RepositoryTransport;
 }
 
@@ -128,9 +126,7 @@ function text(value: unknown): { content: [{ type: "text"; text: string }] } {
   return { content: [{ type: "text", text: JSON.stringify(value) }] };
 }
 
-/** Public definitions need no App, native runtime, or agent permissions. */
 export function githubExtension(): InstalledExtension;
-/** An App adds authenticated definitions and native tools with private assignment bindings. */
 export function githubExtension(
   options: GitHubExtensionOptions,
 ): AgentExtension;
@@ -641,7 +637,6 @@ export function githubExtension(
         operation.sha,
         context,
       );
-      // Do not update a branch whose PR an owner has closed.
       const existingPull = await client.findWorkPull(
         token,
         repository,

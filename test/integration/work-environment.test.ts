@@ -250,7 +250,6 @@ it.each(["test:docker", "test:microsandbox", undefined])(
         );
         expect({ reconciliations, provisions }).toEqual(before);
       }
-      // Failed startup must not rewrite the admission identity. The original backend can resume.
       const restored = await open(identity);
       try {
         await restored.harness.abortTask(work.record.id, context);
@@ -258,7 +257,6 @@ it.each(["test:docker", "test:microsandbox", undefined])(
       } finally {
         await restored.close();
       }
-      // Once the old backend has cleaned up the work, selecting another one is safe.
       const switched = await open("test:kubernetes");
       await switched.close();
     } finally {

@@ -1,4 +1,3 @@
-/** Run inside the candidate WORK image/pod, never on the credential-bearing host. */
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { browserRecipe } from "../src/extensions/browser/index.ts";
@@ -50,7 +49,6 @@ try {
   );
 } finally {
   try {
-    // Exercise native close even after MCP returned a browser-initialization error.
     await session.call({ name: "browser_close", arguments: {} });
   } finally {
     await session.close();

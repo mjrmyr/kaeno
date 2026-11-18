@@ -35,7 +35,6 @@ const configSchema = z
   })
   .strict();
 
-/** Owner configuration and host-only secrets; never included in agent setup or prompts. */
 export async function loadWebhooks(
   env: NodeJS.ProcessEnv,
 ): Promise<{ port: number; sources: WebhookSource[] } | undefined> {

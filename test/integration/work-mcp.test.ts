@@ -59,7 +59,6 @@ async function sandbox(): Promise<() => RemoteExecutionEnv> {
   if (!address || typeof address === "string") {
     throw new Error("Expected TCP address");
   }
-  // Every tool call gets a transient client, like the WORK runtime.
   return () =>
     new RemoteExecutionEnv(
       `http://127.0.0.1:${address.port}`,

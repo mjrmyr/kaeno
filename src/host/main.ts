@@ -39,12 +39,10 @@ if (token.length < 32) {
 }
 const data = await openDataDirectory(process.env.KAENO_DATA_DIR ?? "/data");
 const memory = new MemoryStore(data.kaeno);
-// Owner memory belongs to the assistant only: workers get the facts they need in their brief.
 const memoryTools = composeMemory(memory);
 const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
   console.error("routines:", inspect(error, { depth: null })),
 );
-// Kaeno may list routines; only the owner creates, changes or runs them.
 const routineTools = { runtime: routines.extension() };
 const mcp = process.env.KAENO_MCP_CONFIG
   ? await loadMcpConfiguration(process.env.KAENO_MCP_CONFIG)

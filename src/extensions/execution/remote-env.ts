@@ -77,7 +77,6 @@ export class RemoteExecutionEnv {
     const transport = new AbortController();
     let cancellationDeadline: ReturnType<typeof setTimeout> | undefined;
     const onAbort = (): void => {
-      // Cancellation is an explicit protocol message. Dropping the stream would lose the SDK's aborted Result.
       void this.post("/cancel", { requestId }, AbortSignal.timeout(5000)).then(
         (response) => response.body?.cancel(),
         () => {},
@@ -183,7 +182,6 @@ export class RemoteExecutionEnv {
             ),
           );
         } catch (error) {
-          // Recovery: settle the waiting call; errors after a watch handshake cannot undo its delivered result.
           settle(() => reject(error));
         } finally {
           reader.releaseLock();
@@ -423,7 +421,6 @@ export class RemoteExecutionEnv {
       (value) => shellResultSchema.parse(value),
     );
   }
-  /** Calls a WORK-placed MCP server that envd runs inside this sandbox. */
   mcp(input: object, ctx: Context): Promise<unknown> {
     return this.request("/mcp", input, [], ctx);
   }

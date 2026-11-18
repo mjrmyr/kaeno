@@ -32,7 +32,6 @@ vi.mock("@modelcontextprotocol/sdk/client/stdio.js", () => ({
 import { browserRecipe } from "../../src/extensions/browser/index.ts";
 import { WorkMcpHost } from "../../src/extensions/mcp/index.ts";
 
-/** Browser's WORK session as envd runs it. */
 function browserSession(): {
   call(
     input: { name: string; arguments: object },
@@ -166,7 +165,7 @@ it("tears down an active session locally and reconnects only on the next action"
   await session.call(input);
   const directory = String(mocks.transports[0].cwd);
   await session.call({ ...input, name: "browser_close" });
-  expect(mocks.call).toHaveBeenCalledTimes(2); // action and tab check, never upstream close
+  expect(mocks.call).toHaveBeenCalledTimes(2);
   expect(mocks.close).toHaveBeenCalledOnce();
   expect(existsSync(directory)).toBe(false);
   await session.call(input);

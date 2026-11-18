@@ -7,15 +7,6 @@ import {
   type RegistryReader,
 } from "@earendil-works/pi-durable";
 
-/**
- * Validate the installed release before refreshing saved bindings, resuming, or
- * accepting input. Install all definitions before Harness.open; open itself may
- * write reconciliation state, so take coordinated backups before opening.
- *
- * Uses only native inspection and reads: no task, migration, or wrapper runs.
- * Call with the same extension defaults as Harness.open when overriding them.
- * The application must keep the registry and saved bindings fixed during startup.
- */
 export async function assertRecoveryCompatible(
   harness: Harness,
   registry: RegistryReader,
@@ -36,8 +27,6 @@ export async function assertRecoveryCompatible(
     if (state.kind === "blocked") {
       reason = state.reason;
     } else if (state.kind === "waiting") {
-      // Native inspection prioritizes live dependencies over definition fit.
-      // Check waiting tasks too, before their dependencies can make progress.
       if (!definition) {
         reason = "missing_task";
       } else if (definition.version < record.version) {
@@ -55,8 +44,6 @@ export async function assertRecoveryCompatible(
 
   let cursor: Cursor | undefined;
   do {
-    // A read-only Session commit scans tables without creating documents or
-    // publishing a storage write. Paginate so idle conversations are checked too.
     const page = await harness.commit(
       (tx) => tx.scanConversations({}, 100, cursor),
       context,
@@ -79,8 +66,6 @@ export async function assertRecoveryCompatible(
           );
         }
       }
-      // Removal filters do not require code to remain installed. Only positive
-      // tool selections are requirements, in the selected extension scope.
       if (!Array.isArray(agent.tools)) {
         continue;
       }

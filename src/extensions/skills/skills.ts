@@ -1,5 +1,3 @@
-// Skill packages: `<root>/<directory>/SKILL.md` plus relative files. Inspection never follows links or
-// executes anything; bound skills are immutable snapshots of the text documents at startup.
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { join, posix } from "node:path";
@@ -14,17 +12,13 @@ import {
   type Diagnostic,
 } from "../definitions/index.ts";
 
-/** One skill as assigned to a conversation. */
 export interface BoundSkill {
   id: string;
   origin?: DefinitionOrigin;
   description: string;
   disableModelInvocation: boolean;
-  /** Content hash of the complete tree, including binary files and executable bits. */
   treeHash: string;
-  /** Text documents by package-relative path; `SKILL.md` is always present. */
   documents: Record<string, string>;
-  /** Complete file bytes and executable bits, including non-text assets. */
   assets?: Record<string, { base64: string; executable: boolean }>;
 }
 export interface SkillMetadata {
@@ -66,7 +60,6 @@ export function skillMetadata(text: string, location: string): SkillMetadata {
   return { name, description, disableModelInvocation: disabled.data === true };
 }
 
-/** Walk without following links. */
 export async function skillFiles(
   root: string,
 ): Promise<{ path: string; mode: number; bytes: Buffer }[]> {
@@ -101,7 +94,6 @@ export async function skillFiles(
   return files;
 }
 
-/** Content hash includes executable bits; timestamps are not inputs. */
 export async function inspectSkill(root: string): Promise<InspectedSkill> {
   const files = await skillFiles(root);
   const hash = createHash("sha256");
@@ -154,7 +146,6 @@ export async function inspectSkill(root: string): Promise<InspectedSkill> {
   };
 }
 
-/** One bounded union of snapshots; identical IDs must describe identical content and provenance. */
 export function snapshotSkills(skills: readonly BoundSkill[]): BoundSkill[] {
   const entries = new Map<string, BoundSkill>();
   for (const skill of skills) {
@@ -176,7 +167,6 @@ export function snapshotSkills(skills: readonly BoundSkill[]): BoundSkill[] {
   return structuredClone(snapshots);
 }
 
-/** Skills loaded at startup; immutable for the process lifetime. */
 export class SkillCatalog {
   private readonly entries: ReadonlyMap<string, BoundSkill>;
   private readonly invalidSources: ReadonlySet<string>;
@@ -194,7 +184,6 @@ export class SkillCatalog {
     this.entries = entries;
     this.invalidSources = new Set(invalidSources);
   }
-  /** Combine independently loaded catalogs without rereading mutable source files. */
   merge(other: SkillCatalog): SkillCatalog {
     return new SkillCatalog(
       [...this.entries.values(), ...other.entries.values()],
@@ -207,7 +196,6 @@ export class SkillCatalog {
       description,
     }));
   }
-  /** Resolve `source:name`, or a bare name when exactly one source has it. */
   resolve(reference: string): string {
     const matches = qualifiedIdMatches(reference, this.entries.keys());
     if (matches.length === 1) {
@@ -219,7 +207,6 @@ export class SkillCatalog {
         : `unknown skill "${reference}"`,
     );
   }
-  /** Resolve IDs and source:* wildcards in stable order, without materializing a bounded snapshot. */
   select(references: readonly string[]): string[] {
     const ids = new Set<string>();
     for (const reference of references) {
@@ -249,7 +236,6 @@ export class SkillCatalog {
     }
     return [...ids];
   }
-  /** Snapshot selected packages; enforce the aggregate assignment limit, not a catalog limit. */
   bind(references: readonly string[]): BoundSkill[] {
     return snapshotSkills(
       this.select(references).map((id) => {
@@ -263,7 +249,6 @@ export class SkillCatalog {
   }
 }
 
-/** Inspect packages from definition sources. Invalid packages become diagnostics, not skips. */
 export async function loadSkills(
   packages: readonly DefinitionPackage[],
 ): Promise<{ catalog: SkillCatalog; diagnostics: Diagnostic[] }> {
@@ -316,7 +301,6 @@ export async function loadSkills(
   };
 }
 
-/** Only automatically discoverable, assigned metadata; never instruction bodies or assets. */
 export function listSkills(binding: readonly BoundSkill[]): SkillSummary[] {
   return binding
     .filter((skill) => !skill.disableModelInvocation)
@@ -325,7 +309,6 @@ export function listSkills(binding: readonly BoundSkill[]): SkillSummary[] {
 
 export const LIST_SKILLS = "list_skills";
 export const READ_SKILL = "read_skill";
-/** Skill tool names in default order; hosts add these to default tool lists. */
 export const SKILL_TOOLS = [LIST_SKILLS, READ_SKILL] as const;
 
 export function skillPrompt(

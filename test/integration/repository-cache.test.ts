@@ -179,8 +179,6 @@ function observe<T>(promise: Promise<T>) {
 }
 
 function launchPausedWriter(directory: string, marker: string) {
-  // Native Node TS loading, through the same public barrel used by application code.
-  // Pause after all exports and snapshots, but before the load record can be published.
   const script = `
     import { mkdir, writeFile } from "node:fs/promises";
     import { join } from "node:path";
@@ -448,7 +446,6 @@ it("requires an exact offline recipe, including root path, alias and absolute lo
     readers: [injectedReader("second", commitB)],
   };
   const otherRoot = await withDefinitionSources(otherRootOptions, snapshot);
-  // Repository skill discovery is recursive from the exact configured root.
   expect(otherRoot.primary).toHaveLength(2);
   expect(otherRoot.primary[0]?.origin).toMatchObject({ kind: "repository" });
   expect(
@@ -621,7 +618,6 @@ it("refuses a corrupt completion record instead of falling back to loose trees",
     readers: [injectedReader()],
   };
   await withDefinitionSources(options, snapshot);
-  // Discover the opaque recipe record on disk; no implementation internals are imported.
   const loads = join(directory, "definitions-v1", "loads");
   const records = await readdir(loads);
   expect(records).toHaveLength(1);
@@ -725,7 +721,6 @@ it("captures local skills below a linked ancestor but rejects a linked input roo
     "real/guides/reviewer/SKILL.md",
     "---\nname: reviewer\ndescription: Review\n---\nlocal\n",
   );
-  // Ancestors belong to the operator (e.g. macOS /var -> /private/var).
   await symlink(join(root, "real"), join(root, "alias"));
   function options(local: string) {
     return {
@@ -779,7 +774,6 @@ it.each([
 
 it("does not allow direct API discovery to escape the captured repository root", async () => {
   const { directory } = await fixture();
-  // This path resolves outside the captured tree, even though the outside package is valid.
   await put(directory, "outside/AGENT.md", "outside the captured input");
   const consume = vi.fn<typeof snapshot>(snapshot);
   await expect(
@@ -818,7 +812,6 @@ it.each(["individual bytes", "total bytes", "file count"] as const)(
             );
           }
         } else {
-          // Sparse files exercise real size accounting without allocating giant fixture buffers.
           for (
             let index = 0;
             index < (limit === "total bytes" ? 5 : 1);
@@ -1099,8 +1092,6 @@ it.each([false, true])(
     await waitForChildReady(marker, process);
     expect(process.child.kill("SIGKILL")).toBe(true);
     expect(await process.exited).toEqual({ code: null, signal: "SIGKILL" });
-    // proper-lockfile uses directory mtime for staleness; the owner is confirmed dead first.
-    // Age only its actual lock, rather than waiting 30 seconds or deleting a live lock.
     const lockDirectory = join(directory, "definitions-v1.lock");
     expect((await lstat(lockDirectory)).isDirectory()).toBe(true);
     const old = new Date(Date.now() - 60_000);
@@ -1179,7 +1170,6 @@ it("does not reinterpret a legacy completed cohort under a different record vers
       snapshot,
     ),
   ).toEqual(refreshed);
-  // The version is validated in the record too, not only in its recipe filename.
   await writeFile(
     join(loads, record),
     JSON.stringify({ ...current, version: 1 }),

@@ -72,10 +72,6 @@ export const TicketRef = defineDoc<{ ticket: string | null }>({
 });
 
 export interface TicketWork {
-  /**
-   * Admit one Assignment; the same key always finds the same work. Throws `NoWorkSlot` when every slot is
-   * taken; `reserve` lets a wake for an owner's message use slots beyond the limit.
-   */
   launch(
     request: {
       owner: ConversationId;
@@ -92,10 +88,6 @@ export interface TicketWork {
 }
 export interface ChannelInfo {
   maxWords?: number;
-  /**
-   * A thread of the ticket's own for an event that arrived on `route`: a topic, or a reply chain anchored at the
-   * event. Absent: the ticket has no own thread and follow-ups go through the router.
-   */
   openThread?(
     route: ChannelRoute,
     title: string,
@@ -103,7 +95,6 @@ export interface ChannelInfo {
 }
 export interface EngineOptions {
   harness: () => Harness;
-  /** Programmatic policy per source (Fast Path). Default: explicit. */
   gate?: (trigger: TriggerDraft) => GateMode;
   channel: (name: string) => ChannelInfo | undefined;
   notifier: () => Notifier;
@@ -132,7 +123,6 @@ type DispatchState = { phase: "submit" } | { phase: "wait" };
 export type DispatchTask = Task<DispatchInput, DispatchState, null, object>;
 export interface Reported {
   ticket: string;
-  /** Absent when no Assignment started, for example when its launch failed. */
   workId: TaskId | null;
   key: string;
   state: ReportState;
@@ -165,7 +155,6 @@ export class Engine {
     return this.options.harness();
   }
 
-  /** Create the router conversation once; reconfigure it when idle so a changed setup applies. */
   async open(
     configure: (tx: Tx, id: ConversationId) => Promise<void>,
     context: Context,
@@ -198,7 +187,6 @@ export class Engine {
     this.timer = undefined;
     await this.pumping;
   }
-  /** A fresh router context: older turns become a summary; tickets keep running. */
   async compact(context: Context): Promise<void> {
     const conversation = await requireConversation(
       this.harness(),
@@ -238,11 +226,6 @@ export class Engine {
   ): Promise<boolean> {
     return (await this.followers(tx, threads)).length > 0;
   }
-  /**
-   * Record one event. Redelivery finds the first record. Events on a followed thread pass straight to the
-   * following tickets and the router only sees a note (Fast Path); every other event goes to the router (Slow Path).
-   * An event without authority never reaches a ticket: on a followed thread it is only recorded.
-   */
   async receive(
     tx: Tx,
     draft: TriggerDraft,
@@ -323,10 +306,6 @@ export class Engine {
     return { id, duplicate: false, path: "router" };
   }
 
-  /**
-   * Host-started work with an owner's standing approval, such as a routine run: a deterministic accept with no
-   * router decision. The same key always finds the same ticket.
-   */
   async startTicket(
     tx: Tx,
     request: {
@@ -397,7 +376,6 @@ export class Engine {
     }
     return ids;
   }
-  /** The trigger an owner-authority action cites: it must be in the current batch and carry owner authority. */
   async requireOwnerBasis(basis: string, context: Context): Promise<void> {
     if (!(await this.currentBatch(context)).has(basis)) {
       throw new Error(
@@ -535,7 +513,6 @@ export class Engine {
     }
     trigger.disposition = { kind: "ignore", at: this.now() };
   }
-  /** Say something. `to` is a trigger (reply to that message), a ticket (its thread) or a thread key. */
   async reply(
     tx: Tx,
     request: { to: string; text: string; key: string },
@@ -627,7 +604,6 @@ export class Engine {
       ...(basis ? { trigger: basis } : {}),
     });
   }
-  /** Stop a ticket and its live run. The caller aborts the returned works after committing. */
   async stopTicket(
     tx: Tx,
     ticketId: string,
@@ -644,7 +620,6 @@ export class Engine {
     await this.end(tx, ticket, by, reason);
     return live.map((workId) => parseTaskId(workId));
   }
-  /** Stop every open ticket, or those of `thread`: following it, or started there. */
   async stopAll(
     tx: Tx,
     thread?: string,
@@ -708,7 +683,6 @@ export class Engine {
       context,
     );
   }
-  /** Resolve durable ownership, including completed WORK and nested children. */
   async ticketOfConversation(
     tx: Tx,
     conversation: ConversationId,
@@ -745,7 +719,6 @@ export class Engine {
     }
     return undefined;
   }
-  /** A report from a ticket's Assignment. Reports on an ended ticket are dropped. */
   async report(tx: Tx, reported: Reported): Promise<void> {
     const ticket = await tx.doc(TicketDoc, reported.ticket, null);
     if (ticket.status === "ended") {
@@ -936,7 +909,6 @@ export class Engine {
       this.now(),
     );
   }
-  /** End tickets following a finished thread. The caller aborts returned works after committing. */
   async closeThread(tx: Tx, key: string): Promise<TaskId[]> {
     const thread = await tx.doc(ThreadDoc, key, key);
     const works: TaskId[] = [];
@@ -952,7 +924,6 @@ export class Engine {
     }
     return works;
   }
-  /** Subscribe the publishing conversation's ticket, if it belongs to one. */
   async followConversation(
     tx: Tx,
     conversation: ConversationId,
@@ -993,7 +964,6 @@ export class Engine {
   private async pumpAfterCommit(tx: Tx): Promise<void> {
     await this.dispatch(tx, { kind: "pump" });
   }
-  /** Launch queued tickets while slots are free. Idempotent: every pass converges on the same Assignments. */
   schedulePump(): void {
     if (this.pumpQueued) {
       return;
@@ -1008,7 +978,6 @@ export class Engine {
       }
     });
   }
-  /** Settles once every launch scheduled so far has been attempted. */
   async idle(): Promise<void> {
     while (this.pumpQueued) {
       await this.pumping;
@@ -1377,7 +1346,6 @@ export class Engine {
     );
     return owed;
   }
-  /** Whether a system event may start a run. Failed tickets wait for the owner, and repeated wakes stop to ask. */
   private async admitSystemWake(tx: Tx, ticket: Ticket): Promise<boolean> {
     if (latestReport(ticket)?.state === "failed") {
       return false;
@@ -1787,7 +1755,6 @@ function answerText(entry: EntryRecord | undefined): string {
     .join("")
     .trim();
 }
-/** A plain copy: routes are often read from a document draft, which cannot be cloned or stored elsewhere. */
 function copyRoute(route: Readonly<ChannelRoute>): ChannelRoute {
   return {
     channel: route.channel,

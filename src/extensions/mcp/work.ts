@@ -9,7 +9,6 @@ import { z } from "zod";
 import type { ToolContract } from "./contract.ts";
 import { advertised } from "./remote.ts";
 
-/** Calls a recipe guard can make on its live session, including tools the model cannot call. */
 export interface SessionProbe {
   call(
     name: string,
@@ -18,19 +17,9 @@ export interface SessionProbe {
   ): Promise<CallToolResult>;
 }
 
-/**
- * A stdio MCP server that runs inside each WORK sandbox, one session per WORK. Recipes are
- * code-declared by the feature that owns the server: its binary has to be in the image, and
- * the sandbox never receives credentials, so there is no auth field.
- */
 export interface WorkServerRecipe {
   readonly id: string;
-  /** Upstream tools envd forwards. The host registers the same list. */
   readonly tools: readonly string[];
-  /**
-   * Command line for a fresh session. `directory` is a new temp dir used as cwd. `env` is the
-   * child's whole environment: no envd token, SSH key or provider credentials.
-   */
   spawn(directory: string): {
     readonly command: string;
     readonly args: readonly string[];
@@ -40,12 +29,9 @@ export interface WorkServerRecipe {
     readonly connectMs: number;
     readonly callMs: number;
     readonly overallMs: number;
-    /** A serialized response above this resets the session; also the stdio framing cap. */
     readonly responseBytes: number;
   };
-  /** Handle a call locally: `close` resets this session instead of calling upstream. */
   intercept?(name: string): "close" | undefined;
-  /** Post-success guard; throwing fails the call and resets the session. */
   afterCall?(probe: SessionProbe, result: CallToolResult): Promise<void>;
 }
 
@@ -98,7 +84,6 @@ async function disconnect(session: Session | undefined): Promise<void> {
   }
 }
 
-/** Host startup only: lists the recipe's tools from a short-lived process, then stops it. */
 export async function discoverWork(
   recipe: WorkServerRecipe,
   signal: AbortSignal,
@@ -111,12 +96,6 @@ export async function discoverWork(
   }
 }
 
-/**
- * envd's MCP capability (one envd per WORK): one lazily started session per recipe.
- * Calls are single-flight per server; a concurrent call is rejected, not queued. Any error,
- * cancellation, deadline, oversize or guard failure discards that session, because a
- * cancelled command may still be mutating state.
- */
 export class WorkMcpHost {
   private readonly recipes: ReadonlyMap<string, WorkServerRecipe>;
   private readonly sessions = new Map<string, Session>();
@@ -132,7 +111,6 @@ export class WorkMcpHost {
     if (!recipe) {
       throw new Error(`Unknown WORK MCP server: ${server}`);
     }
-    // The host is not trusted to have checked the allowlist.
     if (!recipe.tools.includes(name)) {
       throw new Error(`${server}: tool not allowed: ${name}`);
     }

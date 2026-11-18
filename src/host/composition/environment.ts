@@ -85,7 +85,6 @@ export interface LoadedEnvironment {
   diagnostics: Diagnostic[];
 }
 
-/** The same host operation for local directories, Docker volumes and Kubernetes PVCs. */
 export async function loadEnvironment(
   options: LoadEnvironmentOptions,
 ): Promise<LoadedEnvironment> {
@@ -94,7 +93,6 @@ export async function loadEnvironment(
     JSON.parse(await readFile(configFile, "utf8")),
     configFile,
   );
-  // Reject collisions across configured and injected sources before any acquisition.
   const aliases = [
     ...config.repositories.map((source) => source.repository),
     ...config.directories.map((source) => source.alias),

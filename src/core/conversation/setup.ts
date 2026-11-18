@@ -13,26 +13,16 @@ import {
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 
-/**
- * Private, versioned data of one installed extension for one conversation, for example the
- * skills assigned to it. Core stores it and checks the owner is installed; only the owner
- * interprets `value`. A binding never selects tools or grants authority.
- */
 export interface Binding {
   readonly owner: string;
   readonly version: number;
   readonly value: JsonValue;
 }
 
-/**
- * Everything one conversation runs with, already resolved. The same shape serves the CHAT
- * assistant and every WORK participant; where it came from (Markdown, code, …) is not core's concern.
- */
 export interface ConversationSetup {
   readonly model: ModelRef;
   readonly thinkingLevel?: ModelThinkingLevel;
   readonly instructions: string;
-  /** Exact tool names this conversation may call; omitted means none. */
   readonly tools?: readonly string[];
   readonly bindings?: readonly Binding[];
 }
@@ -61,8 +51,6 @@ export const setupSchema = z.object({
   bindings: z.array(bindingSchema).optional(),
 });
 
-/** Saved bindings of one conversation. Written with its agent configuration in one commit. */
-/** JSON storage shape of a binding. */
 export interface StoredBinding {
   owner: string;
   version: number;
@@ -77,21 +65,14 @@ export const ConversationBindings = defineDoc<JsonObject>({
   initial: () => ({ bindings: [] }),
 });
 
-/** Tools and extensions a setup is resolved against: the installed native definitions. */
 export interface SetupSurface {
-  /** Native tools a setup may select, by name, with the installed extension that owns each. */
   readonly tools: ReadonlyMap<
     string,
     { readonly tool: ToolRegistration; readonly extension: Extension }
   >;
-  /** Installed extensions by name; binding owners must be among them. */
   readonly extensions: ReadonlyMap<string, Extension>;
 }
 
-/**
- * Check a setup against the installed surface: every tool must be selectable and every
- * binding owner installed. Throws an actionable error; used at admission and recovery.
- */
 export function assertSetupFits(
   label: string,
   setup: ConversationSetup,
@@ -116,11 +97,6 @@ export function assertSetupFits(
   }
 }
 
-/**
- * Configure a conversation from a setup. The selected extensions are the owners of the selected
- * tools and bindings plus any infrastructure the caller adds explicitly (for example WORK protocol
- * tools); nothing is implied by an omitted list.
- */
 export async function applySetup(
   tx: Tx,
   id: ConversationId,
@@ -166,7 +142,6 @@ export async function applySetup(
   );
 }
 
-/** Read one owner's binding of a conversation, from tools and prompt sections. */
 export async function readBinding(
   read: DocumentReader,
   id: ConversationId,

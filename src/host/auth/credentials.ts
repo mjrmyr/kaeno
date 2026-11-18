@@ -31,7 +31,6 @@ const credentialSchema = z.discriminatedUnion("type", [
 const documentSchema = z.object({
   deviceId: z.uuid(),
   credentials: z.record(z.string(), credentialSchema),
-  /** SHA-256 of the seed file this document was last imported from; see importSeed. */
   seed: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -39,7 +38,6 @@ const documentSchema = z.object({
 });
 type AuthDocument = z.infer<typeof documentSchema>;
 
-/** Server-only storage. Never mount this file in an agent execution environment. */
 export class FileCredentialStore implements CredentialStore {
   private readonly path: string;
 
@@ -66,7 +64,6 @@ export class FileCredentialStore implements CredentialStore {
       }
       throw error;
     }
-    // Do not include credential values in validation errors.
     try {
       return documentSchema.parse(JSON.parse(text));
     } catch {
@@ -80,7 +77,6 @@ export class FileCredentialStore implements CredentialStore {
   ): Promise<void> {
     options?.signal?.throwIfAborted();
     await mkdir(dirname(this.path), { recursive: true, mode: 0o700 });
-    // Lock the whole document, including across processes, before refreshing a rotated token.
     const release = await lock(this.path, {
       realpath: false,
       retries: { retries: 50, minTimeout: 20, maxTimeout: 200 },
@@ -111,11 +107,6 @@ export class FileCredentialStore implements CredentialStore {
     }
   }
 
-  /**
-   * Adopt a read-only credential file (for example a mounted Secret) as the live document, once
-   * per distinct seed. Refreshes rotate tokens, so after an import the live file is authoritative:
-   * the same seed is ignored on later starts, and a changed seed (a new login) replaces it.
-   */
   async importSeed(
     seedPath: string,
     options?: AuthOperationOptions,
@@ -125,7 +116,6 @@ export class FileCredentialStore implements CredentialStore {
       signal: options?.signal,
     });
     let seed: AuthDocument;
-    // Do not include credential values in validation errors.
     try {
       seed = documentSchema.parse(JSON.parse(text));
     } catch {

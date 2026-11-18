@@ -35,7 +35,6 @@ import {
 
 const model = { provider: "faux", modelId: "faux-1" };
 const minute = 60_000;
-// Far enough ahead that the scheduler's own real-time ticks never find a due slot.
 const t0 = Date.now() + 10 * 86_400_000;
 function call(name: string, args: JsonObject) {
   return answer([fauxToolCall(name, args)], { stopReason: "toolUse" });
@@ -247,7 +246,6 @@ it("runs a due routine as a ticket once per slot and relays its report to the ro
     ]);
     await settled(core);
 
-    // The finished slot never fires again; the next one does.
     await routines.tick(t0 + 61 * minute);
     expect(await works(core)).toHaveLength(1);
     await routines.tick(t0 + 121 * minute);
@@ -382,7 +380,6 @@ it("a routine Kaeno proposes exists only after the owner approves it", async () 
     expect(proposed).toHaveLength(1);
     expect(await routines.describe(t0)).toEqual([]);
     const [change] = routines.changes();
-    // Reports go back to the thread the owner asked in.
     expect(change).toMatchObject({
       status: "pending",
       action: "create",
@@ -431,7 +428,6 @@ it("refuses a stale update and applies an approved delete", async () => {
       action: "update",
       input: { timeoutMinutes: 30, name: "Brief", instructions: "Summarize" },
     });
-    // The owner edits the routine after Kaeno proposed: the proposal must not overwrite it.
     routines.replace(
       routine.id,
       {

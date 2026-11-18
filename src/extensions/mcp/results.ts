@@ -23,7 +23,6 @@ export class McpError extends Error {
 }
 
 export function redactor(secrets: readonly string[]): (text: string) => string {
-  // Also cover a server echoing just the bearer token, without its scheme.
   const raw = secrets.flatMap((value) => [
     value,
     value.replace(/^Bearer\s+/i, ""),
@@ -42,7 +41,6 @@ export function redactor(secrets: readonly string[]): (text: string) => string {
     );
 }
 
-/** Fixed diagnostics, never upstream SDK errors/headers/URLs/bodies. */
 export function toolError(server: string, kind: McpFailure): Error {
   const detail: Record<McpFailure, string> = {
     timeout: "deadline exceeded; the operation may have partially run",
@@ -57,7 +55,6 @@ export function toolError(server: string, kind: McpFailure): Error {
   return new Error(`${server}: ${kind}: ${detail[kind]}`);
 }
 
-/** Resources, links, audio and blobs are omitted, never dereferenced. */
 export function boundResult(
   raw: unknown,
   redact: (text: string) => string,
@@ -69,7 +66,6 @@ export function boundResult(
   function text(value: string) {
     const buffer = Buffer.from(redact(value));
     const remaining = RESULT_LIMITS.textBytes - bytes;
-    // TextDecoder drops an incomplete final UTF-8 character instead of growing beyond the byte cap.
     const bounded = new TextDecoder("utf-8", { fatal: false }).decode(
       buffer.subarray(0, remaining),
       { stream: true },

@@ -1,4 +1,3 @@
-// Read-side projections and WORK tree authorization. No lifecycle mutations.
 import type { Context, JsonValue } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
@@ -25,7 +24,6 @@ import {
 const LIVE = ["pending", "running", "waiting", "completing"] as const;
 const workInputSchema = z.object({ title: z.string(), agent: z.string() });
 const resultSchema = z.object({ status: z.string() });
-/** Text projection only: task.ts owns whether a response is a final answer. */
 export function assistantText(entry: EntryRecord): string | undefined {
   if (entry.kind !== AssistantEntry.kind) {
     return undefined;
@@ -65,7 +63,6 @@ export async function workConversation(
   return (await tx.scanConversations({ ownerTaskId: record.id }, 1)).items[0]
     ?.id;
 }
-/** Unfinished WORK started by one conversation, or by anyone when no conversation is given. */
 export async function liveWork(
   tx: Tx,
   conversationId?: ConversationId,
@@ -85,7 +82,6 @@ export async function liveWork(
   }
   return ids;
 }
-/** User-facing status from the durable task record alone. */
 function describeWork(
   record: TaskRecord<JsonValue, JsonValue, unknown>,
 ): string {
@@ -149,10 +145,6 @@ async function viewWork(
     status: await refineStatus(harness, record, describeWork(record)),
   };
 }
-/**
- * A waiting checkpoint changes only when supervision next sees an idle point. Until then, a
- * live run is working again and an answered question is about to resume.
- */
 async function refineStatus(
   harness: () => WorkRuntime,
   record: TaskRecord<JsonValue, JsonValue, unknown>,
@@ -190,7 +182,6 @@ export async function inspectWork(
   id: TaskId,
   context: Context,
 ): Promise<WorkDetails> {
-  // Authorization: walk up the tree from the target until the caller's conversation is reached.
   const target = await harness().getTask(id, context);
   let owner = target?.kind === "kaeno.work" ? target.conversationId : undefined;
   for (let level = 0; owner !== caller; level++) {
@@ -219,7 +210,6 @@ export async function inspectWork(
     (tx) => latestAnswer(tx, conversation.id),
     context,
   );
-  // Supervision clears the mailbox when it records the message; the question outlives that.
   const question =
     view.status === "awaiting-reply" && scope?.question?.answered === false
       ? scope.question
@@ -266,7 +256,6 @@ export async function requireChild(
   const conversation = z
     .custom<ConversationId>((value) => typeof value === "number")
     .parse(checkpoint.data.conversation);
-  // A message must never overtake the brief: the conversation is open once the brief was admitted.
   const briefed = await harness().commit(
     (tx) => tx.submissionByRequest(conversation, `work:${id}`),
     context,

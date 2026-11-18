@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-// GitHub content is untrusted. Select fields rather than forwarding raw API bodies.
 const text = z.string().transform((value) => value.slice(0, 4096));
 const nullableText = text.nullable();
 const id = z.number().int().positive();
@@ -125,7 +124,6 @@ export function pageResult<T>(
     items,
     page: page.page,
     perPage: page.perPage,
-    // Array endpoints don't provide totals: a full page may have a next page.
     nextPage: (
       total === undefined
         ? items.length === page.perPage
@@ -137,7 +135,6 @@ export function pageResult<T>(
   };
 }
 
-/** Only GitHub's HTTPS Actions log storage; never a caller-supplied URL. */
 export function logLocation(location: string | null): URL {
   let url: URL;
   try {
@@ -161,7 +158,6 @@ export function logLocation(location: string | null): URL {
   return url;
 }
 
-/** Read at most limit bytes, cancelling the stream rather than buffering the whole log. */
 export async function boundedLog(
   response: Response,
   limit: number,

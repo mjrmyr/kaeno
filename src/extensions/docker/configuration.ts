@@ -20,7 +20,6 @@ const configurationSchema = z
   })
   .strict();
 
-/** Docker owns its file format and constructs its runtime without contacting the daemon. */
 export async function loadDockerConfiguration(
   path: string,
   context: ExecutionConfigurationContext,

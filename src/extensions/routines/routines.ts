@@ -59,7 +59,6 @@ const APPROVAL =
   "Nothing changes until the owner approves this change ID; tell them exactly what you proposed and the ID. They can also reject it.";
 const TICK_MS = 30_000;
 
-/** Long enough to answer "how did it go", short enough for a tool result. */
 const REPORT_CHARS = 2000;
 
 function runOutcome(ticket: Readonly<TicketRecord> | undefined): {
@@ -92,24 +91,15 @@ export interface RoutineView extends Routine {
     ticket: string;
     startedAt: number;
     status: string;
-    /** The run's final report, truncated. */
     report?: string;
   };
   nextRun?: number;
 }
 
-/**
- * Owner-defined scheduled work. Each run is a ticket for the generic worker, started by the host with the
- * owner's standing approval (no router decision), and its report reaches the router, which relays it to the
- * routine's thread. Kaeno lists routines
- * and may propose creating, changing or deleting one; a proposal changes nothing until the owner
- * approves it. Only the scheduler and the owner start runs.
- */
 export class Routines {
   private readonly store: RoutineStore;
   private readonly onReport: (error: unknown) => void;
   private core: Kaeno | undefined;
-  /** Scheduling passes and manual runs, one at a time, so their overlap checks never race. */
   private queue: Promise<unknown> = Promise.resolve();
   constructor(
     store: RoutineStore,
@@ -119,7 +109,6 @@ export class Routines {
     this.onReport = onReport;
   }
 
-  /** The runtime: Kaeno's tools and the scheduler, started once core is open. */
   extension(): KaenoExtension {
     const list = defineTool({
       name: LIST_ROUTINES,
@@ -139,8 +128,6 @@ export class Routines {
         ],
       }),
     });
-    // Proposals mutate, so the router's tool policy demands the owner's message as their basis:
-    // a work or routine report can never propose a routine. The change ID is the tool call.
     const create = defineTool({
       name: CREATE_ROUTINE,
       description: `Propose a new routine. ${APPROVAL}`,
@@ -269,7 +256,6 @@ export class Routines {
     );
   }
 
-  /** `input` is validated here, so API bodies can be passed as received. */
   create(input: unknown, now = Date.now()): Routine {
     return this.store.create(this.validate(input), now);
   }
@@ -286,10 +272,6 @@ export class Routines {
     return this.store.changes();
   }
 
-  /**
-   * Apply a proposed change exactly as proposed. Idempotent: approving it again returns it. An
-   * update or delete of a routine that changed since the proposal is refused, never merged.
-   */
   approve(id: string, now = Date.now()): RoutineChange {
     return this.store.transaction(() => {
       const change = this.change(id);
@@ -314,7 +296,6 @@ export class Routines {
     });
   }
 
-  /** Start a run now, outside the schedule. Refused while the previous run is unfinished. */
   runNow(id: number, now = Date.now()): Promise<string> {
     return this.serially(async () => {
       const routine = this.store.get(id);
@@ -328,7 +309,6 @@ export class Routines {
     });
   }
 
-  /** One scheduling pass; one routine's failure does not stop the others. */
   tick(now: number): Promise<void> {
     return this.serially(async () => {
       for (const routine of this.store.list()) {
@@ -357,7 +337,6 @@ export class Routines {
     }
     const last = this.store.lastRun(routine.id);
     if (last && (await this.isRunning(routine, BACKGROUND_CONTEXT))) {
-      // No overlapping runs; a run past its deadline is cancelled, and the next slot starts fresh.
       if (now - last.startedAt > routine.timeoutMinutes * 60_000) {
         const core = this.attached();
         const works = await core.harness.commit(

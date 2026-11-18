@@ -1,4 +1,3 @@
-// Kubernetes quantities and quota arithmetic are private to this extension.
 import { z } from "zod";
 
 const compute = z.object({ cpu: z.string(), memory: z.string() }).strict();
@@ -25,7 +24,6 @@ export const resourcesSchema = z
   });
 export type Resources = z.infer<typeof resourcesSchema>;
 
-/** Fixed per-pod RuntimeClass overhead, charged by ResourceQuota on top of container resources. */
 export interface Overhead {
   cpu?: string;
   memory?: string;
@@ -36,8 +34,6 @@ export function capacity(
   resources: Resources,
   overhead: Overhead = {},
 ): number {
-  // ResourceQuota charges every sandbox pod its container resources PLUS the
-  // RuntimeClass overhead (e.g. the Kata VM). Without a RuntimeClass the overhead is 0.
   const overheadCpu = requiredQuantity(
     overhead.cpu ?? "0",
     "RuntimeClass overhead cpu",

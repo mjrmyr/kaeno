@@ -108,7 +108,6 @@ it("replays a pending router run with its original assigned skill without a cata
         return fauxAssistantMessage("Read the original reference");
       },
     ]);
-    // No agent factory, no skill catalog, no sources and no WORK. Only the catalog-free native reader.
     const core = await openKaeno({
       history: new DatabaseSync(":memory:"),
       work: {

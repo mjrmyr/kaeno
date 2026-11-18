@@ -1,7 +1,6 @@
 import { workMcpTools, type WorkMcpInstallation } from "../mcp/index.ts";
 import { browserRecipe } from "./recipe.ts";
 
-/** Browser is the first WORK-placed MCP server; its name stays stable for saved databases. */
 export function browserExtension(): Promise<WorkMcpInstallation> {
   return workMcpTools(browserRecipe, {
     extensionName: "kaeno-browser",

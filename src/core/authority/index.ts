@@ -16,12 +16,6 @@ export interface OwnerBasis {
 
 const basisSchema = z.object({ basis: z.string() }).passthrough();
 
-/**
- * Wrap the router's extension tools that change something: each call must name `basis`, the ID of the owner's
- * message asking for it, so a worker report or a candidate event can never change memory or routines. Read-only
- * tools and the router's own tools (which check their triggers themselves) are left as they are. Unlisted read
- * names do not grant authority to any tool added later.
- */
 export function routerToolPolicy(
   owner: OwnerBasis,
   tools: readonly ToolRegistration[],

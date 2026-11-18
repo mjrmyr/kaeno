@@ -60,9 +60,7 @@ export interface Kaeno {
   router: Engine;
   history: History;
   work: Work;
-  /** Authoritative owning ticket, including WORK ancestry, in the caller's transaction. */
   ticketOf(tx: Tx, conversation: ConversationId): Promise<string | undefined>;
-  /** Join a thread to this conversation's ticket in the caller's transaction. False outside a ticket. */
   followThread(
     tx: Tx,
     conversation: ConversationId,
@@ -71,27 +69,19 @@ export interface Kaeno {
   close(): Promise<void>;
 }
 
-/** Runtime integration only. Agent-facing contributions are composed outside core. */
 export interface KaenoExtension {
-  /** Native tools, tasks, sections, hooks and wrappers, fixed before the harness opens. */
   durable: Extension;
-  /** Tools that change nothing. Every other router tool must cite the owner's message asking for it. */
   readOnlyTools?: readonly string[];
-  /** The one native execution-environment provider. */
   environment?: HarnessOptions["env"];
-  /** Boundary check of this extension's saved bindings; runs before anything resumes. */
   validateBinding?(binding: Binding): void;
-  /** Start a listener or reconciler after recovery checks; return its cleanup. */
   start?(
     core: Kaeno,
     signal: AbortSignal,
   ): Promise<void | (() => Promise<void>)>;
 }
 
-/** Outbound transport used by core without knowledge of its implementation. */
 export interface ChannelDelivery {
   channel: string;
-  /** `thread` lets a channel map transport replies back to their application thread. */
   send(
     route: ChannelRoute,
     text: string,
@@ -100,17 +90,14 @@ export interface ChannelDelivery {
   ): Promise<void>;
   typing?(route: ChannelRoute): Promise<void>;
   maxWords?: number;
-  /** A ticket's own topic or reply chain. */
   openThread?(
     route: ChannelRoute,
     title: string,
   ): Promise<{ key: string; route: ChannelRoute } | undefined>;
 }
 
-/** Transport integration, with no agent tools, environments or binding ownership. */
 export interface KaenoChannel {
   delivery?: ChannelDelivery;
-  /** Attach and start after recovery checks, before durable work resumes. */
   start?(
     core: Kaeno,
     signal: AbortSignal,
@@ -130,7 +117,6 @@ export interface OpenKaenoOptions {
   history: DatabaseSync;
   models: HarnessOptions["models"];
   assistant: ConversationSetup;
-  /** The programmatic gate per trigger source for triggers without owner authority; owner triggers and unlisted sources are explicit. */
   sources?: Readonly<Record<string, GateMode>>;
   extensions?: readonly KaenoExtension[];
   channels?: readonly KaenoChannel[];
@@ -161,7 +147,6 @@ function surfaceOf(
   };
 }
 
-/** Saved bindings must belong to installed extensions and pass their owner's validation. */
 async function assertBindingsValid(
   harness: Harness,
   owners: ReadonlyMap<string, KaenoExtension>,
@@ -212,7 +197,6 @@ async function assertBindingsValid(
   }
 }
 
-/** Explicit native composition. Extensions and raw transactions are trusted application code. */
 export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const reference = new HarnessReference();
   const notifier = {
@@ -445,7 +429,6 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
             errors.push(error);
           }
         }
-        // Keep extension and channel clients alive until durable invocations stop.
         try {
           await harness.close(BACKGROUND_CONTEXT);
         } catch (error) {
@@ -506,8 +489,6 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     await engine.open(configureRouter, BACKGROUND_CONTEXT);
 
     if (workEnvironment) {
-      // Cleanup is retried by the timer. An unavailable API or one stale resource
-      // must not prevent durable work from resuming and delivering its reports.
       await work
         .reconcileEnvironment(BACKGROUND_CONTEXT)
         .catch((error: unknown) => {

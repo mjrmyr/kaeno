@@ -58,7 +58,6 @@ export const configurationSchema = z
     quota: dnsName.default("kaeno-sandbox"),
     service: dnsName.default("kaeno-sandbox"),
     serviceAccount: dnsName.default("kaeno-sandbox"),
-    /** Optional RuntimeClass, e.g. Kata Containers for per-pod microVM isolation. */
     runtimeClassName: dnsName.optional(),
     readyTimeoutMs: z.number().int().positive().default(240_000),
     workspace: workspaceSchema,
@@ -68,7 +67,6 @@ export type KubernetesConfiguration = z.input<typeof configurationSchema>;
 export interface KubernetesExtensionOptions extends KubernetesConfiguration {
   readToken(): Promise<string>;
   ca?: string;
-  /** Injectable API transport for tests or owner-supplied authentication/TLS. */
   fetch?: typeof globalThis.fetch;
   createEnvironment(input: {
     url: string;
@@ -89,7 +87,6 @@ const Sandboxes = defineDoc<{
   initial: () => ({ target: "", reservations: [] }),
 });
 
-/** Optional native extension plus the consumer-owned WORK lifecycle. */
 export function kubernetesExtension(options: KubernetesExtensionOptions): {
   extension: KaenoExtension;
   environment: WorkEnvironment;
@@ -138,7 +135,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       service: config.service,
       serviceAccount: config.serviceAccount,
       workspace: config.workspace,
-      // Omitted when unset so identities saved before this option still match.
       ...(config.runtimeClassName === undefined
         ? {}
         : { runtimeClassName: config.runtimeClassName }),
@@ -146,11 +142,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
     this.identity = `kubernetes:${this.target}`;
   }
 
-  /**
-   * Saved reservations name pods under the target they were created with, so the target may
-   * only change once no reservations or retained workspaces remain. The next
-   * `ensure` then adopts the configured target.
-   */
   private assertTarget(state: {
     target: string;
     reservations: readonly unknown[];
@@ -296,8 +287,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       if (existing) {
         assertIdentity(existing, reservation, this.config);
       } else if (reservation.ready) {
-        // Do not replay in-flight execution after pod loss. A PVC preserves files,
-        // but does not make replay of commands safe.
         throw new Error(
           `Kubernetes sandbox ${reservation.pod} disappeared; execution cannot be restored automatically; workspace PVC is retained`,
         );
@@ -343,7 +332,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       await delay(250, undefined, { signal });
     }
     await this.ensureWorkspace(work, runtime, context);
-    // Quota accounting can lag deletion. Bound retries without re-acquiring capacity.
     for (let attempt = 1; attempt <= 5; attempt++) {
       signal?.throwIfAborted();
       const existing = await this.client.pod(reservation.pod, signal);
@@ -482,7 +470,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       }
       own.uid = uid;
     }, context);
-    // Do not wait for Bound: WaitForFirstConsumer storage classes need the Pod first.
   }
 
   suspend(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void> {
@@ -591,7 +578,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       this.assertTarget(state);
     }
     const active = new Set(live.map((work) => Number(work.workId)));
-    // Recheck tasks to avoid deleting a newly admitted work missing from the caller's earlier scan.
     async function unfinished(workId: number): Promise<boolean> {
       if (active.has(workId)) {
         return true;
@@ -629,8 +615,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       for (const pod of await this.client.pods(
         `${SANDBOX_LABEL},${OWNER_LABEL}=${this.config.owner}`,
       )) {
-        // A failed release must not fall through to the orphan path and bypass
-        // its reservation's identity check or deletion confirmation.
         if (
           reserved.has(pod.metadata.name) ||
           pod.metadata.labels[OWNER_LABEL] !== this.config.owner
@@ -646,7 +630,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
           ) {
             continue;
           }
-          // Owner-scoped orphan sweep. Never touch another installation's pods.
           await this.client.remove(pod.metadata.name);
         } catch (error) {
           errors.push(
@@ -675,9 +658,6 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
           }
           const retire =
             !keep.has(own.conversationId) && !(await unfinished(own.holder));
-          // The caller collected retained conversations before our snapshot. A new
-          // ticket can finish in that gap. Require two unretained observations,
-          // and reset the mark whenever an Assignment acquires the workspace.
           if (
             !retire ||
             !workspace.retiring ||
