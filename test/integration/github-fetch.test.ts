@@ -259,7 +259,12 @@ async function fixture(options: { work?: boolean } = {}) {
 it("publishes snapshots with the kaeno bot author and committer identity", async () => {
   const fx = await fixture();
   try {
+    await writeFile(join(fx.path, "shared.txt"), "authored locally\n");
+    await git(fx.path, "add", ".");
+    await git(fx.path, "commit", "-m", "Local authored commit");
+    const local = await git(fx.path, "rev-parse", "HEAD");
     const published = await fx.initialPublish();
+    expect(await git(fx.remote, "rev-parse", `${published.sha}^2`)).toBe(local);
     expect(
       await git(
         fx.remote,
@@ -269,6 +274,98 @@ it("publishes snapshots with the kaeno bot author and committer identity", async
         String(published.sha),
       ),
     ).toBe("kaeno <bot@kaeno.io>\nkaeno <bot@kaeno.io>");
+  } finally {
+    await fx.close();
+  }
+});
+
+it.each([false, true])(
+  "preserves a resolved main merge when its tree matches the accepted head: %s",
+  async (sameTree) => {
+    const fx = await fixture();
+    try {
+      const first = await fx.initialPublish();
+      await fx.call("github_fetch");
+      await git(fx.path, "reset", "--hard", "refs/remotes/kaeno/work");
+      await writeFile(join(fx.path, "shared.txt"), "worker version\n");
+      await git(fx.path, "add", ".");
+      await git(fx.path, "commit", "-m", "Local work");
+      const main = await fx.ownerPush("main", "shared.txt", "main version\n");
+      await git(fx.path, "fetch", fx.remote, "main");
+      await expect(git(fx.path, "merge", "FETCH_HEAD")).rejects.toThrow();
+      await expect(fx.publish()).rejects.toThrow("finish or abort");
+      const resolution = sameTree ? "initial\n" : "resolved together\n";
+      await writeFile(join(fx.path, "shared.txt"), resolution);
+      await git(fx.path, "add", ".");
+      await git(fx.path, "commit", "-m", "Resolve main changes");
+      const merge = await git(fx.path, "rev-parse", "HEAD");
+      const tree = await git(fx.path, "rev-parse", "HEAD^{tree}");
+      const publish = loseNextPublishResponse(fx.transport);
+      await expect(fx.publish()).rejects.toThrow("Lost publish response");
+      const snapshot = publish.mock.calls.at(-1)?.[3];
+      await fx.restart();
+      const result = await fx.publish();
+      expect(result.sha).toBe(snapshot);
+      expect(result.sha).not.toBe(first.sha);
+      const acceptedTree = await git(
+        fx.remote,
+        "rev-parse",
+        `${first.sha}^{tree}`,
+      );
+      expect(tree === acceptedTree).toBe(sameTree);
+      expect(await git(fx.remote, "rev-parse", `${result.sha}^1`)).toBe(
+        first.sha,
+      );
+      expect(await git(fx.remote, "rev-parse", `${result.sha}^2`)).toBe(merge);
+      expect(await git(fx.remote, "merge-base", String(result.sha), main)).toBe(
+        main,
+      );
+      expect(await git(fx.remote, "rev-parse", `${result.sha}^{tree}`)).toBe(
+        tree,
+      );
+      expect(await git(fx.remote, "show", `${result.sha}:shared.txt`)).toBe(
+        resolution.trim(),
+      );
+      expect(await git(fx.path, "rev-parse", "HEAD")).toBe(merge);
+      expect(await git(fx.path, "status", "--porcelain")).toBe("");
+      expect((await fx.publish()).sha).toBe(result.sha);
+    } finally {
+      await fx.close();
+    }
+  },
+);
+
+it("publishes stale local files without adding divergent local history", async () => {
+  const fx = await fixture();
+  try {
+    const first = await fx.initialPublish();
+    await git(fx.path, "add", ".");
+    await git(fx.path, "commit", "-m", "Local commit from stale HEAD");
+    const local = await git(fx.path, "rev-parse", "HEAD");
+    expect((await fx.publish()).sha).toBe(first.sha);
+    await writeFile(join(fx.path, "worker.txt"), "next edit\n");
+    const second = await fx.publish();
+    expect(
+      await git(fx.remote, "show", "-s", "--format=%P", String(second.sha)),
+    ).toBe(first.sha);
+    expect(await git(fx.path, "rev-parse", "HEAD")).toBe(local);
+    expect((await fx.publish()).sha).toBe(second.sha);
+  } finally {
+    await fx.close();
+  }
+});
+
+it("refuses to attach unrelated local history to a publication", async () => {
+  const fx = await fixture();
+  try {
+    const first = await fx.initialPublish();
+    await git(fx.path, "checkout", "--orphan", "unrelated");
+    await git(fx.path, "add", ".");
+    await git(fx.path, "commit", "-m", "Unrelated root");
+    await expect(fx.publish()).rejects.toThrow("GitHub workspace Git failed");
+    expect(await git(fx.remote, "rev-parse", String(first.branch))).toBe(
+      first.sha,
+    );
   } finally {
     await fx.close();
   }
