@@ -204,6 +204,20 @@ export async function snapshotCheckout(
       "GitHub: resolve and stage merge conflicts before publishing",
     );
   }
+  const head = commitSchema.parse(
+    await workspaceGit(env, path, ["rev-parse", "HEAD^{commit}"], context),
+  );
+  const ancestor = await workspaceGit(
+    env,
+    path,
+    ["merge-base", parent, head],
+    context,
+  );
+  const parents = ["-p", parent];
+  const includesLocalHistory = head !== parent && ancestor === parent;
+  if (includesLocalHistory) {
+    parents.push("-p", head);
+  }
   const index = getOrThrow(
     await env.createTempFile({ prefix: "kaeno-github-index-" }, context),
   );
@@ -236,14 +250,14 @@ export async function snapshotCheckout(
       context,
       variables,
     );
-    if (tree === previous) {
+    if (tree === previous && !includesLocalHistory) {
       return parent;
     }
     return commitSchema.parse(
       await workspaceGit(
         env,
         path,
-        ["commit-tree", tree, "-p", parent, "-m", title],
+        ["commit-tree", tree, ...parents, "-m", title],
         context,
         variables,
       ),
