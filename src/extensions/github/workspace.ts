@@ -51,55 +51,43 @@ export async function workspaceGit(
   return output.trim();
 }
 
+const BOT_IDENTITY = { name: "kaeno", email: "bot@kaeno.io" };
+
 export async function installCheckout(
   env: ExecutionEnv,
   path: string,
+  remote: string,
   bundle: Uint8Array,
+  branch: string,
   context: Context,
 ): Promise<void> {
-  if (getOrThrow(await env.exists(path, context))) {
-    return;
-  }
   const staging = `${path}.preparing`;
   getOrThrow(
     await env.remove(staging, { recursive: true, force: true }, context),
   );
   getOrThrow(await env.createDir(staging, { recursive: true }, context));
-  const bundlePath = `${staging}/source.bundle`;
-  getOrThrow(await env.writeFile(bundlePath, bundle, context));
+  for (const args of [
+    ["init", "--quiet"],
+    ["config", "user.name", BOT_IDENTITY.name],
+    ["config", "user.email", BOT_IDENTITY.email],
+    ["remote", "add", "origin", remote],
+  ]) {
+    await workspaceGit(env, staging, args, context);
+  }
+  await importBranches(env, staging, bundle, context);
   await workspaceGit(
     env,
     staging,
-    [
-      "clone",
-      "--quiet",
-      "--no-local",
-      "--branch",
-      "kaeno-base",
-      "--",
-      bundlePath,
-      `${staging}/checkout`,
-    ],
+    ["switch", "--quiet", "-c", branch, `origin/${branch}`],
     context,
   );
-  await workspaceGit(
-    env,
-    `${staging}/checkout`,
-    ["remote", "remove", "origin"],
-    context,
-  );
-  getOrThrow(await env.renameFile(`${staging}/checkout`, path, context));
-  getOrThrow(
-    await env.remove(staging, { recursive: true, force: true }, context),
-  );
+  getOrThrow(await env.renameFile(staging, path, context));
 }
 
-export async function importFetchedBranch(
+export async function importBranches(
   env: ExecutionEnv,
   path: string,
   bundle: Uint8Array,
-  sha: string,
-  previous: string,
   context: Context,
 ): Promise<void> {
   const bundlePath = getOrThrow(
@@ -110,35 +98,14 @@ export async function importFetchedBranch(
     await workspaceGit(
       env,
       path,
-      ["fetch", "--no-tags", "--", bundlePath, "refs/heads/kaeno-base"],
-      context,
-    );
-    const received = await workspaceGit(
-      env,
-      path,
-      ["rev-parse", "FETCH_HEAD^{commit}"],
-      context,
-    );
-    if (received !== sha) {
-      throw new Error(
-        "GitHub: fetched bundle does not match the saved fetch intent",
-      );
-    }
-    const ancestor = await workspaceGit(
-      env,
-      path,
-      ["merge-base", previous, sha],
-      context,
-    );
-    if (ancestor !== previous) {
-      throw new Error(
-        "GitHub: work branch history was rewritten; refusing to adopt it",
-      );
-    }
-    await workspaceGit(
-      env,
-      path,
-      ["update-ref", "refs/remotes/kaeno/work", sha],
+      [
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--",
+        bundlePath,
+        "+refs/heads/*:refs/remotes/origin/*",
+      ],
       context,
     );
   } finally {
@@ -146,133 +113,20 @@ export async function importFetchedBranch(
   }
 }
 
-export async function requireIntegratedHead(
+export async function exportBranch(
   env: ExecutionEnv,
   path: string,
-  sha: string,
+  branch: string,
   context: Context,
-  head = "HEAD",
-): Promise<void> {
-  const ancestor = await workspaceGit(
-    env,
-    path,
-    ["merge-base", sha, head],
-    context,
-  );
-  if (ancestor !== sha) {
-    throw new Error(
-      "GitHub: merge or rebase onto the fetched work branch before publishing",
-    );
-  }
-}
-
-export async function snapshotCheckout(
-  env: ExecutionEnv,
-  path: string,
-  parent: string,
-  title: string,
-  date: string,
-  context: Context,
-): Promise<string> {
-  const unmerged = await workspaceGit(
-    env,
-    path,
-    ["ls-files", "--unmerged"],
-    context,
-  );
-  for (const marker of [
-    "MERGE_HEAD",
-    "rebase-merge",
-    "rebase-apply",
-    "CHERRY_PICK_HEAD",
-    "REVERT_HEAD",
-  ]) {
-    const markerPath = await workspaceGit(
-      env,
-      path,
-      ["rev-parse", "--path-format=absolute", "--git-path", marker],
-      context,
-    );
-    if (getOrThrow(await env.exists(markerPath, context))) {
-      throw new Error(
-        "GitHub: finish or abort the in-progress Git operation before publishing",
-      );
-    }
-  }
-  if (unmerged) {
-    throw new Error(
-      "GitHub: resolve and stage merge conflicts before publishing",
-    );
-  }
-  const head = commitSchema.parse(
-    await workspaceGit(env, path, ["rev-parse", "HEAD^{commit}"], context),
-  );
-  const ancestor = await workspaceGit(
-    env,
-    path,
-    ["merge-base", parent, head],
-    context,
-  );
-  const parents = ["-p", parent];
-  const includesLocalHistory = head !== parent && ancestor === parent;
-  if (includesLocalHistory) {
-    parents.push("-p", head);
-  }
-  const index = getOrThrow(
-    await env.createTempFile({ prefix: "kaeno-github-index-" }, context),
-  );
-  getOrThrow(await env.remove(index, { force: true }, context));
-  const variables = {
-    GIT_INDEX_FILE: index,
-    GIT_AUTHOR_NAME: "kaeno",
-    GIT_AUTHOR_EMAIL: "bot@kaeno.io",
-    GIT_COMMITTER_NAME: "kaeno",
-    GIT_COMMITTER_EMAIL: "bot@kaeno.io",
-    GIT_AUTHOR_DATE: date,
-    GIT_COMMITTER_DATE: date,
-  };
-  try {
-    await workspaceGit(env, path, ["read-tree", parent], context, variables);
+): Promise<{ sha: string; bundle: Uint8Array }> {
+  const sha = commitSchema.parse(
     await workspaceGit(
       env,
       path,
-      ["add", "--all", "--", "."],
+      ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`],
       context,
-      variables,
-    );
-    const tree = commitSchema.parse(
-      await workspaceGit(env, path, ["write-tree"], context, variables),
-    );
-    const previous = await workspaceGit(
-      env,
-      path,
-      ["rev-parse", `${parent}^{tree}`],
-      context,
-      variables,
-    );
-    if (tree === previous && !includesLocalHistory) {
-      return parent;
-    }
-    return commitSchema.parse(
-      await workspaceGit(
-        env,
-        path,
-        ["commit-tree", tree, ...parents, "-m", title],
-        context,
-        variables,
-      ),
-    );
-  } finally {
-    getOrThrow(await env.remove(index, { force: true }, context));
-  }
-}
-
-export async function exportCheckout(
-  env: ExecutionEnv,
-  path: string,
-  sha: string,
-  context: Context,
-): Promise<Uint8Array> {
+    ),
+  );
   const bundlePath = getOrThrow(
     await env.createTempFile({ prefix: "kaeno-github-bundle-" }, context),
   );
@@ -280,13 +134,7 @@ export async function exportCheckout(
     await workspaceGit(
       env,
       path,
-      ["update-ref", "refs/heads/kaeno-export", sha],
-      context,
-    );
-    await workspaceGit(
-      env,
-      path,
-      ["bundle", "create", bundlePath, "refs/heads/kaeno-export"],
+      ["bundle", "create", "--quiet", bundlePath, `refs/heads/${branch}`],
       context,
     );
     const reader = getOrThrow(
@@ -295,9 +143,12 @@ export async function exportCheckout(
     try {
       const info = getOrThrow(await reader.info(context));
       if (info.size > MAX_BUNDLE_BYTES) {
-        throw new Error("GitHub publish exceeds the 100 MiB bundle limit");
+        throw new Error("GitHub push exceeds the 100 MiB bundle limit");
       }
-      return getOrThrow(await reader.read(0, info.size, context));
+      return {
+        sha,
+        bundle: getOrThrow(await reader.read(0, info.size, context)),
+      };
     } finally {
       await reader.close(context);
     }

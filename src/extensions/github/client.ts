@@ -463,33 +463,6 @@ export class GitHubClient {
     return existing;
   }
 
-  async findWorkPull(
-    token: string,
-    repository: GitHubRepository,
-    branch: string,
-    base: string,
-    signal?: AbortSignal,
-    expectedNumber?: number,
-  ): Promise<GitHubPull | undefined> {
-    const existing = await this.lookupWorkPull(
-      token,
-      repository,
-      branch,
-      signal,
-    );
-    if (expectedNumber !== undefined && existing?.number !== expectedNumber) {
-      throw new Error(
-        "GitHub: publication PR identity changed; refusing to update another PR",
-      );
-    }
-    if (existing && (existing.state !== "open" || existing.base.ref !== base)) {
-      throw new Error(
-        "GitHub: existing work PR is closed or has a different base; start new work",
-      );
-    }
-    return existing;
-  }
-
   async workPull(
     token: string,
     repository: GitHubRepository,
@@ -498,16 +471,18 @@ export class GitHubClient {
     title: string,
     body: string,
     signal?: AbortSignal,
-    expectedNumber?: number,
   ): Promise<GitHubPull> {
-    const existing = await this.findWorkPull(
+    const existing = await this.lookupWorkPull(
       token,
       repository,
       branch,
-      base,
       signal,
-      expectedNumber,
     );
+    if (existing && (existing.state !== "open" || existing.base.ref !== base)) {
+      throw new Error(
+        "GitHub: the branch's PR is closed or has a different base; push a new branch",
+      );
+    }
     const pull =
       existing ??
       pullSchema.parse(

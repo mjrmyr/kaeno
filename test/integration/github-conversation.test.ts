@@ -411,7 +411,7 @@ it("host loadGitHub requires the conversation block and returns the real injecte
     expect(composed.webhooks?.source.name).toBe("github");
     expect(
       composed.extension.runtime?.durable.tools?.map((tool) => tool.name),
-    ).toContain("github_publish");
+    ).toContain("github_push");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

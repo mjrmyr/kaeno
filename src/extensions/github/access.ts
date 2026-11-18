@@ -7,8 +7,9 @@ export const GITHUB_EXTENSION = "kaeno-github";
 export const GITHUB_TOOLS = [
   "github_list_repositories",
   "github_checkout",
-  "github_publish",
   "github_fetch",
+  "github_push",
+  "github_pull_request",
   ...GITHUB_READ_TOOLS,
 ] as const;
 
@@ -57,17 +58,22 @@ export function githubPrompt(
   }
   if (selected.includes("github_checkout")) {
     lines.push(
-      "Use github_checkout to prepare a repository in your sandbox. It returns the checkout path and base commit. Edit and test there with your coding tools. Within a ticket it continues the single open publication; use pullRequest to select among parallel PRs or newPublication: true for a separate PR. To continue an unclaimed PR this ticket was asked about on GitHub, select it with pullRequest; its branch is then the ticket's publication. Each worker keeps its own files and accepted head.",
+      "Use github_checkout to clone a repository into your sandbox. Work there with ordinary Git: branch, commit, merge, rebase. Commits use the kaeno identity. Only fetch and push need tools, because credentials stay on the host.",
     );
   }
   if (selected.includes("github_fetch")) {
     lines.push(
-      "Use github_fetch after someone pushes to your published work branch. It imports refs/remotes/kaeno/work without changing files or HEAD. Preserve local edits, then merge or rebase with your coding tools, resolve conflicts, and test. Fetch supersedes any failed publish snapshot, preserving current files. It does not synchronize the PR's base branch.",
+      "Use github_fetch instead of git fetch to update origin/<branch> refs, for example the base branch before merging it or a PR branch someone else pushed to.",
     );
   }
-  if (selected.includes("github_publish")) {
+  if (selected.includes("github_push")) {
     lines.push(
-      "Use github_publish to snapshot local changes, publish a work branch, and create or reuse a ready-for-review PR. Publishing from a ticket automatically follows the returned thread: trusted reviews, comments, CI results and pushes wake the idle worker. Commit locally only if useful; publishing includes uncommitted, non-ignored changes.",
+      "Use github_push instead of git push. New branches must start with kaeno/. You can also push to branches your ticket already pushed and to head branches of open PRs your ticket was asked about. There is no force push.",
+    );
+  }
+  if (selected.includes("github_pull_request")) {
+    lines.push(
+      "Use github_pull_request to open or reuse a ready-for-review PR for a pushed branch. Ticket workers then follow it: reviews, comments, CI results and pushes wake the ticket.",
     );
   }
   if (

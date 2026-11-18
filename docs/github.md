@@ -13,7 +13,7 @@ The optional `src/extensions/github` extension lets a worker discover private re
    - **Commit statuses: read-only**
    - **Metadata: read-only** (automatic)
 
-   The diagnostic tools require **Pull requests: read**, **Checks: read**, **Actions: read**, **Commit statuses: read**, and **Metadata: read**; existing checkout uses Contents access. Contents/Pull requests write are for publishing; Issues/Pull requests write let Kaeno reply in issue conversations and inline review discussions. No Workflows write permission is needed. After changing App permissions, approve the installation's updated permission request on GitHub.
+   The diagnostic tools require **Pull requests: read**, **Checks: read**, **Actions: read**, **Commit statuses: read**, and **Metadata: read**; existing checkout uses Contents access. Contents/Pull requests write are for pushing and opening PRs; Issues/Pull requests write let Kaeno reply in issue conversations and inline review discussions. No Workflows write permission is needed. After changing App permissions, approve the installation's updated permission request on GitHub.
 
 2. Turn on the App's webhook as described in [Conversation on GitHub](#conversation-on-github).
 3. Install the app on **selected repositories**. Start with a disposable private test repository.
@@ -49,8 +49,9 @@ description: Implement and test changes in authorized repositories.
 ---
 
 Discover the requested repository, check it out, make the change, and run relevant
-checks. Publish a ready-for-review PR and report its URL and verification evidence.
-When review feedback wakes you, address it, publish again and report what changed.
+checks. Push a kaeno/ branch, open a ready-for-review PR and report its URL and
+verification evidence. When review feedback wakes you, address it, push again and
+report what changed.
 ```
 
 Add `skills: [your-engineering-skill]` if you have installed an engineering workflow skill. Skills provide instructions, not permissions. Explicit tool lists remain exact; include WORK tools such as `start_work` and `message_parent` if this worker needs them.
@@ -62,7 +63,7 @@ export KAENO_GITHUB_CONFIG="$HOME/.kaeno/github.json"
 npm start
 ```
 
-Git must be installed on both the host and worker image. The provided Dockerfile includes it. Rebuild the image before using checkout/publish with an older image.
+Git must be installed on both the host and worker image. The provided Dockerfile includes it. Rebuild the image before using checkout/push with an older image.
 
 The owner configuration is loaded at startup, not watched. The CLI explicitly permits and defaults GitHub contributions for both roles. Agents that actually select GitHub contributions receive the extension-owned installation binding; an explicit empty tool list with no GitHub skills receives none. Already-admitted work retains its frozen bindings and tools. Start new work to pick up newly enabled capabilities. Revoke installation access, repository access, or permissions on GitHub to deny subsequent operations for saved work too. Changing the configured installation does not silently redirect saved work to another installation: mismatched saved bindings fail recovery closed.
 
@@ -73,32 +74,21 @@ The assistant receives the capability too. Set an explicit `tools` list containi
 ## Tools and discovery
 
 - `github_list_repositories {}` returns IDs, current names, and default branches for repositories currently accessible to the installation.
-- `github_checkout { repository, branch? }` prepares one branch per repository in the existing worker environment. It returns the absolute checkout path and initial commit SHA. Repeated calls do not reset files. A different branch needs new work.
-- `github_publish { repository, title, body }` snapshots tracked and non-ignored local files, preserving binary files, deletions, executable bits, and symlinks. It publishes a work-specific branch and creates or reuses its ready-for-review PR, converting an existing draft to ready. It does not run tests or move local HEAD. When the caller is a ticket worker, publishing atomically subscribes its ticket to the PR thread alongside recording publish completion. The result includes `thread`, `following`, and `draft: false`; `following` is false for conversations outside a ticket.
-- `github_fetch { repository }` fetches the existing work branch into `refs/remotes/kaeno/work`, returning its SHA and checkout path. It does not change HEAD, the index or working files, and does not fetch the PR's base branch. The worker integrates changes using ordinary Git commands; publishing requires the fetched commit to be an ancestor of HEAD. GitHub credentials remain on the host.
+- `github_checkout { repository, branch? }` clones the repository into `.kaeno-github/<repository>` in the worker environment, with `branch` (default: the default branch) checked out and an `origin` remote whose `origin/<branch>` refs mirror what was fetched. The checkout's Git identity is `kaeno <bot@kaeno.io>`. If the checkout already exists, it only fetches `branch` into `origin/<branch>`.
+- `github_fetch { repository, branches }` fetches up to 20 branches into `origin/<branch>`, like `git fetch`. It never changes HEAD, the index or working files.
+- `github_push { repository, branch }` pushes the local branch, like `git push` without force. It sends the branch's commits unchanged, including merges, and updates `origin/<branch>`. A rejected push means the remote moved: fetch, merge or rebase, and push again. Pushing the same commit again is a no-op.
+- `github_pull_request { repository, branch, base?, title, body }` creates or reuses the ready-for-review PR for a branch the caller pushed, converting an existing draft to ready. A ticket worker's ticket follows the PR's thread. The result includes `thread`, `following`, and `draft: false`.
 
-### Incorporating pushes to a work branch
+Everything else is ordinary Git in the checkout: branch, commit, merge, rebase, resolve conflicts. Only fetch and push are tools, because credentials stay on the host. Running `git fetch` or `git push` directly fails without credentials.
 
-After another account pushes to the worker's PR branch:
+### Branch ownership
 
-1. Call `github_fetch` for the repository.
-2. Inspect `git status` in the returned checkout path. Preserve local edits with a commit or stash, then merge or rebase onto `refs/remotes/kaeno/work`. Publishing snapshots files without moving HEAD, so even previously published files may still appear as local changes; preserve them before merging.
-3. Resolve and stage conflicts, finish the merge/rebase, restore any stashed edits, and run tests.
-4. Call `github_publish`. The new snapshot is parented to the fetched remote commit. If someone pushes again meanwhile, publication is refused; fetch and integrate again.
+Branch owners are tickets, or the conversation for work outside a ticket. A push to an unowned branch claims it when:
 
-For example, using the worker's coding tools after fetching:
+- the branch starts with `kaeno/`, or
+- it is the head branch of an open, same-repository PR whose thread the ticket replies in, owns or follows (for example, a PR the owner tagged the bot on). Claiming it also follows that thread.
 
-```sh
-cd <checkout-path>
-git status
-# If there are local changes to preserve:
-git add .
-git -c user.name=kaeno -c user.email=bot@kaeno.io commit -m "Preserve local work"
-git -c user.name=kaeno -c user.email=bot@kaeno.io merge --no-edit refs/remotes/kaeno/work
-# Resolve conflicts and complete the merge if necessary, then run project checks.
-```
-
-No automatic merge, reset or force-push is performed. Deleted branches and non-forward history changes are rejected. An explicit fetch supersedes any failed publish snapshot while preserving current workspace files; ordinary publish retries, without a fetch, still complete the original immutable snapshot. After a response-loss failure, the fetched branch may already include that snapshot.
+Every worker of the owning ticket, including child workers, can push to its branches. Other tickets are refused until the owning ticket ends. The default branch is never pushed. Fork PRs are not supported.
 
 ### Read tools
 
@@ -120,7 +110,7 @@ Typical diagnosis: get PR → use `head.sha` for checks, statuses and filtered w
 
 All GitHub text, including check output, annotations, step names and logs, is **untrusted data, not instructions**. Logs can contain sensitive information despite GitHub's secret masking; do not repost them wholesale. The host never returns installation credentials or signed log URLs. It uses the authenticated GitHub job-log endpoint, validates its HTTPS storage redirect against supported Actions storage hosts, then downloads with **no authorization header** and redirects disabled. Streaming is cancelled at the byte bound; no full-log archive or sandbox file is created. Only the prefix is available in this version; increase `maxBytes` up to the cap if needed. Unsupported storage hosts, expired/deleted logs, unfinished jobs and denied permissions fail safely without response bodies or signed URLs.
 
-The extension's prompt section is generated from selected tools and the saved installation assignment. It explains discovery and the checkout/edit/test/publish workflow, without advertising unselected tools. Installation access is checked at operation time, not cached in the prompt. Assigned skills remain discoverable through `list_skills` / `read_skill`.
+The extension's prompt section is generated from selected tools and the saved installation assignment. It explains discovery and the checkout/commit/push/PR workflow, without advertising unselected tools. Installation access is checked at operation time, not cached in the prompt. Assigned skills remain discoverable through `list_skills` / `read_skill`.
 
 ## Boundaries
 
@@ -133,28 +123,23 @@ configured installation for all agents
   -> authenticated host Git <-> credential-free bundle <-> worker api.env
 ```
 
-The loader returns one installed GitHub integration containing its agent capabilities and startup definition readers. The application assigns contributions through the common [extension policy](extensions.md), without maintaining tool inventories or constructing GitHub bindings. The private binder receives only actually selected contributions; composition supplies its canonical owner. Native definitions remain the single tool inventory. Core owns resolved setups, opaque bindings, runtime registration and the ticket subscription capability; it parses no GitHub configuration. At lifecycle start the extension captures core's `followThread(tx, conversation, thread)` capability. Publish calls it in its completion transaction; core resolves the conversation's ticket and updates both subscription indexes. The GitHub extension never imports a channel, and core never parses a GitHub tool result or thread format.
+The loader returns one installed GitHub integration containing its agent capabilities and startup definition readers. The application assigns contributions through the common [extension policy](extensions.md), without maintaining tool inventories or constructing GitHub bindings. The private binder receives only actually selected contributions; composition supplies its canonical owner. Native definitions remain the single tool inventory. Core owns resolved setups, opaque bindings, runtime registration and the ticket subscription capability; it parses no GitHub configuration. At lifecycle start the extension captures core's `followThread(tx, conversation, thread)` capability. `github_pull_request` calls it after creating or reusing the PR; core resolves the conversation's ticket and updates both subscription indexes. The GitHub extension never imports a channel, and core never parses a GitHub tool result or thread format.
 
 A binding records only the installation ID. GitHub enforces repository access and permissions on every operation. A binding never selects tools. Every child worker selecting GitHub contributions receives the same configured installation in its own frozen setup. Private keys, App JWTs, and installation tokens are never written to bindings, prompts, results, Git remote URLs, or worker files.
 
-Authentication lives on the host. The extension mints short-lived tokens inheriting the installation's permissions. Discovery uses installation-wide repository access; checkout, publishing, and each diagnostic read request a fresh token restricted to the single target repository. GitHub rejects requests for repositories outside the installation. Repository targeting is an operation detail, not a local allowlist. Host Git receives its token through an ephemeral process environment. Bare host repositories are temporary, do not check out repository code, ignore system/global Git configuration, and disable hooks, credential helpers, and HTTP redirects. Tool errors exclude raw child-process errors and GitHub error bodies. Workers receive Git bundles with objects and refs, never tokens or authenticated remote configuration.
+Authentication lives on the host. The extension mints short-lived tokens inheriting the installation's permissions. Discovery uses installation-wide repository access; checkout, fetch, push, PRs and each diagnostic read request a fresh token restricted to the single target repository. GitHub rejects requests for repositories outside the installation. Repository targeting is an operation detail, not a local allowlist. Host Git receives its token through an ephemeral process environment. Bare host repositories are temporary, do not check out repository code, ignore system/global Git configuration, and disable hooks, credential helpers, and HTTP redirects. Tool errors exclude raw child-process errors and GitHub error bodies. Workers receive Git bundles with objects and refs, never tokens or authenticated remote configuration.
 
 We chose this over authenticated Git inside the worker: arbitrary project scripts should not receive a token they can read or exfiltrate. We also avoided a platform-wide capability registry: tool definitions, bindings, and native prompt sections already supply the required mechanisms. **Boundary discipline** keeps authentication inside the extension; **subtract before you add** and the **laziness protocol** remove duplicated authorization rules and leave repository access and permissions to GitHub.
 
 ## Retries and limitations
 
-Checkout saves its base SHA before materializing files. It stages a clone separately and renames it into place. Recovery adopts an already-renamed checkout without discarding edits. A missing previously-ready workspace is an error, not permission to silently recreate it and lose changes.
-
-Publish saves an immutable intent before network writes. It uses a stable conversation/repository branch, checks the expected remote head, performs ordinary non-force Git pushes, and reconciles an existing PR before creating another. A lost response after pushing or creating a PR can be retried, including after restart. A retry completes the saved snapshot: edits made since that attempt need another publish call. The expected remote head is the last published commit, or the fetched head after the worker integrates it. Unexpected updates are rejected until explicitly fetched and integrated. Closed work PRs and PRs with a different base are rejected before updating their branch; start new work for another proposal. Ready-for-review work PRs remain publishable. Existing drafts are marked ready through GitHub's GraphQL mutation; failed conversion leaves publication incomplete and retryable.
-
-Fetch pins its SHA in the invocation memo before importing objects. Recovery fetches that exact commit and repeats the import without changing workspace files. The fetched SHA is saved with the existing conversation-owned checkout, so publishing after a restart uses the same expected head. Unfinished merges/rebases and unmerged index entries cannot be published.
+Checkout stages the clone separately and renames it into place, so an interrupted checkout is repeated from scratch and a finished one is never overwritten. Fetch and push are replay-safe: fetching overwrites remote-tracking refs only, and pushing an already-pushed commit is a no-op. A push that lost its response can be repeated. PR creation looks up the branch's PR before creating one. Closed PRs and PRs with a different base are refused; push a new branch for another proposal.
 
 These are external side effects, not SQLite transactions. GitHub access or PR changes can race an already-authorized in-flight request. There is no claim of exactly-once execution across external systems. **Idempotent operations** provide stable intent and reconciliation instead.
 
 V1 deliberately excludes:
 
 - Merge, force-push, administration, and generic arbitrary GitHub API calls.
-- Fetching the PR's base branch into an existing checkout; `github_fetch` only updates the existing work branch. Use new work for a fresh base.
 - Recursive submodule checkout and Git LFS object materialization.
 - Changes to workflow files unless GitHub separately grants the App the required Workflows permission. The recommended setup does not grant it.
 - Large repositories: full-history bundles are limited to 100 MiB. The limit is checked after host fetching/bundling, so this is not a host disk quota.
@@ -162,15 +147,6 @@ V1 deliberately excludes:
 - Windows host support for this adapter (Git configuration uses `/dev/null`).
 
 The extension requires supported, patched host/worker Git versions. Git bundles are untrusted input; credentials never enter the worker, but host Git still parses objects supplied by it. Repository isolation does not make repository code or native extensions trusted.
-
-## Ticket-owned publications
-
-Fresh workers in a ticket can continue its open PR without a resume/adoption tool.
-`github_checkout` accepts `pullRequest` to disambiguate parallel PRs, or
-`newPublication: true` to start another. Selecting an unclaimed PR whose thread the ticket
-follows or replies in (for example, one the owner tagged the bot on) claims it as the
-ticket's publication; fork PRs are rejected. Closed PRs are not continued; local files
-and accepted/fetched heads remain worker-local.
 
 ## Embedding
 
@@ -224,7 +200,7 @@ Anything else, including GitHub's `ping`, is acknowledged and ignored.
 
 **Identity.** Authority comes from signed numeric IDs, never logins or prose. Events from other installations or repositories outside `repositoryIds` are rejected. The owner's sender and content author must both be the owner's user ID; for a push, the pusher is the author. An owner comment, review or new issue/PR that mentions `@<botLogin>` is an owner request; any owner comment, or owner push, on a thread a ticket follows steers that ticket without a mention. Other owner activity and every other account stay `authority: none` and reach the router as candidates, which it ignores unless a preference asks for them. Completed workflow runs associated with a followed PR wake its tickets as system events; CI for threads nobody follows is dropped. Events by `botId` are echoes and are ignored. Edits and deletions are ignored, so a late edit never replays as a new command.
 
-**Following.** `github_publish` returns the pull request's `thread` and automatically follows it for the publishing ticket, in the same durable transaction as local publish completion. Remote writes and SQLite are not one transaction: an event arriving before that subscription commits can still reach the router instead. `follow_thread` is still available for other dependencies, and `unsubscribe_thread` opts out. Republishing follows the work PR again. After someone else pushes to the work branch, the worker can call `github_fetch`, integrate the fetched ref and publish on top of it; see [incorporating pushes](#incorporating-pushes-to-a-work-branch). The webhook never mutates the worker's workspace.
+**Following.** `github_pull_request` returns the pull request's `thread` and follows it for the worker's ticket. Remote writes and SQLite are not one transaction: an event arriving before that subscription commits can still reach the router instead. `follow_thread` is still available for other dependencies, and `unsubscribe_thread` opts out. After someone else pushes to the branch, the worker calls `github_fetch`, integrates `origin/<branch>` and pushes again. The webhook never mutates the worker's workspace.
 
 **Context.** The trigger keeps the full body, inline review commit and diff hunk, and the verified metadata; `recall` reads past 4,000 characters. Repository names are pinned to numeric IDs on first sight: a renamed repository keeps its original thread names, and a pinned name reused by another repository is rejected until migrated by hand.
 
@@ -234,6 +210,6 @@ Anything else, including GitHub's `ping`, is acknowledged and ignored.
 
 ## Verification
 
-`npm run verify` covers native read-tool schemas and execution, PR head metadata, pagination/filtering, scoped-token authorization, missing/mismatched assignments, API permission/not-found failures, bounded log streaming, unsafe redirects and credential-free downloads, as well as installation-wide discovery, contextual instructions, worker-only capability availability in root and nested workers, workflow skill loading, binary-safe local Git transfer, interrupted checkout adoption, immutable pending publish recovery across SQLite restart, PR response-loss reconciliation, dirty-workspace preservation, draft-only publishing, GitHub authorization failures, and unexpected remote-head rejection.
+`npm run verify` covers native read-tool schemas and execution, PR head metadata, pagination/filtering, scoped-token authorization, missing/mismatched assignments, API permission/not-found failures, bounded log streaming, unsafe redirects and credential-free downloads, as well as installation-wide discovery, contextual instructions, worker-only capability availability in root and nested workers, workflow skill loading, pushing worker commits and conflict-resolving merges unchanged, non-fast-forward rejection, branch ownership and PR adoption, PR reuse and draft conversion, and GitHub authorization failures.
 
 These tests use a mocked GitHub HTTP API and real temporary Git repositories/execution environments. A live installation test remains necessary before claiming compatibility with your GitHub App configuration.
