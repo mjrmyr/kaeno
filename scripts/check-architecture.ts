@@ -43,12 +43,47 @@ function featureOf(path: string): string | undefined {
 function nameOf(feature: string): string {
   return feature.slice(feature.indexOf("/") + 1);
 }
-function report(file: ts.SourceFile, node: ts.Node, message: string): void {
-  const position = file.getLineAndCharacterOfPosition(node.getStart(file));
+function reportAt(file: ts.SourceFile, offset: number, message: string): void {
+  const position = file.getLineAndCharacterOfPosition(offset);
   errors.push(
     `${relative(root, file.fileName)}:${position.line + 1}:${position.character + 1} ${message}`,
   );
 }
+function report(file: ts.SourceFile, node: ts.Node, message: string): void {
+  reportAt(file, node.getStart(file), message);
+}
+const toolDirectives = [
+  "@ts-expect-error",
+  "@ts-ignore",
+  "oxlint-disable",
+  "eslint-disable",
+];
+function isToolDirective(comment: string): boolean {
+  return (
+    comment.startsWith("/// <reference") ||
+    toolDirectives.some((directive) => comment.includes(directive))
+  );
+}
+function commentsIn(file: ts.SourceFile): ts.CommentRange[] {
+  const comments = new Map<number, ts.CommentRange>();
+  function collect(node: ts.Node): void {
+    if (ts.isJSDoc(node)) {
+      return;
+    }
+    for (const range of [
+      ...(ts.getLeadingCommentRanges(file.text, node.pos) ?? []),
+      ...(ts.getTrailingCommentRanges(file.text, node.end) ?? []),
+    ]) {
+      comments.set(range.pos, range);
+    }
+    for (const child of node.getChildren(file)) {
+      collect(child);
+    }
+  }
+  collect(file);
+  return [...comments.values()];
+}
+
 function hasModifier(node: ts.Node, modifier: ts.SyntaxKind): boolean {
   return (
     ts.canHaveModifiers(node) &&
@@ -97,6 +132,29 @@ const coreForbiddenModules = new Set([
   "node:fs/promises",
   "yaml",
 ]);
+const compatibilityPattern =
+  /legacy|backfill|deprecat|backward.?compat|no longer supported|predates?/i;
+const ownerPattern = /\b(?:Kai|mjrmyr|kaimayer)\b/;
+function literalTextOf(node: ts.Node): string | undefined {
+  if (
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateHead(node) ||
+    ts.isTemplateMiddle(node) ||
+    ts.isTemplateTail(node)
+  ) {
+    return node.text;
+  }
+  return undefined;
+}
+function textOf(node: ts.Node): string | undefined {
+  if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+    return node.text;
+  }
+  return literalTextOf(node);
+}
+const maximumFileLines = 800;
+const oversizedFilesToSplit = new Set(["src/core/router/engine.ts"]);
 function isForbiddenDynamicImport(node: ts.Node): boolean {
   return (
     ts.isCallExpression(node) &&
@@ -145,7 +203,36 @@ for (const path of paths) {
     ts.forEachChild(node, collectMocks);
   }
   collectMocks(file);
+  for (const comment of commentsIn(file)) {
+    if (!isToolDirective(file.text.slice(comment.pos, comment.end))) {
+      reportAt(
+        file,
+        comment.pos,
+        "Remove the comment; express intent in names and structure.",
+      );
+    }
+  }
+  const production = layer !== undefined && !path.endsWith(".test.ts");
+  if (
+    production &&
+    !oversizedFilesToSplit.has(relative(root, path)) &&
+    file.getLineAndCharacterOfPosition(file.end).line > maximumFileLines
+  ) {
+    report(file, file, "Split files over 800 lines into focused modules.");
+  }
   function visit(node: ts.Node): void {
+    const text = production ? textOf(node) : undefined;
+    if (text !== undefined && compatibilityPattern.test(text)) {
+      report(
+        file,
+        node,
+        "Compatibility code is not wanted; breaking changes are fine.",
+      );
+    }
+    const literal = production ? literalTextOf(node) : undefined;
+    if (literal !== undefined && ownerPattern.test(literal)) {
+      report(file, node, "Keep personal names and handles out of source.");
+    }
     if (
       ts.isConditionalExpression(node) &&
       (ts.isConditionalExpression(node.whenTrue) ||
