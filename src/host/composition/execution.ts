@@ -8,7 +8,6 @@ import {
 } from "../../extensions/execution/index.ts";
 import type { ExecutionConfiguration } from "./configuration.ts";
 
-/** Resolve a configured name against trusted providers installed by the application. */
 export async function loadExecution(
   config: ExecutionConfiguration,
   databaseFile: string,

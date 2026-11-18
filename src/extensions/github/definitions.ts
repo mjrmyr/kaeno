@@ -17,11 +17,9 @@ const MAX_GIT_BYTES = 256 * 1024 * 1024;
 const MAX_FILES = 10_000;
 const COMMIT = /^[a-f0-9]{40}$/;
 
-/** Native host capabilities only; these are not owner repository configuration. */
 export interface GitHubRepositoryReaderOptions {
   app?: { appId: string; installationId: number; privateKey: string };
   host?: {
-    /** Substitute a local Git repository for HTTPS (e.g. an offline test fixture). */
     repositoryPath?: (repository: string) => string;
     fetch?: typeof globalThis.fetch;
   };
@@ -31,7 +29,6 @@ class ReadFailure extends Error {}
 
 function cancelled(signal?: AbortSignal): void {
   if (signal?.aborted) {
-    // A caller's abort reason is arbitrary and may itself contain credentials.
     throw new ReadFailure("GitHub repository read cancelled");
   }
 }
@@ -124,7 +121,6 @@ async function diskBytes(directory: string): Promise<number> {
   return bytes;
 }
 
-/** No shell, inherited Git settings, stderr diagnostics, or child-process errors escape. */
 async function git(
   directory: string,
   args: readonly string[],
@@ -155,14 +151,11 @@ async function git(
     let monitoring = false;
     function stop(message: string): void {
       failure ??= message;
-      // Git can spawn a remote helper/upload-pack. Stop the entire private group.
       if (process.platform !== "win32" && child.pid) {
         try {
           process.kill(-child.pid, "SIGKILL");
           return;
-        } catch {
-          // A child that already exited may no longer have a process group.
-        }
+        } catch {}
       }
       child.kill("SIGKILL");
     }
@@ -191,9 +184,7 @@ async function git(
             stop("GitHub Git staging exceeds the 256 MiB limit");
           }
         })
-        .catch(() => {
-          // Git may rename/unlink pack files during this best-effort measurement.
-        })
+        .catch(() => {})
         .finally(() => {
           monitoring = false;
         });
@@ -338,14 +329,12 @@ async function cleanup(directory: string): Promise<void> {
   try {
     await rm(directory, { recursive: true, force: true });
   } catch {
-    // Filesystem errors can contain private host paths; never expose them.
     throw new ReadFailure(
       "GitHub temporary metadata cleanup failed; check host storage",
     );
   }
 }
 
-/** Read-only GitHub acquisition; raw objects bypass checkout hooks, filters and archives. */
 export function githubRepositoryReader(
   options: GitHubRepositoryReaderOptions = {},
 ): RepositoryReader {

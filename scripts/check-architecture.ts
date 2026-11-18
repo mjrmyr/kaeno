@@ -15,9 +15,6 @@ const options = ts.parseJsonConfigFileContent(
 const program = ts.createProgram(options.fileNames, options.options);
 const checker = program.getTypeChecker();
 const errors: string[] = [];
-// Layers come from the path: src/<layer>/<feature>/... Core never depends on the other layers;
-// Extensions may use core and each other; channels may use core, never extensions.
-// Only the host connects channels to extensions through consumer-owned capabilities.
 const layers = new Set(["core", "extensions", "channels", "host"]);
 async function filesIn(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -74,7 +71,6 @@ function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
     clause.namedBindings.elements.every((element) => element.isTypeOnly)
   );
 }
-// WORK protocol names are owned by core/work/tools.ts; read them statically so the list is never copied.
 const workToolsFile = resolve(root, "src/core/work/tools.ts");
 const workToolNames = new Set<string>();
 for (const statement of program.getSourceFile(workToolsFile)?.statements ??
@@ -94,7 +90,6 @@ for (const statement of program.getSourceFile(workToolsFile)?.statements ??
   }
 }
 const workDirectory = resolve(root, "src/core/work") + sep;
-// Core never reads files or definition formats: recovery must work with every source deleted.
 const coreForbiddenModules = new Set([
   "fs",
   "fs/promises",

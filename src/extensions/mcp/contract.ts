@@ -34,7 +34,6 @@ export const toolContractSchema = z
   .strict();
 export type ToolContract = z.infer<typeof toolContractSchema>;
 
-/** Full resource identity, never origin-only. Rejections never echo the supplied URL. */
 export function endpointOf(value: string): string {
   let url: URL;
   try {

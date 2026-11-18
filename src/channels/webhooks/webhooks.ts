@@ -10,24 +10,17 @@ import { z } from "zod";
 import type { Tx } from "@earendil-works/pi-durable";
 import type { Kaeno, TriggerDraft } from "../../core/application/index.ts";
 
-/** One event a source reported, in Kaeno's terms. `threads` are scoped to its source. */
 export interface WebhookEvent {
   id: string;
   threads: string[];
   actor: string;
   text: string;
-  /** The threads are finished, for example a merged pull request: their tickets end. */
   closes: boolean;
   context?: unknown;
 }
-/**
- * Verifies that a request really comes from its system and turns it into an event, or into null when the
- * system reported nothing Kaeno acts on.
- */
 export interface WebhookAdapter {
   read(headers: IncomingHttpHeaders, body: Buffer): WebhookEvent | null;
 }
-/** `all`: every verified event is the owner's system. Otherwise only the listed actors are. */
 export type WebhookTrust = "all" | { actors: readonly string[] };
 export interface WebhookSource {
   name: string;
@@ -55,7 +48,6 @@ export const genericEventSchema = z
   })
   .strict();
 
-/** Whether `header` is `sha256=<hex>` of the HMAC-SHA256 of `body` under `secret`, compared in constant time. */
 export function signed(header: unknown, secret: string, body: Buffer): boolean {
   if (typeof header !== "string") {
     return false;
@@ -67,10 +59,6 @@ export function signed(header: unknown, secret: string, body: Buffer): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/**
- * Kaeno's own format for systems the owner runs: a JSON event signed with HMAC-SHA256 of the raw body, sent as
- * `X-Kaeno-Signature-256: sha256=<hex>`.
- */
 export function genericAdapter(secret: string): WebhookAdapter {
   return {
     read(headers, body) {
@@ -107,11 +95,6 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-/**
- * Receives events from the owner's systems at `POST /hooks/<source>`. Each source's adapter verifies the request;
- * the source's trust decides its authority. Thread keys are prefixed with the source's name, so no source can
- * post into another source's or a channel's threads.
- */
 export class WebhookServer {
   readonly server: Server;
   constructor(core: Kaeno, sources: readonly WebhookSource[]) {

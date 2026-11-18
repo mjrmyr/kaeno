@@ -715,8 +715,6 @@ it.each(["Running", "Succeeded", "Failed"])(
     await rig.environment.ensure(work, rig.harness, context);
     rig.server.status(phase);
 
-    // An unfinished task (including one waiting for a reply) keeps its sandbox,
-    // even if envd has exited. Also recheck tasks missing from an earlier scan.
     await rig.environment.reconcile([work], rig.harness, []);
     await rig.environment.reconcile([], rig.harness, []);
     expect(rig.server.pods.has(`owner-work-${work.workId}`)).toBe(true);
@@ -828,7 +826,6 @@ it.each(["api", "identity"])(
       await rig.environment.reconcile([], rig.harness, []);
       expect(rig.server.pods.size).toBe(0);
     } else {
-      // An orphan sweep must not bypass the failed reservation identity check.
       expect(
         rig.server.requests.filter(
           (request) =>
@@ -1050,10 +1047,8 @@ it("refuses adoption and deletion when a deterministic pod has a different ident
 it("runs pods under a configured RuntimeClass and charges its overhead to quota", async () => {
   const rig = await fixture({ runtimeClassName: "kata-qemu" });
   rig.server.runtimeClass("kata-qemu", { cpu: "250m", memory: "160Mi" });
-  // 100m + 250m requests fit twice in 800m; without overhead they would fit eight times.
   rig.server.quota({ "requests.cpu": "800m", pods: "8" });
   expect(await rig.environment.capacity?.(context)).toBe(2);
-  // 1Gi + 160Mi limits fit once in 2Gi.
   rig.server.quota({ "limits.memory": "2Gi" });
   expect(await rig.environment.capacity?.(context)).toBe(1);
   await rig.environment.ensure(await rig.work(), rig.harness, context);
@@ -1131,7 +1126,6 @@ it("adopts a changed target once no sandbox reservations remain", async () => {
   const first = await rig.work();
   await rig.environment.ensure(first, rig.harness, context);
   await rig.environment.release(first, rig.harness);
-  // A restart after all work finished, now with Kata configured.
   const kata = kubernetesExtension({
     ...rig.options,
     runtimeClassName: "kata-qemu",
@@ -1143,7 +1137,6 @@ it("adopts a changed target once no sandbox reservations remain", async () => {
   expect(
     rig.server.pods.get(`owner-work-${second.workId}`)?.spec.runtimeClassName,
   ).toBe("kata-qemu");
-  // The adopted target is now the saved one: the previous configuration is refused.
   await expect(
     rig.environment.reconcile([second], rig.harness, []),
   ).rejects.toThrow("sandbox reservations or workspaces remain");

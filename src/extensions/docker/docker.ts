@@ -45,7 +45,6 @@ interface DockerContainer {
   hostPort?: number;
 }
 
-/** Docker-specific process boundary; kept behind SandboxProvider. */
 export interface DockerEngine {
   inspect(name: string): Promise<DockerContainer | undefined>;
   create(
@@ -59,7 +58,6 @@ export interface DockerEngine {
   managed(): Promise<DockerContainer[]>;
 }
 
-/** Thin Docker Engine CLI adapter. All arguments are passed without a shell. */
 export class DockerCli implements DockerEngine {
   private readonly executable: string;
   constructor(executable = "docker") {
@@ -206,7 +204,6 @@ export class DockerCli implements DockerEngine {
   }
 }
 
-/** Local Docker implementation of the provider contract used by work orchestration. */
 export class DockerSandboxProvider implements SandboxProvider {
   readonly identity: string;
   private readonly engine: DockerEngine;
@@ -226,7 +223,6 @@ export class DockerSandboxProvider implements SandboxProvider {
     engine?: DockerEngine;
     fetch?: typeof globalThis.fetch;
     apiHost?: string;
-    /** Stable owner namespace; separate applications sharing Docker must use distinct values. */
     namespace?: string;
     readyTimeoutMs?: number;
     createEnvironment(input: {
@@ -267,7 +263,6 @@ export class DockerSandboxProvider implements SandboxProvider {
       try {
         await this.engine.create(name, sandbox, options);
       } catch (error) {
-        // Another retry/process may have won the deterministic-name create race.
         container = await this.engine.inspect(name);
         if (!container) {
           throw error;

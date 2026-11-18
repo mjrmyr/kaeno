@@ -51,7 +51,6 @@ export async function workspaceGit(
   return output.trim();
 }
 
-/** Only the extension's staging path is disposable. Never reset an existing checkout. */
 export async function installCheckout(
   env: ExecutionEnv,
   path: string,
@@ -95,7 +94,6 @@ export async function installCheckout(
   );
 }
 
-/** Import objects without changing HEAD, the index or working files. Safe to repeat. */
 export async function importFetchedBranch(
   env: ExecutionEnv,
   path: string,
@@ -148,7 +146,6 @@ export async function importFetchedBranch(
   }
 }
 
-/** A fetched head must be integrated; an accepted fetched parent must also include the shared publication. */
 export async function requireIntegratedHead(
   env: ExecutionEnv,
   path: string,
@@ -169,7 +166,6 @@ export async function requireIntegratedHead(
   }
 }
 
-/** Capture files, not arbitrary local commit history; parent is the accepted remote head. */
 export async function snapshotCheckout(
   env: ExecutionEnv,
   path: string,
@@ -178,7 +174,6 @@ export async function snapshotCheckout(
   date: string,
   context: Context,
 ): Promise<string> {
-  // Snapshotting uses a separate index, so explicitly check the worker's real merge state.
   const unmerged = await workspaceGit(
     env,
     path,
@@ -212,7 +207,6 @@ export async function snapshotCheckout(
   const index = getOrThrow(
     await env.createTempFile({ prefix: "kaeno-github-index-" }, context),
   );
-  // Git expects a missing index or a valid index, not an empty file.
   getOrThrow(await env.remove(index, { force: true }, context));
   const variables = {
     GIT_INDEX_FILE: index,

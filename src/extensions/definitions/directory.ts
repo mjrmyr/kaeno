@@ -4,13 +4,9 @@ import { join } from "node:path";
 import type { Diagnostic } from "./manifest.ts";
 import type { DefinitionOrigin } from "./origin.ts";
 
-/** One `<root>/<directory>/<manifest>` package found by a source. */
 export interface DefinitionPackage {
-  /** Stable source alias; the first part of definition IDs such as `local:reviewer`. */
   readonly source: string;
-  /** Package directory, for diagnostics and package-relative files. */
   readonly directory: string;
-  /** Raw manifest text, parsed by the consuming extension. */
   readonly manifest: string;
   readonly origin?: DefinitionOrigin;
 }
@@ -30,10 +26,6 @@ function missing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-/**
- * Read the manifest file of one package without following links. Returns undefined when the
- * file does not exist.
- */
 async function readManifestBytes(path: string): Promise<Buffer | undefined> {
   let info;
   try {
@@ -78,7 +70,6 @@ async function readManifestBytes(path: string): Promise<Buffer | undefined> {
   }
 }
 
-/** Decode a captured manifest, preserving the existing UTF-8/BOM semantics. */
 export async function readManifestFile(
   path: string,
 ): Promise<string | undefined> {
@@ -88,11 +79,6 @@ export async function readManifestFile(
     : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
-/**
- * Packages in the immediate subdirectories of `root`, each with its own manifest. A missing root
- * is an empty source. Links, oversized manifests and unreadable entries become diagnostics.
- * Local and external directories use the same source; only their alias differs.
- */
 export function directorySource(alias: string, root: string): DefinitionSource {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(alias)) {
     throw new Error(`Invalid definition source alias "${alias}"`);

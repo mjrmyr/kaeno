@@ -10,7 +10,6 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Stored } from "../durable/index.ts";
 
-/** Where a thread's messages go. `replyTo` anchors a reply chain on channels that have one. */
 export interface ChannelRoute {
   channel: string;
   address: string;
@@ -27,7 +26,6 @@ export interface Notifier {
 }
 export interface Reply {
   id: number;
-  /** The request it answers: the source's request ID for a direct reply, otherwise its own key. */
   requestId: string;
   text: string;
   at: number;
@@ -68,7 +66,6 @@ export interface ReplyPage {
   truncated: boolean;
 }
 
-/** Admit a send in the caller's commit. A replayed request ID finds its delivery. */
 export async function admitDelivery(
   tx: Tx,
   Delivery: DeliveryTask,

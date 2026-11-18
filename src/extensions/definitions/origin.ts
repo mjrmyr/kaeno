@@ -6,7 +6,6 @@ const contentHash = z.string().regex(/^[a-f0-9]{64}$/);
 export const definitionOriginSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("repository"),
-    // Historical saved bindings predate named readers; new snapshots always include it.
     provider: z.string().min(1).optional(),
     repository: z.string().min(1),
     ref: z.string().min(1),
@@ -28,7 +27,6 @@ const valueSchema = z.object({
   origin: definitionOriginSchema,
 });
 
-/** Audit data only: saved work never consults a live source or current commit. */
 export function definitionOriginsExtension(): KaenoExtension {
   return {
     durable: defineExtension({ name: OWNER }),

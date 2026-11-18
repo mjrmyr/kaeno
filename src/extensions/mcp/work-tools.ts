@@ -5,16 +5,10 @@ import { discoverWork, type WorkServerRecipe } from "./work.ts";
 
 export interface WorkMcpInstallation {
   extension: AgentExtension;
-  /** Worker defaults: tools that loaded. The worker ceiling is the whole extension. */
   live: { tools: string[] };
   diagnostics: string[];
 }
 
-/**
- * Registers a WORK-placed server. Discovery lists tools from a short-lived local process
- * (Playwright does not launch Chromium for that); every call runs in the WORK sandbox. A
- * failed discovery logs a diagnostic and registers placeholders, like a host server.
- */
 export async function workMcpTools(
   recipe: WorkServerRecipe,
   options: { extensionName?: string; guidance?: string } = {},

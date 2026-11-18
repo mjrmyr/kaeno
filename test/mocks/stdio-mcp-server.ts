@@ -1,4 +1,3 @@
-/** A stateful stdio MCP server for WORK MCP tests. */
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {

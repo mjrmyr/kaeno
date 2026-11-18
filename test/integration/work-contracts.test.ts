@@ -193,7 +193,6 @@ it("keeps two real question/reply cycles live and reports only the final answer"
         (report) => report.state,
       ),
     ).toEqual(["waiting", "waiting", "ready"]);
-    // Release is best-effort after the terminal commit.
     await vi.waitFor(() => expect(released).toEqual([workId]));
     for (const ordinal of [1, 2, "final"]) {
       const reportCommits = commits.mock.calls.filter(([writes]) =>
@@ -301,7 +300,6 @@ it("reopens an awaiting-reply SQLite checkpoint without repeating the brief or q
     expect((await works(core))[0]?.state).toMatchObject({
       outcome: { result: { text: "RECOVERED FINAL" } },
     });
-    // Release is best-effort after the terminal commit.
     await vi.waitFor(() => expect(released).toEqual([workId]));
   } finally {
     await core.close();
@@ -371,7 +369,6 @@ it.each([false, true])(
           ? "Work failed: newest-response-failed"
           : "NEWEST VERIFIED ANSWER",
       });
-      // Release is best-effort after the terminal commit.
       await vi.waitFor(() => expect(released).toEqual([record.id]));
     } finally {
       await core.close();
@@ -443,7 +440,6 @@ it("waits for a live child, then cancels the subtree and releases both", async (
       status: "terminal",
       outcome: { status: "aborted" },
     });
-    // Release is best-effort after each terminal commit, so assert membership, not order.
     await vi.waitFor(() =>
       expect([...released].sort()).toEqual([child.id, parent.id].sort()),
     );
@@ -536,7 +532,6 @@ it("holds an owner's message until the brief is admitted, then accepts a reply a
     expect(workerInputs[0]).not.toContain("EARLY MESSAGE");
     expect(workerInputs[1]).toContain("EARLY MESSAGE");
     expect(workerInputs[2]).toContain("ADMITTED REPLY");
-    // Release is best-effort after the terminal commit.
     await vi.waitFor(() => expect(released).toEqual([record.id]));
   } finally {
     allowBrief.resolve();

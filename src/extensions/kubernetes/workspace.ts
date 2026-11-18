@@ -2,7 +2,6 @@ import { z } from "zod";
 import type { PersistentVolumeClaim } from "./client.ts";
 import { OWNER_LABEL } from "./pod.ts";
 
-/** Storage belongs to a conversation; execution pods and tokens belong to Assignments. */
 export interface Workspace {
   conversationId: number;
   claim: string;

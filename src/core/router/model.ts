@@ -6,32 +6,18 @@ import {
 import type { Stored } from "../durable/index.ts";
 import type { ChannelRoute } from "../outbox/index.ts";
 
-/**
- * `owner` comes from the owner's own message or an owner-approved routine; nothing else may mutate. `system` is a
- * source's verified verdict that one of the owner's systems sent the event: it may reach and wake a worker, but
- * grants nothing. `none` never reaches a worker.
- */
 export type Authority = "owner" | "system" | "none";
-/**
- * The programmatic gate's answer per source (Fast Path filtering): `explicit` requests always reach the router,
- * `candidate` events reach it only to be judged against written policies, `ignore` is recorded and dropped.
- */
 export type GateMode = "explicit" | "candidate" | "ignore";
 
 export interface TriggerDraft {
-  /** Source-scoped idempotency key, for example `telegram:<update_id>`. */
   key: string;
   source: string;
-  /** Thread keys this event belongs to; the first is primary. */
   threads: string[];
   actor: string;
   authority: Authority;
   content: UserInput;
-  /** Where a direct reply goes, including the message it answers. */
   route?: ChannelRoute;
-  /** A client's request ID, echoed on the direct reply so a waiting client can find it. */
   requestId?: string;
-  /** A short quote of the message this one replies to. */
   quote?: string;
 }
 export type DispositionKind =
@@ -96,12 +82,10 @@ export interface TicketRecord {
     workId: number;
     startedAt: number;
     endedAt?: number;
-    /** Started by system events alone, with nothing from the owner since: it may end quietly. */
     system?: boolean;
   }[];
   pending: TicketInput[];
   owed: { trigger: string; steer?: string }[];
-  /** Wakes by system events since the owner's last input. */
   systemWakes: number;
   reports: TicketReport[];
   ended?: { at: number; by: "owner" | "worker" | "host"; reason: string };

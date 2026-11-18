@@ -2,13 +2,11 @@ import type { JsonValue } from "@earendil-works/chord";
 import { parseDocument } from "yaml";
 import { z } from "zod";
 
-/** A problem with one definition, reported instead of silently skipping it. */
 export interface Diagnostic {
   readonly location: string;
   readonly message: string;
 }
 
-/** A Markdown manifest split into YAML frontmatter and body. Frontmatter is data only. */
 export interface Manifest {
   readonly metadata: Readonly<Record<string, JsonValue>>;
   readonly body: string;
@@ -26,10 +24,6 @@ const jsonValue: z.ZodType<JsonValue> = z.lazy(() =>
   ]),
 );
 
-/**
- * Parse `---\nyaml\n---\nbody`. No aliases, no custom tags, duplicate keys rejected, and only
- * JSON values accepted, so frontmatter cannot execute or reference anything.
- */
 export function parseManifest(text: string, location: string): Manifest {
   const match = FRONTMATTER.exec(text);
   if (!match) {
@@ -62,7 +56,6 @@ export function parseManifest(text: string, location: string): Manifest {
   return { metadata: metadata.data, body: text.slice(match[0].length).trim() };
 }
 
-/** Required nonempty discovery metadata for skills. */
 export function discoveryMetadata(
   manifest: Manifest,
   location: string,

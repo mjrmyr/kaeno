@@ -88,7 +88,6 @@ async function assertNoMetadata(root: string): Promise<void> {
   ).toEqual([]);
 }
 
-/** Host-only executable shim: forwards to real Git, or deterministically exercises failure/abort. */
 async function auditGit(
   root: string,
   mode:
@@ -331,7 +330,6 @@ it.each(["symlink", "submodule", "unsafe-path", "lfs"] as const)(
         host: { repositoryPath: () => repository },
       }).read({ repository: "owner/repo", ref: "HEAD" }, destination),
     ).rejects.toThrow(/reject|unsafe|LFS/);
-    // The cache owns failed private export disposal; no unsafe entry or metadata is exported.
     expect(
       (await readdir(destination)).every((name) => name === "AGENT.md"),
     ).toBe(true);
@@ -607,7 +605,6 @@ it("cancels in-flight Git, redacts arbitrary abort reasons, and cleans temporary
     destination,
     controller.signal,
   );
-  // Attach rejection handling before triggering the cancellation.
   const outcome = operation.then(
     () => ({ error: undefined }),
     (error: unknown) => ({ error }),

@@ -83,7 +83,6 @@ function engineStub(): SandboxEngine & {
   };
 }
 
-/** envd answers only while its fake VM runs it. */
 function envdFetch(engine: ReturnType<typeof engineStub>) {
   return vi.fn<typeof fetch>(async () =>
     [...engine.vms.values()].some((vm) => vm.running && vm.envd)

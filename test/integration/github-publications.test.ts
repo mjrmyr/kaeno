@@ -49,9 +49,6 @@ async function git(path: string, ...args: string[]) {
   return result.stdout.trim();
 }
 
-// Invoke native tools against real durable conversation documents and isolated
-// execution environments. Scheduling/ancestry is covered by ticket-ownership
-// and github-fetch; this seam isolates publication ownership from model timing.
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-publications-"));
   const remote = join(directory, "remote.git");
@@ -181,8 +178,6 @@ async function fixture() {
       },
     ],
   });
-  // No router ticket fixture is required to test the extension's subscription
-  // boundary; core ancestry/follow behavior has its own tests.
   const follow = vi.fn<typeof core.followThread>(async () => true);
   core.followThread = follow;
   await extension.runtime.start?.(core, new AbortController().signal);

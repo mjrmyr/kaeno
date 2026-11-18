@@ -12,7 +12,6 @@ import {
   MicrosandboxSandboxProvider,
 } from "../src/extensions/microsandbox/index.ts";
 
-// Real-runtime test: mutate only the randomly namespaced VM created by this script.
 const namespace = `smoke-${randomBytes(6).toString("hex")}`;
 const name = `kaeno-work-${namespace}-work-recovery`;
 const sandbox: SandboxIdentity = {

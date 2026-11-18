@@ -2,41 +2,33 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { scheduleSchema } from "./schedule.ts";
 
-/** What the owner writes. Kaeno itself can list routines but never create or change them. */
 export const routineInputSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
-    /** The brief each run starts with. */
     instructions: z.string().trim().min(1).max(64_000),
     schedule: scheduleSchema,
-    /** Kaeno thread that receives each run's report. */
     thread: z
       .string()
       .regex(/^[A-Za-z0-9:_.-]{1,200}$/)
       .default("routines"),
-    /** A run still unfinished after this long is cancelled. */
     timeoutMinutes: z.number().int().min(1).max(1440).default(60),
     enabled: z.boolean().default(true),
   })
   .strict();
 export type RoutineInput = z.input<typeof routineInputSchema>;
-/** Validated routine fields, with defaults applied. */
 export type RoutineFields = z.output<typeof routineInputSchema>;
 export interface Routine extends RoutineFields {
   id: number;
-  /** Creation or last change; scheduling never fires slots from before it. */
   updatedAt: number;
 }
 export interface RoutineRun {
   routineId: number;
-  /** The scheduled instant it ran for; null for a manual run. */
   slot: number | null;
   ticket: string;
   startedAt: number;
 }
 
 const fieldsSchema = routineInputSchema.required();
-/** What Kaeno asked for. Update and delete name the routine version they were proposed against. */
 const proposalSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("create"), input: fieldsSchema }),
   z.object({
@@ -52,13 +44,11 @@ const proposalSchema = z.discriminatedUnion("action", [
   }),
 ]);
 export type RoutineProposal = z.infer<typeof proposalSchema>;
-/** A change Kaeno proposed; it is applied only when the owner approves it. */
 export type RoutineChange = RoutineProposal & {
   id: string;
   status: "pending" | "approved" | "rejected";
   createdAt: number;
   decidedAt?: number;
-  /** The routine an approved change created, changed or deleted. */
   result?: number;
 };
 const changeRow = z.object({
@@ -121,7 +111,6 @@ function runOf(row: unknown): RoutineRun {
   };
 }
 
-/** Routines and their run history in Kaeno's own database. Run status lives in durable WORK. */
 export class RoutineStore {
   private readonly database: DatabaseSync;
   constructor(database: DatabaseSync) {
@@ -155,7 +144,6 @@ export class RoutineStore {
   }
 
   private depth = 0;
-  /** Run `body` atomically; nested calls join the outer transaction. */
   transaction<T>(body: () => T): T {
     if (this.depth > 0) {
       return body();
@@ -218,7 +206,6 @@ export class RoutineStore {
     });
   }
 
-  /** Idempotent: proposing under an existing ID keeps the first proposal. */
   propose(id: string, proposal: RoutineProposal, now: number): RoutineChange {
     this.database
       .prepare(
@@ -285,7 +272,6 @@ export class RoutineStore {
     return slot ?? undefined;
   }
 
-  /** Idempotent: recording the same scheduled slot twice keeps the first record. */
   recordRun(run: RoutineRun): void {
     this.database
       .prepare(

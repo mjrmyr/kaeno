@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
-/** 1 = Monday … 7 = Sunday (ISO). */
 const weekday = z.number().int().min(1).max(7);
 
 export const scheduleSchema = z.union([
@@ -14,7 +13,6 @@ export const scheduleSchema = z.union([
     })
     .strict(),
 ]);
-/** `every`: minutes. `at`: wall-clock time in `timeZone`, on `days` (default every day). */
 export type Schedule = z.infer<typeof scheduleSchema>;
 
 function isTimeZone(zone: string): boolean {
@@ -26,7 +24,6 @@ function isTimeZone(zone: string): boolean {
   }
 }
 
-/** Wall-clock fields of an instant in a zone. */
 function wallClock(
   instant: number,
   timeZone: string,
@@ -64,10 +61,6 @@ function offsetAt(instant: number, timeZone: string): number {
   return asUtc - Math.floor(instant / 60_000) * 60_000;
 }
 
-/**
- * The instant a wall-clock time occurs in a zone. A time skipped by a DST jump resolves to the
- * instant after the jump; a repeated time resolves to its first occurrence.
- */
 function instantOf(
   date: { year: number; month: number; day: number },
   hour: number,
@@ -75,7 +68,6 @@ function instantOf(
   timeZone: string,
 ): number {
   const wall = Date.UTC(date.year, date.month - 1, date.day, hour, minute);
-  // A zone's offset changes at most once around a given day: try the offsets before and after.
   const candidates = [
     wall - offsetAt(wall - 43_200_000, timeZone),
     wall - offsetAt(wall + 43_200_000, timeZone),
@@ -87,10 +79,6 @@ function instantOf(
   return exact.length > 0 ? Math.min(...exact) : Math.max(...candidates);
 }
 
-/**
- * The most recent due instant in (after, now], or undefined. Only the latest slot is returned, so
- * a host that was down fires one catch-up run, not one per missed slot.
- */
 export function latestSlot(
   schedule: Schedule,
   after: number,
@@ -103,7 +91,6 @@ export function latestSlot(
   }
   const [hour, minute] = schedule.at.split(":").map(Number);
   const today = wallClock(now, schedule.timeZone);
-  // Walk back over a week of local dates; the first due one is the latest.
   for (let back = 0; back <= 7; back++) {
     const date = new Date(Date.UTC(today.year, today.month - 1, today.day));
     date.setUTCDate(date.getUTCDate() - back);
@@ -128,7 +115,6 @@ export function latestSlot(
   return undefined;
 }
 
-/** The next due instant after `now`, for display. */
 export function nextSlot(
   schedule: Schedule,
   anchor: number,
@@ -138,7 +124,6 @@ export function nextSlot(
     const period = schedule.every * 60_000;
     return anchor + (Math.floor((now - anchor) / period) + 1) * period;
   }
-  // The next slot is the latest one due within the coming eight days.
   for (let ahead = 1; ahead <= 8; ahead++) {
     const slot = latestSlot(schedule, now, now + ahead * 86_400_000);
     if (slot !== undefined) {

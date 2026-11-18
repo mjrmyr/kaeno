@@ -22,8 +22,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertRecoveryCompatible } from "../../src/core/durable/index.ts";
 
-// Native MemoryStorage has a terminal close. Keep its lifetime outside the
-// individual Harness instances so the same persisted records can be reopened.
 class ReopenableMemoryStorage extends MemoryStorage {
   override async close(_context: Context): Promise<void> {}
   async dispose(): Promise<void> {
@@ -245,7 +243,6 @@ describe.each(["memory", "sqlite"] as const)(
             }),
           context,
         );
-        // Removal-only references need no installed implementation.
         await saveAgent(first, {
           extensions: { add: ["example"], remove: ["retired"] },
           tools: { remove: ["retired_tool"] },
@@ -336,7 +333,6 @@ describe.each(["memory", "sqlite"] as const)(
           assertRecoveryCompatible(harness, registry, context, settings),
         ).resolves.toBeUndefined();
         const id = await saveAgent(harness, { tools: [tool.name] });
-        // Installed extensions are the default only when no override is supplied.
         await expect(
           assertRecoveryCompatible(harness, registry, context),
         ).resolves.toBeUndefined();

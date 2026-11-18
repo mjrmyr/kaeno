@@ -87,7 +87,6 @@ async function main(): Promise<void> {
     );
     console.log(`OpenAI subscription credentials saved to ${path}`);
   } catch {
-    // Provider errors may contain token-response bodies. Do not print them.
     throw new Error(
       "OpenAI login failed or was cancelled. Check the browser authorization and that port 1455 is free, then retry.",
     );

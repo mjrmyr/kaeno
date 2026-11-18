@@ -11,7 +11,6 @@ import type {
 } from "../../extensions/contributions/index.ts";
 import { SkillCatalog, skillBinder } from "../../extensions/skills/index.ts";
 
-/** An extension means all its native tools and skill packages. Named selectors restrict policy. */
 export type ContributionSelector =
   | InstalledExtension
   | { readonly tools: readonly string[]; readonly skills?: readonly string[] }
@@ -48,7 +47,6 @@ interface ResolvedExtensions {
 }
 const privateBindingSchema = bindingSchema.omit({ owner: true }).strict();
 
-/** One composition-local ownership view; it neither defines nor executes tools. */
 export function resolveExtensions(options: {
   extensions: readonly InstalledExtension[];
   standard: readonly KaenoExtension[];

@@ -43,7 +43,6 @@ export function githubReadTools(
     context: Context,
     id: number,
   ): Promise<{ token: string; repo: GitHubRepository }> {
-    // Mint a fresh single-repository installation token for EVERY read, including logs.
     const token = await tokenFor(api, context, id);
     return {
       token,

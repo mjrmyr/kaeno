@@ -1,4 +1,3 @@
-/** Capabilities supplied by the host. No transport or persistence types cross this boundary. */
 export interface MemoryQuery {
   kind?: "preference" | "memory";
   cursor?: string;

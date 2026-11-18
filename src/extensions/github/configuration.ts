@@ -47,7 +47,6 @@ export type ConfiguredGitHub = AgentExtension & {
   conversation: GitHubConversationConfiguration;
 };
 
-/** Optional owner-controlled CLI composition. No core or Markdown GitHub configuration. */
 export async function loadGitHubConfiguration(
   path: string,
 ): Promise<ConfiguredGitHub> {

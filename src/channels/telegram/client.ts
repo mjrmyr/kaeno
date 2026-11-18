@@ -9,7 +9,6 @@ const updateSchema = z.object({
   message: z
     .object({
       message_id: z.number().int().positive().safe(),
-      /** Set for messages in a topic, including topics of a private chat with the bot. */
       message_thread_id: z.number().int().positive().safe().optional(),
       is_topic_message: z.boolean().optional(),
       reply_to_message: z
@@ -36,19 +35,16 @@ export type TelegramUpdate = z.infer<typeof updateSchema>;
 const sentSchema = z.object({ message_id: z.number().int().positive().safe() });
 export interface SendOptions {
   threadId?: number;
-  /** The message this one answers; sent anyway if it is gone. */
   replyTo?: number;
 }
 export interface TelegramTransport {
   fetchUpdates(offset: number, signal: AbortSignal): Promise<TelegramUpdate[]>;
-  /** Returns the IDs of the messages sent, one per chunk. */
   sendMessage(
     chatId: number,
     text: string,
     options?: SendOptions,
   ): Promise<number[]>;
   sendTypingIndicator(chatId: number, threadId?: number): Promise<void>;
-  /** A new topic in the chat; private chats need the bot's threaded mode. Returns its thread ID. */
   createTopic(chatId: number, name: string): Promise<number>;
   download(fileId: string): Promise<Uint8Array<ArrayBuffer>>;
 }
@@ -61,7 +57,6 @@ export class TelegramApiError extends Error {
   }
 }
 
-/** Telegram's token stays on the host. No webhook or public listener is needed. */
 export class TelegramClient implements TelegramTransport {
   private readonly token: string;
   private readonly fetch: typeof globalThis.fetch;
@@ -104,7 +99,6 @@ export class TelegramClient implements TelegramTransport {
       if (error instanceof TelegramApiError) {
         throw error;
       }
-      // Fetch errors can contain the request URL, which embeds the bot token.
       const message = error instanceof Error ? error.message : "Request failed";
       throw new Error(
         `Telegram ${method}: ${message.replaceAll(this.token, "[redacted]")}`,
@@ -130,7 +124,6 @@ export class TelegramClient implements TelegramTransport {
     text: string,
     options: SendOptions = {},
   ): Promise<number[]> {
-    // Leave room below Telegram's 4096-character limit; never split a surrogate pair.
     const characters = Array.from(text || "…");
     const ids: number[] = [];
     for (let index = 0; index < characters.length; index += 2000) {
