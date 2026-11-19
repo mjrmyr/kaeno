@@ -112,7 +112,7 @@ Native extensions are trusted process code, fixed before the harness opens. Ther
 
 ## Private repository work
 
-The optional [GitHub App extension](docs/github.md) gives all agents installation-wide repository discovery, credential-free sandbox checkout, and ready-for-review PR publishing, and makes GitHub a conversation channel: verified owner mentions request work, review comments steer it, and Kaeno replies in the exact issue or review discussion. Configure `KAENO_GITHUB_CONFIG` with an owner-controlled App/installation file; GitHub tools become worker defaults through host role policy; no GitHub credentials are needed when the extension is disabled. GitHub controls repository access and permissions, with no duplicated per-agent policies. Other platforms can supply independent extensions through the same tool/binding/prompt-section composition.
+The optional [GitHub App extension](docs/github.md) gives all agents installation-wide repository discovery, credential-free sandbox checkout with host-mediated fetch and push, and ready-for-review PRs, and makes GitHub a conversation channel: verified owner mentions request work, review comments steer it, and Kaeno replies in the exact issue or review discussion. Configure `KAENO_GITHUB_CONFIG` with an owner-controlled App/installation file; GitHub tools become worker defaults through host role policy; no GitHub credentials are needed when the extension is disabled. GitHub controls repository access and permissions, with no duplicated per-agent policies. Other platforms can supply independent extensions through the same tool/binding/prompt-section composition.
 
 ## Data directory
 
@@ -161,4 +161,4 @@ Set `KAENO_MCP_CONFIG` to an owner-controlled config; Kaeno discovers the allowl
 tools at startup. [Setup, security boundaries and phase-1 limitations](docs/mcp.md)
 cover host Streamable HTTP tools (`none`/header-file authentication) and code-declared WORK MCP
 servers that run inside each sandbox, like Browser. OAuth is not implemented. GitHub credentials
-and publishing remain native.
+and pushing remain native.

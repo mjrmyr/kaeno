@@ -179,7 +179,7 @@ it.each([{ state: "closed" }, { base: { ref: "other" } }])(
         "Changes",
         "Tested",
       ),
-    ).rejects.toThrow("existing work PR");
+    ).rejects.toThrow("closed or has a different base");
     expect(fetch).toHaveBeenCalledTimes(1);
   },
 );
