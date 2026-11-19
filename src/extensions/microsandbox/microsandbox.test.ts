@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { MicrosandboxSandboxProvider, type SandboxEngine } from "./index.ts";
 import type { SandboxIdentity, SandboxOptions } from "../execution/index.ts";
+import { sandboxProviderContract } from "../../../test/mocks/sandbox-provider-contract.ts";
 
 const sandbox: SandboxIdentity = {
   id: "work-42",
@@ -90,6 +91,20 @@ function envdFetch(engine: ReturnType<typeof engineStub>) {
       : Promise.reject(new TypeError("fetch failed")),
   );
 }
+
+sandboxProviderContract(sandbox, options, () => {
+  const engine = engineStub();
+  return {
+    provider: new MicrosandboxSandboxProvider({
+      engine,
+      fetch: envdFetch(engine),
+      readyTimeoutMs: 500,
+      createEnvironment: ({ cwd }) => new NodeExecutionEnv({ cwd }),
+    }),
+    created: () => engine.create.mock.calls.length,
+    existing: () => engine.vms.size,
+  };
+});
 
 it("creates a managed VM idempotently and connects to its published port", async () => {
   const engine = engineStub();
@@ -238,19 +253,6 @@ it("adopts the winner of a deterministic-name create race", async () => {
   await provider.ensure(sandbox, options);
   expect(engine.create).toHaveBeenCalledTimes(1);
   expect(engine.launch).not.toHaveBeenCalled();
-});
-
-it("removes a VM safely more than once", async () => {
-  const engine = engineStub();
-  const provider = new MicrosandboxSandboxProvider({
-    engine,
-    fetch: envdFetch(engine),
-    createEnvironment: ({ cwd }) => new NodeExecutionEnv({ cwd }),
-  });
-  await provider.ensure(sandbox, options);
-  await provider.remove(sandbox);
-  await provider.remove(sandbox);
-  expect(engine.vms.size).toBe(0);
 });
 
 it("honors cancellation before touching the engine", async () => {

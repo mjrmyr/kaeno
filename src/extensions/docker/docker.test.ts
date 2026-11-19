@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { DockerSandboxProvider, type DockerEngine } from "./index.ts";
 import type { SandboxIdentity, SandboxOptions } from "../execution/index.ts";
+import { sandboxProviderContract } from "../../../test/mocks/sandbox-provider-contract.ts";
 
 const sandbox: SandboxIdentity = {
   id: "work-42",
@@ -74,6 +75,22 @@ function engineStub(): DockerEngine & {
     ),
   };
 }
+
+sandboxProviderContract(sandbox, options, () => {
+  const engine = engineStub();
+  return {
+    provider: new DockerSandboxProvider({
+      engine,
+      fetch: vi.fn<typeof fetch>(
+        async () => new Response("ok", { status: 200 }),
+      ),
+      readyTimeoutMs: 500,
+      createEnvironment: ({ cwd }) => new NodeExecutionEnv({ cwd }),
+    }),
+    created: () => engine.create.mock.calls.length,
+    existing: () => engine.containers.size,
+  };
+});
 
 it("creates and starts a managed sandbox idempotently", async () => {
   const engine = engineStub();
