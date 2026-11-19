@@ -244,12 +244,12 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
           key: randomUUID(),
           uid: null,
           holder: Number(work.workId),
-          retiring: false,
+          unusedLastSweep: false,
         };
         workspaces.push(workspace);
       }
       workspace.holder = Number(work.workId);
-      workspace.retiring = false;
+      workspace.unusedLastSweep = false;
       let saved = state.reservations.find(
         (entry) => entry.workId === Number(work.workId),
       );
@@ -656,22 +656,17 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
           if (!own) {
             return;
           }
-          const retire =
+          const unused =
             !keep.has(own.conversationId) && !(await unfinished(own.holder));
-          if (
-            !retire ||
-            !workspace.retiring ||
-            !own.retiring ||
-            workspace.holder !== own.holder
-          ) {
-            if (own.retiring !== retire) {
+          if (!confirmedUnused(workspace, own, unused)) {
+            if (own.unusedLastSweep !== unused) {
               await runtime.commit(async (tx) => {
                 const saved = await tx.doc(Sandboxes);
                 const entry = saved.workspaces?.find(
                   (candidate) => candidate.key === own.key,
                 );
                 if (entry) {
-                  entry.retiring = retire;
+                  entry.unusedLastSweep = unused;
                 }
               }, BACKGROUND_CONTEXT);
             }
@@ -724,4 +719,16 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       cwd: target.cwd ?? this.cwd,
     });
   }
+}
+function confirmedUnused(
+  atSweepStart: Workspace,
+  current: Workspace,
+  unused: boolean,
+): boolean {
+  return (
+    unused &&
+    atSweepStart.unusedLastSweep &&
+    current.unusedLastSweep &&
+    atSweepStart.holder === current.holder
+  );
 }
