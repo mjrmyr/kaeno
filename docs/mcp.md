@@ -3,7 +3,7 @@
 This implements **host HTTP** MCP tools. MCP is an extension: ordinary
 `AgentExtension.runtime.durable.tools`, ordinary selectors and native recovery.
 There is no MCP registry in core, generic `mcp_call`, new selector, definition reader,
-credential broker or change to GitHub's App/token/checkout/publish path.
+credential broker or change to GitHub's App/token/checkout/push path.
 
 ## What ships, and what does not
 

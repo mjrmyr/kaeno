@@ -1,14 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { Type } from "@earendil-works/pi-ai";
 import {
   defineDoc,
-  defineDocFamily,
   defineExtension,
   defineTool,
   section,
   type ToolExecutionApi,
-  type JsonObject,
-  type Tx,
 } from "@earendil-works/pi-durable";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import type { Context } from "@earendil-works/chord";
@@ -21,20 +17,18 @@ import type {
 import { githubRepositoryReader } from "./definitions.ts";
 import {
   GITHUB_EXTENSION,
-  GITHUB_TOOLS,
   githubPrompt,
   githubBinding,
   readGitHubInstallation,
 } from "./access.ts";
 import { GitHubClient, type GitHubRepository } from "./client.ts";
 import { githubReadTools, GITHUB_READ_TOOLS } from "./read-tools.ts";
-import { commitSchema, HostGit, type RepositoryTransport } from "./git.ts";
+import { HostGit, type RepositoryTransport } from "./git.ts";
 import {
-  exportCheckout,
+  exportBranch,
+  importBranches,
   installCheckout,
-  importFetchedBranch,
-  requireIntegratedHead,
-  snapshotCheckout,
+  workspaceGit,
 } from "./workspace.ts";
 
 const branchSchema = z
@@ -61,57 +55,12 @@ const branchSchema = z
         ),
     "Invalid branch name",
   );
-const intentSchema = z.object({
-  sha: commitSchema,
-  expected: commitSchema.nullable(),
-  title: z.string(),
-  body: z.string(),
-});
-const checkoutSchema = z.object({
-  path: z.string(),
-  base: branchSchema,
-  branch: branchSchema,
-  sha: commitSchema,
-  ready: z.boolean(),
-  published: commitSchema.nullable(),
-  fetched: commitSchema.optional(),
-  pending: intentSchema.optional(),
-});
-const stateSchema = z.object({
-  checkouts: z.record(z.string(), checkoutSchema),
-});
-const Workspace = defineDoc<JsonObject>({
-  kind: "kaeno.github-workspace",
-  version: 1,
-  scope: "conversation",
-  history: "latest",
-  fork: "initial",
-  initial: () => ({ checkouts: {} }),
-});
-
-const publicationSchema = z.object({
-  repository: z.number().int().positive(),
-  branch: branchSchema,
-  base: branchSchema,
-  head: commitSchema.nullable(),
-  pullRequest: z.number().int().positive().optional(),
-});
-const publicationsSchema = z.object({
-  publications: z.record(z.string(), publicationSchema),
-});
-const Publications = defineDocFamily<JsonObject, null>({
-  kind: "kaeno.github-publications",
+type BranchOwner = { ticket: string } | { conversation: string };
+const Branches = defineDoc<{ owners: Record<string, BranchOwner> }>({
+  kind: "kaeno.github-branches",
   version: 1,
   scope: "session",
-  family: true,
-  initial: () => ({ publications: {} }),
-});
-
-const Claims = defineDoc<{ pulls: Record<string, string> }>({
-  kind: "kaeno.github-publication-claims",
-  version: 1,
-  scope: "session",
-  initial: () => ({ pulls: {} }),
+  initial: () => ({ owners: {} }),
 });
 
 export interface GitHubExtensionOptions {
@@ -147,97 +96,93 @@ export function githubExtension(
   let followThread: Kaeno["followThread"] | undefined;
   let ticketOf: Kaeno["ticketOf"] | undefined;
   let router: Kaeno["router"] | undefined;
-  async function owner(api: ToolExecutionApi, context: Context) {
-    return api.commit(
+  async function ownerOf(
+    api: ToolExecutionApi,
+    context: Context,
+  ): Promise<BranchOwner> {
+    const ticket = await api.commit(
       async (tx) => ticketOf?.(tx, api.conversationId),
       context,
     );
+    return ticket ? { ticket } : { conversation: String(api.conversationId) };
   }
-  async function publications(
-    api: ToolExecutionApi,
-    ticket: string,
-    context: Context,
-  ) {
-    return publicationsSchema.parse(
-      (await api.snapshot(Publications, ticket, context)) ?? {
-        publications: {},
-      },
-    ).publications;
+  function sameOwner(stored: BranchOwner | undefined, caller: BranchOwner) {
+    return JSON.stringify(stored) === JSON.stringify(caller);
   }
-  async function claim(
-    tx: Tx,
-    ticket: string,
-    repository: number,
-    pullRequest: number,
-    released?: string,
-  ) {
-    const claims = await tx.doc(Claims);
-    const key = `${repository}#${pullRequest}`;
-    if (!claims.pulls[key] || claims.pulls[key] === released) {
-      claims.pulls[key] = ticket;
+  async function claimable(current: BranchOwner | undefined, context: Context) {
+    if (!current) {
+      return true;
     }
-    if (claims.pulls[key] !== ticket) {
-      throw new Error("GitHub: PR belongs to another ticket");
+    if (!("ticket" in current)) {
+      return false;
     }
+    return (await router?.ticket(current.ticket, context))?.status === "ended";
   }
-  async function adopt(
-    api: ToolExecutionApi,
+  async function adoptable(
     token: string,
     repository: GitHubRepository,
-    ticket: string,
-    number: number,
+    owner: BranchOwner,
+    branch: string,
     context: Context,
   ) {
-    const record = await router?.ticket(ticket, context);
-    const thread = `github:${repository.full_name}#${number}`;
+    if (branch.startsWith("kaeno/")) {
+      return undefined;
+    }
+    const record =
+      "ticket" in owner
+        ? await router?.ticket(owner.ticket, context)
+        : undefined;
+    const pull = await client.lookupWorkPull(
+      token,
+      repository,
+      branch,
+      context.abortSignal,
+    );
+    const thread = `github:${repository.full_name}#${pull?.number}`;
     if (
       !record ||
+      pull?.state !== "open" ||
       ![record.replyThread, record.ownThread, ...record.followed].includes(
         thread,
       )
     ) {
-      throw new Error("GitHub: PR is not an open publication of this ticket");
-    }
-    const pull = await client.pull(
-      token,
-      repository,
-      number,
-      context.abortSignal,
-    );
-    if (pull.state !== "open" || pull.merged) {
-      throw new Error("GitHub: PR is not open");
-    }
-    if (
-      pull.head.repo?.id !== repository.id ||
-      pull.base.repo?.id !== repository.id
-    ) {
       throw new Error(
-        "GitHub: PR must have its head and base in this repository; fork PRs are not supported",
+        "GitHub: push to a kaeno/ branch, or to the head branch of an open PR this ticket was asked about",
       );
     }
-    const previous = (await api.snapshot(Claims, context))?.pulls[
-      `${repository.id}#${number}`
-    ];
-    const released =
-      previous && (await router?.ticket(previous, context))?.status === "ended"
-        ? previous
-        : undefined;
-    const publication = {
-      repository: repository.id,
-      pullRequest: number,
-      branch: branchSchema.parse(pull.head.ref),
-      base: branchSchema.parse(pull.base.ref),
-      head: commitSchema.parse(pull.head.sha),
-    };
+    return thread;
+  }
+  async function claimBranch(
+    api: ToolExecutionApi,
+    token: string,
+    repository: GitHubRepository,
+    branch: string,
+    context: Context,
+  ) {
+    if (branch === repository.default_branch) {
+      throw new Error("GitHub: pushing to the default branch is not allowed");
+    }
+    const owner = await ownerOf(api, context);
+    const key = `${repository.id}:${branch}`;
+    const current = (await api.snapshot(Branches, context))?.owners[key];
+    if (sameOwner(current, owner)) {
+      return;
+    }
+    if (!(await claimable(current, context))) {
+      throw new Error("GitHub: branch belongs to another ticket");
+    }
+    const thread = await adoptable(token, repository, owner, branch, context);
     await api.commit(async (tx) => {
-      await claim(tx, ticket, repository.id, number, released);
-      await router?.follow(tx, ticket, thread);
-      const doc = await tx.doc(Publications, ticket, null);
-      const current = publicationsSchema.parse(doc);
-      current.publications[publication.branch] ??= publication;
-      doc.publications = current.publications;
+      const doc = await tx.doc(Branches);
+      const stored = doc.owners[key];
+      if (stored && !sameOwner(stored, current ?? owner)) {
+        throw new Error("GitHub: branch ownership changed; retry");
+      }
+      doc.owners[key] = owner;
+      if ("ticket" in owner && thread) {
+        await router?.follow(tx, owner.ticket, thread);
+      }
     }, context);
-    return publication;
   }
   async function tokenFor(
     api: ToolExecutionApi,
@@ -253,8 +198,33 @@ export function githubExtension(
     return client.token(installationId, repositoryId, context.abortSignal);
   }
 
+  async function target(
+    api: ToolExecutionApi,
+    repositoryId: number,
+    context: Context,
+  ) {
+    const env = api.env;
+    if (!env) {
+      throw new Error("GitHub tools require a worker execution environment");
+    }
+    const token = await tokenFor(api, context, repositoryId);
+    const repository = await client.repository(
+      token,
+      repositoryId,
+      context.abortSignal,
+    );
+    const root = getOrThrow(await env.absolutePath(".kaeno-github", context));
+    return {
+      env,
+      token,
+      repository,
+      remote: `https://github.com/${repository.full_name}.git`,
+      path: `${root}/${repositoryId}`,
+    };
+  }
+
   const list = defineTool({
-    name: GITHUB_TOOLS[0],
+    name: "github_list_repositories",
     description:
       "Discover GitHub repositories currently accessible through your assigned GitHub App installation. Does not grant access.",
     parameters: Type.Object({}),
@@ -266,273 +236,148 @@ export function githubExtension(
     },
   });
   const checkout = defineTool({
-    name: GITHUB_TOOLS[1],
+    name: "github_checkout",
     description:
-      "Prepare one authorized repository branch in your sandbox. Ticket workers continue its single open publication; select pullRequest if ambiguous or newPublication for a separate PR. Returns its path, branch and base SHA. Repeated calls preserve local changes; only one checkout per repository per work is supported.",
+      "Clone an authorized repository into your sandbox with branch checked out (default branch if omitted) and origin/* remote-tracking refs. Commits use the kaeno Git identity. If the checkout already exists, only fetches the branch into origin/<branch>. Returns its path.",
     parameters: Type.Object({
       repository: Type.Integer({ minimum: 1 }),
       branch: Type.Optional(Type.String({ maxLength: 200 })),
-      pullRequest: Type.Optional(Type.Integer({ minimum: 1 })),
-      newPublication: Type.Optional(Type.Boolean()),
     }),
     replay: "safe",
     executionMode: "sequential",
     execute: async (args, api, context) => {
-      const env = api.env;
-      if (!env) {
-        throw new Error(
-          "GitHub checkout requires a worker execution environment",
-        );
-      }
-      const token = await tokenFor(api, context, args.repository);
-      const repository = await client.repository(
-        token,
+      const { env, token, repository, remote, path } = await target(
+        api,
         args.repository,
-        context.abortSignal,
+        context,
       );
-      const state = stateSchema.parse(
-        (await api.snapshot(Workspace, api.conversationId, context)) ?? {
-          checkouts: {},
-        },
+      const branch = branchSchema.parse(
+        args.branch ?? repository.default_branch,
       );
-      let saved = state.checkouts[String(args.repository)];
-      const ticket = await owner(api, context);
-      if (args.newPublication && args.pullRequest) {
-        throw new Error("GitHub: select a PR or a new publication, not both");
-      }
-      let selected: z.infer<typeof publicationSchema> | undefined;
-      if (!saved && ticket && !args.newPublication) {
-        const candidates = Object.values(
-          await publications(api, ticket, context),
-        ).filter((value) => value.repository === args.repository);
-        const active = [];
-        for (const candidate of candidates) {
-          const pull = await client.lookupWorkPull(
-            token,
-            repository,
-            candidate.branch,
-            context.abortSignal,
-          );
-          if (
-            (pull?.state === "open" &&
-              (!candidate.pullRequest ||
-                pull.number === candidate.pullRequest)) ||
-            (!pull && candidate.head === null)
-          ) {
-            active.push({ candidate, pull });
-          }
-        }
-        const matching = args.pullRequest
-          ? active.filter((value) => value.pull?.number === args.pullRequest)
-          : active;
-        if (matching.length > 1) {
-          throw new Error(
-            "GitHub: multiple ticket publications; select pullRequest or newPublication",
-          );
-        }
-        selected = matching[0]?.candidate;
-        if (args.pullRequest && !selected) {
-          selected = await adopt(
-            api,
-            token,
-            repository,
-            ticket,
-            args.pullRequest,
-            context,
-          );
-        }
-      } else if (!saved && args.pullRequest) {
-        throw new Error(
-          "GitHub: selecting a publication requires an owning ticket",
-        );
-      }
-      if (saved && (args.newPublication || args.pullRequest)) {
-        if (args.newPublication) {
-          throw new Error(
-            "GitHub: this work already has a checkout; start new work for a new publication",
-          );
-        }
-        const pull = await client.lookupWorkPull(
-          token,
-          repository,
-          saved.branch,
-          context.abortSignal,
-        );
-        if (pull?.number !== args.pullRequest) {
-          throw new Error(
-            "GitHub: checkout belongs to a different publication; start new work",
-          );
-        }
-      }
-      if (saved && args.branch !== undefined && saved.base !== args.branch) {
-        throw new Error(
-          "GitHub: this work already checked out a different branch; start new work",
-        );
-      }
-      if (saved?.ready) {
-        if (!getOrThrow(await env.exists(saved.path, context))) {
-          throw new Error(
-            "GitHub: saved workspace is missing; refusing to silently discard work. Start new work.",
-          );
-        }
-        return text({
-          repository: repository.full_name,
-          path: saved.path,
-          base: saved.base,
-          branch: saved.branch,
-          sha: saved.sha,
-        });
-      }
-      const base =
-        saved?.base ??
-        selected?.base ??
-        branchSchema.parse(args.branch ?? repository.default_branch);
-      if (selected && args.branch && args.branch !== selected.base) {
-        throw new Error("GitHub: selected publication has a different base");
-      }
-      const remote = `https://github.com/${repository.full_name}.git`;
-      const source = await transport.checkout(
+      const fetched = await transport.fetch(
         remote,
-        saved?.sha ?? selected?.head ?? `refs/heads/${base}`,
+        [branch],
         token,
         context.abortSignal,
       );
-      const sha = commitSchema.parse(source.sha);
-      if (saved && saved.sha !== sha) {
-        throw new Error("GitHub: checkout base changed during recovery");
-      }
-      const root = getOrThrow(await env.absolutePath(".kaeno-github", context));
-      const path = `${root}/${args.repository}`;
-      if (!saved) {
-        if (getOrThrow(await env.exists(path, context))) {
-          throw new Error(
-            "GitHub: checkout path already exists without saved ownership; refusing to overwrite it",
-          );
-        }
-        saved = {
+      const existing = getOrThrow(await env.exists(path, context));
+      if (existing) {
+        await importBranches(env, path, fetched.bundle, context);
+      } else {
+        await installCheckout(
+          env,
           path,
-          base,
-          branch:
-            selected?.branch ?? `kaeno/${randomUUID()}/${args.repository}`,
-          sha,
-          ready: false,
-          published: selected?.head ?? null,
-        };
-        const candidate = saved;
-        await api.commit(async (tx) => {
-          const doc = await tx.doc(Workspace, api.conversationId);
-          const current = stateSchema.parse(doc);
-          current.checkouts[String(args.repository)] = candidate;
-          doc.checkouts = current.checkouts;
-          if (ticket) {
-            const sharedDoc = await tx.doc(Publications, ticket, null);
-            const sharedState = publicationsSchema.parse(sharedDoc);
-            sharedState.publications[candidate.branch] ??= {
-              repository: args.repository,
-              branch: candidate.branch,
-              base: candidate.base,
-              head: candidate.published,
-            };
-            sharedDoc.publications = sharedState.publications;
-          }
-        }, context);
+          remote,
+          fetched.bundle,
+          branch,
+          context,
+        );
       }
-      await installCheckout(env, saved.path, source.bundle, context);
-      const ready = { ...saved, ready: true };
-      await api.commit(async (tx) => {
-        const doc = await tx.doc(Workspace, api.conversationId);
-        const current = stateSchema.parse(doc);
-        current.checkouts[String(args.repository)] = ready;
-        doc.checkouts = current.checkouts;
-      }, context);
       return text({
         repository: repository.full_name,
-        path: ready.path,
-        base: ready.base,
-        branch: ready.branch,
-        sha: ready.sha,
+        path,
+        branch,
+        sha: fetched.heads[branch],
+        defaultBranch: repository.default_branch,
+        ...(existing
+          ? {
+              note: `Checkout already existed; fetched origin/${branch} without changing files or HEAD.`,
+            }
+          : {}),
       });
     },
   });
-  const fetchWork = defineTool({
+  const fetchBranches = defineTool({
     name: "github_fetch",
     description:
-      "Fetch the existing published work branch into refs/remotes/kaeno/work without changing your files or HEAD. Merge or rebase it with your coding tools, resolve conflicts, and test before publishing. An explicit fetch supersedes a failed publish snapshot; your current files are preserved.",
-    parameters: Type.Object({ repository: Type.Integer({ minimum: 1 }) }),
+      "Fetch branches of a checked-out repository into its origin/<branch> remote-tracking refs, like git fetch. Does not change files or HEAD.",
+    parameters: Type.Object({
+      repository: Type.Integer({ minimum: 1 }),
+      branches: Type.Array(Type.String({ maxLength: 200 }), {
+        minItems: 1,
+        maxItems: 20,
+      }),
+    }),
     replay: "safe",
     executionMode: "sequential",
     execute: async (args, api, context) => {
-      const env = api.env;
-      if (!env) {
-        throw new Error(
-          "GitHub fetching requires a worker execution environment",
-        );
-      }
-      const token = await tokenFor(api, context, args.repository);
-      const repository = await client.repository(
-        token,
+      const { env, token, repository, remote, path } = await target(
+        api,
         args.repository,
-        context.abortSignal,
-      );
-      const state = stateSchema.parse(
-        (await api.snapshot(Workspace, api.conversationId, context)) ?? {
-          checkouts: {},
-        },
-      );
-      const saved = state.checkouts[String(args.repository)];
-      const ticket = await owner(api, context);
-      const known = ticket
-        ? (await publications(api, ticket, context))[saved?.branch ?? ""]
-        : undefined;
-      if (!saved?.ready || (!saved.published && !saved.pending && !known)) {
-        throw new Error("GitHub: publish a work branch before fetching it");
-      }
-      const intent = await api.memo("github-fetch", context);
-      const source = await transport.checkout(
-        `https://github.com/${repository.full_name}.git`,
-        intent ? commitSchema.parse(intent) : `refs/heads/${saved.branch}`,
-        token,
-        context.abortSignal,
-      );
-      const sha = commitSchema.parse(source.sha);
-      if (intent && sha !== intent) {
-        throw new Error("GitHub: fetched work branch changed during recovery");
-      }
-      await api.memo("github-fetch", sha, context);
-      await importFetchedBranch(
-        env,
-        saved.path,
-        source.bundle,
-        sha,
-        saved.fetched ?? saved.published ?? saved.sha,
         context,
       );
-      await api.commit(async (tx) => {
-        const doc = await tx.doc(Workspace, api.conversationId);
-        const current = stateSchema.parse(doc);
-        const { pending: _pending, ...checkout } = saved;
-        current.checkouts[String(args.repository)] = {
-          ...checkout,
-          fetched: sha,
-        };
-        doc.checkouts = current.checkouts;
-      }, context);
+      if (!getOrThrow(await env.exists(path, context))) {
+        throw new Error("GitHub: check out this repository before fetching");
+      }
+      const branches = args.branches.map((branch) =>
+        branchSchema.parse(branch),
+      );
+      const fetched = await transport.fetch(
+        remote,
+        branches,
+        token,
+        context.abortSignal,
+      );
+      await importBranches(env, path, fetched.bundle, context);
       return text({
         repository: repository.full_name,
-        path: saved.path,
-        branch: saved.branch,
-        sha,
-        ref: "refs/remotes/kaeno/work",
-        note: "Files and HEAD are unchanged. Merge or rebase the fetched ref, resolve conflicts, and test before publishing. Any failed publish snapshot has been superseded.",
+        path,
+        heads: Object.fromEntries(
+          Object.entries(fetched.heads).map(([branch, sha]) => [
+            `origin/${branch}`,
+            sha,
+          ]),
+        ),
       });
     },
   });
-  const publish = defineTool({
-    name: GITHUB_TOOLS[2],
+  const push = defineTool({
+    name: "github_push",
     description:
-      "Snapshot local tracked and non-ignored files from a GitHub checkout, publish a work branch, and create or reuse its ready-for-review PR. Automatically follow its thread when publishing from a ticket. Does not merge, force-push, or run tests. Run checks before publishing.",
+      "Push a local branch of your checkout to GitHub, like git push without force. Allowed for new kaeno/ branches, branches this ticket already pushed, and head branches of open PRs this ticket was asked about. Never the default branch. A rejected push means the remote moved: github_fetch, merge or rebase, then push again.",
     parameters: Type.Object({
       repository: Type.Integer({ minimum: 1 }),
+      branch: Type.String({ maxLength: 200 }),
+    }),
+    replay: "safe",
+    executionMode: "sequential",
+    execute: async (args, api, context) => {
+      const { env, token, repository, remote, path } = await target(
+        api,
+        args.repository,
+        context,
+      );
+      if (!getOrThrow(await env.exists(path, context))) {
+        throw new Error("GitHub: check out this repository before pushing");
+      }
+      const branch = branchSchema.parse(args.branch);
+      await claimBranch(api, token, repository, branch, context);
+      const { sha, bundle } = await exportBranch(env, path, branch, context);
+      await transport.push(
+        remote,
+        branch,
+        bundle,
+        sha,
+        token,
+        context.abortSignal,
+      );
+      await workspaceGit(
+        env,
+        path,
+        ["update-ref", `refs/remotes/origin/${branch}`, sha],
+        context,
+      );
+      return text({ repository: repository.full_name, branch, sha });
+    },
+  });
+  const pullRequest = defineTool({
+    name: "github_pull_request",
+    description:
+      "Create, or reuse, the ready-for-review PR for a branch you pushed. Ticket workers automatically follow its thread, so reviews, comments, CI results and pushes wake the ticket.",
+    parameters: Type.Object({
+      repository: Type.Integer({ minimum: 1 }),
+      branch: Type.String({ maxLength: 200 }),
+      base: Type.Optional(Type.String({ maxLength: 200 })),
       title: Type.String({ minLength: 1, maxLength: 200 }),
       body: Type.String({ maxLength: 60_000 }),
     }),
@@ -543,179 +388,40 @@ export function githubExtension(
       if (!subscribe) {
         throw new Error("GitHub: integration has not started");
       }
-      const env = api.env;
-      if (!env) {
-        throw new Error(
-          "GitHub publishing requires a worker execution environment",
-        );
-      }
       const token = await tokenFor(api, context, args.repository);
       const repository = await client.repository(
         token,
         args.repository,
         context.abortSignal,
       );
-      const state = stateSchema.parse(
-        (await api.snapshot(Workspace, api.conversationId, context)) ?? {
-          checkouts: {},
-        },
-      );
-      const saved = state.checkouts[String(args.repository)];
-      if (!saved?.ready) {
-        throw new Error("GitHub: check out this repository before publishing");
+      const branch = branchSchema.parse(args.branch);
+      const owner = await ownerOf(api, context);
+      const owners = (await api.snapshot(Branches, context))?.owners ?? {};
+      if (!sameOwner(owners[`${repository.id}:${branch}`], owner)) {
+        throw new Error("GitHub: push the branch before opening its PR");
       }
-      const ticket = await owner(api, context);
-      const shared = ticket
-        ? (await publications(api, ticket, context))[saved.branch]
-        : undefined;
-      const accepted = saved.fetched ?? saved.published;
-      if (
-        shared &&
-        shared.head !== accepted &&
-        shared.head !== saved.pending?.sha
-      ) {
-        if (saved.fetched && shared.head) {
-          await requireIntegratedHead(
-            env,
-            saved.path,
-            shared.head,
-            context,
-            saved.fetched,
-          );
-        } else {
-          throw new Error(
-            "GitHub: ticket publication advanced in another worker; github_fetch and integrate before publishing",
-          );
-        }
-      }
-      let intent = await api.memo("github-publish", context);
-      if (!intent) {
-        let candidate = saved.pending;
-        if (!candidate) {
-          const sha = await snapshotCheckout(
-            env,
-            saved.path,
-            saved.fetched ?? saved.published ?? saved.sha,
-            args.title,
-            new Date().toISOString(),
-            context,
-          );
-          if (saved.fetched) {
-            await requireIntegratedHead(
-              env,
-              saved.path,
-              saved.fetched,
-              context,
-            );
-          }
-          if (sha === saved.sha && saved.published === null) {
-            throw new Error("GitHub: no changes to publish");
-          }
-          candidate = {
-            sha,
-            expected: saved.fetched ?? saved.published,
-            title: args.title,
-            body: args.body,
-          };
-        }
-        intent = await api.memo("github-publish", candidate, context);
-      }
-      const operation = intentSchema.parse(intent);
-      await api.commit(async (tx) => {
-        const doc = await tx.doc(Workspace, api.conversationId);
-        const current = stateSchema.parse(doc);
-        current.checkouts[String(args.repository)] = {
-          ...saved,
-          pending: operation,
-        };
-        doc.checkouts = current.checkouts;
-      }, context);
-      const branch = saved.branch;
-      const bundle = await exportCheckout(
-        env,
-        saved.path,
-        operation.sha,
-        context,
-      );
-      const existingPull = await client.findWorkPull(
-        token,
-        repository,
-        branch,
-        saved.base,
-        context.abortSignal,
-        shared?.pullRequest,
-      );
-      if (ticket && existingPull) {
-        await api.commit(
-          (tx) => claim(tx, ticket, args.repository, existingPull.number),
-          context,
-        );
-      }
-      await transport.publish(
-        `https://github.com/${repository.full_name}.git`,
-        branch,
-        bundle,
-        operation.sha,
-        operation.expected,
-        token,
-        context.abortSignal,
-      );
       const pull = await client.workPull(
         token,
         repository,
         branch,
-        saved.base,
-        operation.title,
-        operation.body,
+        branchSchema.parse(args.base ?? repository.default_branch),
+        args.title,
+        args.body,
         context.abortSignal,
-        shared?.pullRequest,
       );
       const thread = `github:${repository.full_name}#${pull.number}`;
-      const following = await api.commit(async (tx) => {
-        const doc = await tx.doc(Workspace, api.conversationId);
-        const current = stateSchema.parse(doc);
-        const { pending: _pending, fetched: _fetched, ...completed } = saved;
-        current.checkouts[String(args.repository)] = {
-          ...completed,
-          published: operation.sha,
-        };
-        doc.checkouts = current.checkouts;
-        if (ticket) {
-          const sharedDoc = await tx.doc(Publications, ticket, null);
-          const sharedState = publicationsSchema.parse(sharedDoc);
-          const existing = sharedState.publications[branch];
-          if (
-            existing &&
-            existing.head !== operation.expected &&
-            existing.head !== shared?.head &&
-            existing.head !== operation.sha
-          ) {
-            throw new Error(
-              "GitHub: publication advanced during publish; fetch before retrying",
-            );
-          }
-          await claim(tx, ticket, args.repository, pull.number);
-          sharedState.publications[branch] = {
-            repository: args.repository,
-            branch,
-            base: saved.base,
-            head: operation.sha,
-            pullRequest: pull.number,
-          };
-          sharedDoc.publications = sharedState.publications;
-        }
-        return subscribe(tx, api.conversationId, thread);
-      }, context);
+      const following = await api.commit(
+        (tx) => subscribe(tx, api.conversationId, thread),
+        context,
+      );
       return text({
         repository: repository.full_name,
         branch,
-        sha: operation.sha,
         pullRequest: pull.html_url,
         number: pull.number,
         thread,
         following,
         draft: false,
-        note: "Published the saved snapshot, ready for review. Edits made after a failed publish require another publish call. Ticket workers automatically follow this PR; report to Kaeno, which replies on GitHub.",
       });
     },
   });
@@ -740,8 +446,9 @@ export function githubExtension(
         tools: [
           list,
           checkout,
-          publish,
-          fetchWork,
+          fetchBranches,
+          push,
+          pullRequest,
           ...githubReadTools(client, tokenFor),
         ],
         sections: [
@@ -772,7 +479,7 @@ export function githubExtension(
           router = undefined;
         };
       },
-      readOnlyTools: [GITHUB_TOOLS[0], ...GITHUB_READ_TOOLS],
+      readOnlyTools: ["github_list_repositories", ...GITHUB_READ_TOOLS],
       validateBinding: (binding) => {
         if (readGitHubInstallation(binding) !== installationId) {
           throw new Error(
