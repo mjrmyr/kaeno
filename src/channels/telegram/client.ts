@@ -49,6 +49,23 @@ export interface TelegramTransport {
   download(fileId: string): Promise<Uint8Array<ArrayBuffer>>;
 }
 
+const MESSAGE_CHUNK_CODE_POINTS = 2000;
+
+function messageChunks(text: string): string[] {
+  const codePoints = Array.from(text);
+  const chunks: string[] = [];
+  for (
+    let index = 0;
+    index < codePoints.length;
+    index += MESSAGE_CHUNK_CODE_POINTS
+  ) {
+    chunks.push(
+      codePoints.slice(index, index + MESSAGE_CHUNK_CODE_POINTS).join(""),
+    );
+  }
+  return chunks;
+}
+
 export class TelegramApiError extends Error {
   readonly code: number;
   constructor(method: string, code: number) {
@@ -121,13 +138,12 @@ export class TelegramClient implements TelegramTransport {
     text: string,
     options: SendOptions = {},
   ): Promise<number[]> {
-    const characters = Array.from(text || "…");
     const ids: number[] = [];
-    for (let index = 0; index < characters.length; index += 2000) {
+    for (const [index, chunk] of messageChunks(text || "…").entries()) {
       const sent = sentSchema.parse(
         await this.call("sendMessage", {
           chat_id: chatId,
-          text: characters.slice(index, index + 2000).join(""),
+          text: chunk,
           link_preview_options: { is_disabled: true },
           ...(options.threadId === undefined
             ? {}
