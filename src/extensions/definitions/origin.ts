@@ -6,7 +6,7 @@ const contentHash = z.string().regex(/^[a-f0-9]{64}$/);
 export const definitionOriginSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("repository"),
-    provider: z.string().min(1).optional(),
+    provider: z.string().min(1),
     repository: z.string().min(1),
     ref: z.string().min(1),
     commit: z.string().regex(/^[a-f0-9]{40,64}$/),

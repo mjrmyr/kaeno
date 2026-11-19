@@ -34,6 +34,7 @@ import {
 const model = { provider: "faux", modelId: "faux-1" };
 const repositoryOrigin: DefinitionOrigin = {
   kind: "repository",
+  provider: "github",
   repository: "owner/repo",
   ref: "refs/heads/Main",
   commit: "a".repeat(40),
