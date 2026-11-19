@@ -175,10 +175,7 @@ async function assertBindingsValid(
             throw new Error(`duplicate binding owner "${binding.owner}"`);
           }
           bindingSet.add(binding.owner);
-          if (!owner) {
-            throw new Error(`owner "${binding.owner}" is not installed`);
-          }
-          owner.validateBinding?.(binding);
+          owner?.validateBinding?.(binding);
         } catch (error) {
           problems.push(
             `Conversation ${conversation.id}: ${error instanceof Error ? error.message : String(error)}`,
@@ -451,12 +448,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   };
 
   try {
-    await assertRecoveryCompatible(
-      harness,
-      registry,
-      BACKGROUND_CONTEXT,
-      settings,
-    );
+    await assertRecoveryCompatible(harness, registry, BACKGROUND_CONTEXT);
 
     for (const { record } of (await harness.inspect(BACKGROUND_CONTEXT))
       .tasks) {
@@ -480,11 +472,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     await assertBindingsValid(harness, byName, BACKGROUND_CONTEXT);
     await work.assertSavedWorkFits(BACKGROUND_CONTEXT);
     await work.validateSavedBindings((binding) => {
-      const owner = byName.get(binding.owner);
-      if (!owner) {
-        throw new Error(`Binding owner "${binding.owner}" is not installed`);
-      }
-      owner.validateBinding?.(binding);
+      byName.get(binding.owner)?.validateBinding?.(binding);
     }, BACKGROUND_CONTEXT);
 
     await engine.open(configureRouter, BACKGROUND_CONTEXT);

@@ -13,7 +13,7 @@ import {
   type Tx,
   type UserInput,
 } from "@earendil-works/pi-durable";
-import { applySetup } from "../conversation/index.ts";
+import { applySetup, fitSetup } from "../conversation/index.ts";
 import {
   parseConversationId,
   requireConversation,
@@ -77,12 +77,13 @@ export function createWorkTask(
     orchestrate: boolean,
     ticket: boolean,
   ): Promise<void> {
-    let instructions = `${plan.setup.instructions}\n\n${preamble(ticket, plan.setup.tools ?? [])}`;
-    if (orchestrate && plan.setup.tools?.includes(START_WORK)) {
+    const setup = fitSetup(plan.setup, settings.surface());
+    let instructions = `${setup.instructions}\n\n${preamble(ticket, setup.tools ?? [])}`;
+    if (orchestrate && setup.tools?.includes(START_WORK)) {
       instructions += `\n\nYou may hand independent parts to generic child workers with start_work; each sees only its brief. Specialize workers through skills and a complete, self-contained brief. Child progress updates need no reply. Child questions and reports arrive later as messages: answer questions with message_work. While children run, end your turn; their messages wake you. Do not give your final report while children are still running.`;
     }
     await applySetup(tx, id, {
-      setup: plan.setup,
+      setup,
       surface: settings.surface(),
       extraExtensions: [],
       instructions,

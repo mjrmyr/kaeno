@@ -16,7 +16,7 @@ credential broker or change to GitHub's App/token/checkout/push path.
 | Removal             | Removing a tool or server unregisters it. Native recovery refuses startup while saved conversations still reference it.                                                                        |
 | Lifecycle           | Tool cancellation and harness shutdown abort/close active transports; extension cleanup joins outstanding calls. Discovery closes its connection before startup continues.                     |
 | WORK use            | Workers can select the **host HTTP tools**. Calls still run on the host; credentials never enter `api.env` or a sandbox. Sandbox-run servers are [WORK MCP](#work-mcp-servers-in-the-sandbox). |
-| **Not implemented** | Owner-configured WORK servers, image digest, contract pinning/drift detection, OAuth login/refresh/seed changes, tool retirement, discovery report/annotation warnings.                        |
+| **Not implemented** | Owner-configured WORK servers, image digest, contract pinning/drift detection, OAuth login/refresh/seed changes, discovery report/annotation warnings.                                         |
 
 Browser is the first [WORK MCP server](#work-mcp-servers-in-the-sandbox); the old
 `/browser` envd route is gone.
@@ -180,10 +180,10 @@ does not depend on `definitionReaders`.
 `src/extensions/mcp/contract.test.ts` checks native projection/policy/name/refusal rules.
 `test/integration/mcp.test.ts` runs the real SDK client against a real loopback HTTP SDK
 server (no external endpoints/credentials). It covers multi-page startup discovery,
-startup failure on an unavailable server or missing tool, calls/reconnect, role policy,
+startup on an unavailable server or missing tool, calls/reconnect, role policy,
 rotation/redaction, failed initialize/call/start, cancellation, shutdown, controlled-clock
 call deadline, wire/input/output limits, pagination/redirect/auth refusals and SQLite
-recovery of saved tool and extension references.
+recovery of saved tool and extension references, including after the server is removed.
 
 Run `npm run verify`. These tests exercise production code; passing unrelated repository
 or Browser tests alone is not evidence for the host MCP integration. No live cluster,

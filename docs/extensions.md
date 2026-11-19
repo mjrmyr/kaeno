@@ -117,7 +117,7 @@ Repository/ref export keys, complete-load recipes and new provenance include the
 
 ## Recovery and infrastructure
 
-Core stores opaque owner/version/value bindings and validates them through installed owners. Saved skill documents, assets, hashes and provenance are immutable snapshots; recovery does not reload producer catalogs or source files. A skills-only producer can disappear while old knowledge remains readable through the installed catalog-free skills runtime. Native definitions or private binding owners required by saved work cannot disappear silently.
+Core stores opaque owner/version/value bindings and validates them through installed owners. Saved skill documents, assets, hashes and provenance are immutable snapshots; recovery does not reload producer catalogs or source files. A skills-only producer can disappear while old knowledge remains readable through the installed catalog-free skills runtime. Tools, extensions and binding owners can be removed: saved conversations and work keep running without them, and a call to a removed tool fails with `tool_unavailable`. Saved tasks still need their task definitions, so settle them before removing code that defines tasks.
 
 New policies govern newly composed conversation setups. The router conversation is reconfigured when idle; frozen WORK retains its saved assignments; narrowing the worker-role ceiling can fail saved WORK recovery. This is not a new per-agent historical revocation system. Extension authorization, such as GitHub's installation access, is still checked by its operations.
 
