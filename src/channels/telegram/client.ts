@@ -99,10 +99,7 @@ export class TelegramClient implements TelegramTransport {
       if (error instanceof TelegramApiError) {
         throw error;
       }
-      const message = error instanceof Error ? error.message : "Request failed";
-      throw new Error(
-        `Telegram ${method}: ${message.replaceAll(this.token, "[redacted]")}`,
-      );
+      throw this.withoutToken(method, error);
     }
   }
   async fetchUpdates(
@@ -177,14 +174,17 @@ export class TelegramClient implements TelegramTransport {
         { signal: AbortSignal.timeout(60_000) },
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Request failed";
-      throw new Error(
-        `Telegram download: ${message.replaceAll(this.token, "[redacted]")}`,
-      );
+      throw this.withoutToken("download", error);
     }
     if (!response.ok) {
       throw new TelegramApiError("download", response.status);
     }
     return new Uint8Array(await response.arrayBuffer());
+  }
+  private withoutToken(operation: string, error: unknown): Error {
+    const message = error instanceof Error ? error.message : "Request failed";
+    return new Error(
+      `Telegram ${operation}: ${message.replaceAll(this.token, "[redacted]")}`,
+    );
   }
 }

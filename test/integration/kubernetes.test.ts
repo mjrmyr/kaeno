@@ -637,6 +637,7 @@ it("surfaces PVC authorization failures without exposing API credentials", async
   const result = rig.environment.ensure(await rig.work(), rig.harness, context);
   await expect(result).rejects.toThrow("HTTP 403");
   await expect(result).rejects.not.toThrow("cluster-secret");
+  await expect(result).rejects.not.toThrow("sensitive");
   expect(rig.server.pods.size).toBe(0);
 });
 

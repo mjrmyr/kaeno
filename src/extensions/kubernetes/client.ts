@@ -184,7 +184,7 @@ export class KubernetesClient {
       throw new ApiError(
         status,
         status === 403 && text.includes("exceeded quota"),
-        `Kubernetes ${method} ${path.split("?")[0]} failed (HTTP ${status})`,
+        failureWithoutBody(method, path, status),
       );
     }
     return text ? JSON.parse(text) : undefined;
@@ -325,4 +325,11 @@ export function failure(pod: Pod): string | undefined {
     return `pod ${pod.status.phase}`;
   }
   return undefined;
+}
+function failureWithoutBody(
+  method: string,
+  path: string,
+  status: number,
+): string {
+  return `Kubernetes ${method} ${path.split("?")[0]} failed (HTTP ${status})`;
 }

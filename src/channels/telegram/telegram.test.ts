@@ -88,6 +88,19 @@ it("redacts the bot token from transport errors", async () => {
     new TelegramClient("secret-token", fetch).sendMessage(111, "hello"),
   ).rejects.toThrow("bot[redacted]/sendMessage");
 });
+it("redacts the bot token from download transport errors", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(response({ file_path: "photos/file_1.jpg" }))
+    .mockRejectedValueOnce(
+      new Error(
+        "Unable to fetch https://api.telegram.org/file/botsecret-token/photos/file_1.jpg",
+      ),
+    );
+  await expect(
+    new TelegramClient("secret-token", fetch).download("abc"),
+  ).rejects.toThrow("bot[redacted]/photos");
+});
 it("downloads files through getFile", async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()
