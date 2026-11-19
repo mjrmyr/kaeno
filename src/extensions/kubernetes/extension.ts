@@ -135,9 +135,7 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       service: config.service,
       serviceAccount: config.serviceAccount,
       workspace: config.workspace,
-      ...(config.runtimeClassName === undefined
-        ? {}
-        : { runtimeClassName: config.runtimeClassName }),
+      runtimeClassName: config.runtimeClassName,
     });
     this.identity = `kubernetes:${this.target}`;
   }
