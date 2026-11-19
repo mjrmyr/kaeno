@@ -1,4 +1,4 @@
-export { latestSlot, nextSlot, scheduleSchema } from "./schedule.ts";
+export { catchUpSlot, nextSlot, scheduleSchema } from "./schedule.ts";
 export type { Schedule } from "./schedule.ts";
 export { RoutineStore, routineInputSchema } from "./store.ts";
 export type {

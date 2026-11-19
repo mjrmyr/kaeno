@@ -7,7 +7,7 @@ import type {
   KaenoExtension,
   TicketRecord,
 } from "../../core/application/index.ts";
-import { latestSlot, nextSlot } from "./schedule.ts";
+import { catchUpSlot, nextSlot } from "./schedule.ts";
 import {
   routineInputSchema,
   type Routine,
@@ -353,7 +353,7 @@ export class Routines {
       }
       return;
     }
-    const slot = latestSlot(
+    const slot = catchUpSlot(
       routine.schedule,
       Math.max(
         routine.updatedAt,
