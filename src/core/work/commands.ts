@@ -292,17 +292,17 @@ export function createWorkCommands(
           throw new Error(`Work #${id} is no longer a live child here`);
         }
         const index = await tx.doc(WorkIndex, api.conversationId);
-        const messages = (index.messages ??= {});
-        if (messages[String(api.taskId)] === undefined) {
+        const sent = (index.sentMessages ??= {});
+        if (sent[String(api.taskId)] === undefined) {
           const scope = await tx.doc(WorkScope, targetConversation);
           if (scope.question) {
             scope.question.answered = true;
           }
-          messages[String(api.taskId)] = parseTaskId(id);
+          sent[String(api.taskId)] = parseTaskId(id);
         }
-        const keys = Object.keys(messages);
+        const keys = Object.keys(sent);
         for (const key of keys.slice(0, Math.max(0, keys.length - 512))) {
-          delete messages[key];
+          delete sent[key];
         }
       }, context);
       const conversation = await requireConversation(

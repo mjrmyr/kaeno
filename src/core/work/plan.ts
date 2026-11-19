@@ -36,7 +36,7 @@ export interface WorkEnvironment {
     runtime: WorkEnvironmentRuntime,
     context: Context,
   ): Promise<void>;
-  check?(
+  lostReason?(
     work: WorkInstance,
     runtime: WorkEnvironmentRuntime,
     context: Context,

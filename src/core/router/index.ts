@@ -12,6 +12,7 @@ export {
   ThreadDoc,
   TicketDoc,
   TriggerDoc,
+  fromOwner,
   latestReport,
   ticketState,
 } from "./model.ts";

@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { expect, it } from "vitest";
 import { openKaeno, type Kaeno } from "../../src/core/application/index.ts";
-import { routerToolPolicy } from "../../src/core/authority/index.ts";
+import { ownerBasisPolicy } from "../../src/core/authority/index.ts";
 import type { Authority } from "../../src/core/router/index.ts";
 import { ask, settle, until } from "../mocks/router.ts";
 
@@ -291,7 +291,7 @@ it("rejects duplicate names instead of ambiguously wrapping a tool", () => {
     execute: async () => ({}),
   });
   expect(() =>
-    routerToolPolicy(
+    ownerBasisPolicy(
       {
         requireOwnerBasis: async () => {
           throw new Error("unused");
