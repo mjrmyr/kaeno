@@ -2,10 +2,7 @@ export { directorySource, readManifestFile } from "./directory.ts";
 export type { DefinitionPackage, DefinitionSource } from "./directory.ts";
 export { discoveryMetadata, parseManifest } from "./manifest.ts";
 export type { Diagnostic, Manifest } from "./manifest.ts";
-export {
-  definitionOriginSchema,
-  definitionOriginsExtension,
-} from "./origin.ts";
+export { definitionOriginSchema } from "./origin.ts";
 export type { DefinitionOrigin } from "./origin.ts";
 export { withDefinitionSources, definitionTreeHash } from "./repositories.ts";
 export type {

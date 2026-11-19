@@ -1,6 +1,4 @@
-import { defineExtension } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import type { KaenoExtension } from "../../core/application/index.ts";
 
 const contentHash = z.string().regex(/^[a-f0-9]{64}$/);
 export const definitionOriginSchema = z.discriminatedUnion("kind", [
@@ -21,20 +19,3 @@ export const definitionOriginSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type DefinitionOrigin = z.infer<typeof definitionOriginSchema>;
-const OWNER = "kaeno-definition-origins";
-const valueSchema = z.object({
-  agent: z.string().min(1),
-  origin: definitionOriginSchema,
-});
-
-export function definitionOriginsExtension(): KaenoExtension {
-  return {
-    durable: defineExtension({ name: OWNER }),
-    validateBinding(binding) {
-      if (binding.version !== 1) {
-        throw new Error("Definitions: unsupported origin binding");
-      }
-      valueSchema.parse(binding.value);
-    },
-  };
-}
