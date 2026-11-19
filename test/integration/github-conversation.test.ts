@@ -77,7 +77,7 @@ function decode(
 async function open(
   channel: ReturnType<typeof githubChannel>,
   storage: Storage = new MemoryStorage(),
-  sources?: { github: "candidate" },
+  sources?: { github: "overheard" },
 ): Promise<Kaeno> {
   const models = createModels();
   const faux = fauxProvider();
@@ -240,10 +240,10 @@ it("keeps unrelated owner activity observational; stores complete body for bound
   }
 });
 
-it("keeps a candidate GitHub source's owner requests explicit and outsider activity a candidate", async () => {
+it("keeps an overheard GitHub source's owner requests addressed and outsider activity overheard", async () => {
   const channel = githubChannel({ ...config, secret, transport: noSend });
   const core = await open(channel, new MemoryStorage(), {
-    github: "candidate",
+    github: "overheard",
   });
   try {
     const requested = await ingest(
@@ -254,7 +254,7 @@ it("keeps a candidate GitHub source's owner requests explicit and outsider activ
     );
     expect(await core.router.trigger(requested.id, context)).toMatchObject({
       authority: "owner",
-      mode: "explicit",
+      mode: "addressed",
     });
     const outsider = { id: 99, login: "owner", type: "User" };
     const observed = await ingest(
@@ -265,7 +265,7 @@ it("keeps a candidate GitHub source's owner requests explicit and outsider activ
     );
     expect(await core.router.trigger(observed.id, context)).toMatchObject({
       authority: "none",
-      mode: "candidate",
+      mode: "overheard",
     });
   } finally {
     await core.close();

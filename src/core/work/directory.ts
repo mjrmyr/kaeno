@@ -15,6 +15,7 @@ import { parseConversationId } from "../durable/index.ts";
 import {
   WorkIndex,
   WorkScope,
+  briefRequestId,
   checkpointSchema,
   workConversationSchema,
   type WorkDetails,
@@ -176,17 +177,17 @@ async function refineStatus(
     ? "resuming"
     : status;
 }
-export async function inspectWork(
+const MAX_WORK_ANCESTRY = 16;
+async function assertBelow(
   harness: () => WorkRuntime,
   caller: ConversationId,
   id: TaskId,
+  owner: ConversationId | undefined,
   context: Context,
-): Promise<WorkDetails> {
-  const target = await harness().getTask(id, context);
-  let owner = target?.kind === "kaeno.work" ? target.conversationId : undefined;
+): Promise<void> {
   for (let level = 0; owner !== caller; level++) {
     const scope =
-      owner === undefined || level > 16
+      owner === undefined || level > MAX_WORK_ANCESTRY
         ? undefined
         : await harness().snapshot(WorkScope, owner, context);
     if (!scope || scope.workId === null) {
@@ -194,6 +195,21 @@ export async function inspectWork(
     }
     owner = (await harness().getTask(scope.workId, context))?.conversationId;
   }
+}
+export async function inspectWork(
+  harness: () => WorkRuntime,
+  caller: ConversationId,
+  id: TaskId,
+  context: Context,
+): Promise<WorkDetails> {
+  const target = await harness().getTask(id, context);
+  await assertBelow(
+    harness,
+    caller,
+    id,
+    target?.kind === "kaeno.work" ? target.conversationId : undefined,
+    context,
+  );
   const view = await viewWork(harness, id);
   if (!view) {
     throw new Error(`Work #${id} is missing`);
@@ -257,7 +273,7 @@ export async function requireChild(
     .custom<ConversationId>((value) => typeof value === "number")
     .parse(checkpoint.data.conversation);
   const briefed = await harness().commit(
-    (tx) => tx.submissionByRequest(conversation, `work:${id}`),
+    (tx) => tx.submissionByRequest(conversation, briefRequestId(id)),
     context,
   );
   return briefed ? { conversation } : {};

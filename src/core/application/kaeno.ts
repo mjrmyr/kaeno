@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { routerToolPolicy } from "../authority/index.ts";
+import { ownerBasisPolicy } from "../authority/index.ts";
 import {
   applySetup,
   assertSetupFits,
@@ -42,6 +42,7 @@ import {
   Engine,
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
+  fromOwner,
   routerInstructions,
   routerTools,
   ticketTools,
@@ -249,9 +250,9 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const engine = new Engine({
     harness: reference.getHarness,
     gate: (trigger: TriggerDraft) =>
-      trigger.authority === "owner"
-        ? "explicit"
-        : (options.sources?.[trigger.source] ?? "explicit"),
+      fromOwner(trigger)
+        ? "addressed"
+        : (options.sources?.[trigger.source] ?? "addressed"),
     channel: (name) => deliveries.get(name),
     notifier: () => notifier,
     delivery,
@@ -340,7 +341,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     durable,
     (name) => !workTools.has(name) && !ticketToolNames.has(name),
   );
-  const policy = routerToolPolicy(
+  const policy = ownerBasisPolicy(
     engine,
     tools.filter((tool) => routerSurface.tools.has(tool.name)),
     [
