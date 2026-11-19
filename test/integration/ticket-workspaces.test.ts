@@ -53,6 +53,7 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
 function fakeSandboxes() {
   const sandboxes = new Map<string, { running: boolean; files: string[] }>();
   const events: string[] = [];
+  const reconciled: (readonly string[])[] = [];
   const provider: SandboxProvider = {
     identity: "test:sandbox",
     ensure: async (identity) => {
@@ -77,6 +78,7 @@ function fakeSandboxes() {
       sandboxes.delete(identity.id);
     },
     reconcile: async (active) => {
+      reconciled.push(active.map((identity) => identity.id));
       const keep = new Set(active.map((identity) => identity.id));
       for (const id of sandboxes.keys()) {
         if (!keep.has(id)) {
@@ -86,7 +88,7 @@ function fakeSandboxes() {
       }
     },
   };
-  return { provider, sandboxes, events };
+  return { provider, sandboxes, events, reconciled };
 }
 
 async function fixture(options: {
@@ -192,6 +194,18 @@ function asksFirst(request: ModelContext) {
     ? answer("Done on main")
     : call("report", { state: "waiting", text: "Which branch?" });
 }
+
+it("never contacts the sandbox backend before this database owned a sandbox", async () => {
+  const { core, reconciled } = await fixture({
+    worker: async () => answer("done"),
+  });
+  try {
+    await core.work?.reconcileEnvironment(context);
+    expect(reconciled).toEqual([]);
+  } finally {
+    await core.close();
+  }
+});
 
 it("keeps a ticket's files across Assignments and removes them after the ticket ends", async () => {
   const { core, say, sandboxes, events } = await fixture({
