@@ -397,7 +397,7 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
     );
   }
 
-  async check(
+  async lostReason(
     work: WorkInstance,
     runtime: WorkEnvironmentRuntime,
     context: Context,

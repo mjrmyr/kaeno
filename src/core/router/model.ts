@@ -7,7 +7,14 @@ import type { Stored } from "../durable/index.ts";
 import type { ChannelRoute } from "../outbox/index.ts";
 
 export type Authority = "owner" | "system" | "none";
-export type GateMode = "explicit" | "candidate" | "ignore";
+export type GateMode = "addressed" | "overheard" | "filtered";
+
+export function fromOwner(trigger: { authority: Authority }): boolean {
+  return trigger.authority === "owner";
+}
+export function reachesFollowers(trigger: { authority: Authority }): boolean {
+  return trigger.authority !== "none";
+}
 
 export interface TriggerDraft {
   key: string;
@@ -55,7 +62,7 @@ export interface TicketInput {
   id: string;
   trigger?: string;
   text?: string;
-  system?: boolean;
+  fromSystem?: boolean;
 }
 export interface TicketReport {
   state: ReportState;
@@ -82,7 +89,7 @@ export interface TicketRecord {
     workId: number;
     startedAt: number;
     endedAt?: number;
-    system?: boolean;
+    systemWake?: boolean;
   }[];
   pending: TicketInput[];
   owed: { trigger: string; steer?: string }[];

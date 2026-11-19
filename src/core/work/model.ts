@@ -100,7 +100,7 @@ export interface WorkRuntime extends Pick<
 > {}
 export const WorkIndex = defineDoc<{
   launches: Record<string, TaskId<WorkResult>>;
-  messages?: Record<string, TaskId>;
+  sentMessages?: Record<string, TaskId>;
 }>({
   kind: "kaeno.work-index",
   version: 1,
@@ -203,6 +203,9 @@ export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
     z.record(z.string(), jsonValueSchema),
   ]),
 );
+export function briefRequestId(workId: number): string {
+  return `work:${workId}`;
+}
 export function readParent(value: JsonValue): WorkParent {
   const parent = workParentSchema.parse(value);
   return parent.kind === "ticket"

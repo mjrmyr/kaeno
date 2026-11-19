@@ -1,6 +1,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   contentText,
+  fromOwner,
   type Kaeno,
   type KaenoExtension,
 } from "../../core/application/index.ts";
@@ -21,7 +22,7 @@ export function composeMemory(store: MemoryStore): { runtime: KaenoExtension } {
     const requests: string[] = [];
     for (const id of batch) {
       const trigger = await attached.router.trigger(id, BACKGROUND_CONTEXT);
-      if (trigger.authority === "owner") {
+      if (fromOwner(trigger)) {
         requests.push(contentText(trigger.content).slice(0, 1000));
       }
     }

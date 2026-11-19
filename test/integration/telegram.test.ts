@@ -692,7 +692,7 @@ it("gives the router a photo with its caption, and refuses other files", async (
         {
           type: "text",
           text: expect.stringMatching(
-            /^<trigger id="t1" thread="telegram:111" source="telegram" authority="owner" mode="explicit">\nwhat is this\?\n<\/trigger>$/,
+            /^<trigger id="t1" thread="telegram:111" source="telegram" authority="owner" mode="addressed">\nwhat is this\?\n<\/trigger>$/,
           ),
         },
         { type: "image", data: "AQID", mimeType: "image/jpeg" },

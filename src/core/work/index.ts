@@ -8,7 +8,7 @@ export type {
 } from "./plan.ts";
 export { Work } from "./work.ts";
 export { NoWorkSlot } from "./commands.ts";
-export { readParent, WorkIndex, WorkScope } from "./model.ts";
+export { briefRequestId, readParent, WorkIndex, WorkScope } from "./model.ts";
 export type {
   WorkParent,
   WorkRuntime,

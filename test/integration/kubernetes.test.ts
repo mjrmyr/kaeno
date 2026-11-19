@@ -740,15 +740,15 @@ it.each(["Succeeded", "Failed"])(
     const work = await rig.work();
     await rig.environment.ensure(work, rig.harness, context);
     expect(
-      await rig.environment.check?.(work, rig.harness, context),
+      await rig.environment.lostReason?.(work, rig.harness, context),
     ).toBeUndefined();
     rig.server.status(
       phase,
       phase === "Failed" ? "DeadlineExceeded" : undefined,
     );
-    expect(await rig.environment.check?.(work, rig.harness, context)).toContain(
-      phase === "Failed" ? "DeadlineExceeded" : "Succeeded",
-    );
+    expect(
+      await rig.environment.lostReason?.(work, rig.harness, context),
+    ).toContain(phase === "Failed" ? "DeadlineExceeded" : "Succeeded");
     await expect(
       rig.environment.ensure(work, rig.harness, context),
     ).rejects.toThrow(/failed:/);
@@ -763,9 +763,9 @@ it("fails rather than replaying a lost ready execution pod, retaining its worksp
   const work = await rig.work();
   await rig.environment.ensure(work, rig.harness, context);
   rig.server.pods.clear();
-  expect(await rig.environment.check?.(work, rig.harness, context)).toContain(
-    "cannot be restored",
-  );
+  expect(
+    await rig.environment.lostReason?.(work, rig.harness, context),
+  ).toContain("cannot be restored");
   await expect(
     rig.environment.ensure(work, rig.harness, context),
   ).rejects.toThrow("cannot be restored");
@@ -782,12 +782,12 @@ it("does not misclassify API or identity errors as confirmed sandbox loss", asyn
   await rig.environment.ensure(work, rig.harness, context);
   rig.server.api.mockRejectedValueOnce(new Error("API unavailable"));
   await expect(
-    rig.environment.check?.(work, rig.harness, context),
+    rig.environment.lostReason?.(work, rig.harness, context),
   ).rejects.toThrow("API unavailable");
   const pod = [...rig.server.pods.values()][0];
   pod.metadata.annotations["kaeno.io/token-sha256"] = "different";
   await expect(
-    rig.environment.check?.(work, rig.harness, context),
+    rig.environment.lostReason?.(work, rig.harness, context),
   ).rejects.toThrow("identity mismatch");
   expect(
     rig.server.requests.filter((request) => request.method === "DELETE"),
@@ -1265,7 +1265,7 @@ it("reopens SQLite, adopts saved pod/token/image, and rejects retargeting saved 
   ).rejects.toThrow("differs");
   rig.server.pods.clear();
   expect(
-    await replacement.environment.check?.(work, reopened, context),
+    await replacement.environment.lostReason?.(work, reopened, context),
   ).toContain("cannot be restored");
   await expect(
     replacement.environment.ensure(work, reopened, context),

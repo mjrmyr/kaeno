@@ -55,7 +55,7 @@ async function fixture(
       throw new Error("DELETE forbidden");
     });
   const check = vi
-    .fn<NonNullable<WorkEnvironment["check"]>>()
+    .fn<NonNullable<WorkEnvironment["lostReason"]>>()
     .mockImplementation(async (work) => {
       if (transportError) {
         throw new Error("health API unavailable");
@@ -172,7 +172,7 @@ async function fixture(
             workIds.push(work.workId);
           }
         },
-        check,
+        lostReason: check,
         release,
         reconcile: async () => {},
         executionEnvironment: async () => undefined,

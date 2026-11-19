@@ -16,6 +16,7 @@ export {
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
   contentText,
+  fromOwner,
   recall,
   ticketLine,
   ticketState,

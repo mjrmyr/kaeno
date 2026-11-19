@@ -18,7 +18,7 @@ const trigger = {
   content: "x".repeat(LIMITS.text + 10),
   id: "t7",
   at: 0,
-  mode: "explicit" as const,
+  mode: "addressed" as const,
 };
 const ticket = {
   id: "k2",

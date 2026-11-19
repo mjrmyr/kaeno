@@ -164,7 +164,7 @@ const core = await openKaeno({
   history: data.kaeno,
   models,
   assistant: configuration.assistant,
-  ...(github.channel ? { sources: { github: "candidate" as const } } : {}),
+  ...(github.channel ? { sources: { github: "overheard" as const } } : {}),
   extensions: [...configuration.extensions, ...execution.extensions],
   work: { ...configuration.work, environment: execution.environment },
   onReport: (error) =>
