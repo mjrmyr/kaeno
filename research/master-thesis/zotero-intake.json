@@ -1,0 +1,538 @@
+[
+  {
+    "record_id": "L001",
+    "doi": "10.1109/UCC-Companion.2018.00053",
+    "title": "EdgeBench: Benchmarking Edge Computing Platforms",
+    "zotero_key": "VU3WR3MW",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L002",
+    "doi": "10.1145/3318216.3363299",
+    "title": "DeFog: Fog Computing Benchmarks",
+    "zotero_key": "HQFGSD7Z",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L003",
+    "doi": "10.1145/3458817.3476142",
+    "title": "The hidden cost of the edge",
+    "zotero_key": "RFZI3I4S",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L004",
+    "doi": "10.1186/s42162-021-00153-9",
+    "title": "A digital twin framework for improving energy efficiency and occupant comfort in public and commercial buildings",
+    "zotero_key": "TNQX3NMB",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L005",
+    "doi": "10.3390/buildings13081971",
+    "title": "From Building Information Model to Digital Twin: A Framework for Building Thermal Comfort Monitoring, Visualizing, and Assessment",
+    "zotero_key": "KF3ARHCA",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L006",
+    "doi": "10.1016/j.enbuild.2023.112992",
+    "title": "Improving building occupant comfort through a digital twin approach: A Bayesian network model and predictive maintenance method",
+    "zotero_key": "XWDSLYA5",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L007",
+    "doi": "10.1109/percom59722.2024.10494430",
+    "title": "Co-zyBench: Using Co-Simulation and Digital Twins to Benchmark Thermal Comfort Provision in Smart Buildings",
+    "zotero_key": "QK3NSJS9",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L008",
+    "doi": "10.1016/j.dibe.2024.100480",
+    "title": "Modeling indoor thermal comfort in buildings using digital twin and machine learning",
+    "zotero_key": "KHXHSGDT",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L009",
+    "doi": "10.3390/buildings15101584",
+    "title": "Digital Twin-Enabled Building Information Modeling–Internet of Things (BIM-IoT) Framework for Optimizing Indoor Thermal Comfort Using Machine Learning",
+    "zotero_key": "XUHFWZ5M",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L010",
+    "doi": "10.1016/j.enbenv.2023.05.004",
+    "title": "Digital twin technology for thermal comfort and energy efficiency in buildings: A state-of-the-art and future directions",
+    "zotero_key": "ZYYC3B9J",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L011",
+    "doi": "10.6017/ital.v30i4.1871",
+    "title": "Cloud Computing: Case Studies and Total Cost of Ownership",
+    "zotero_key": "8XR5KU2C",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L012",
+    "doi": "10.1109/HICSS.2012.186",
+    "title": "Costing of Cloud Computing Services: A Total Cost of Ownership Approach",
+    "zotero_key": "3RBGM5P4",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L013",
+    "doi": "10.24251/hicss.2023.703",
+    "title": "A Total Cost of Ownership Model for Cloud Computing  Infrastructure",
+    "zotero_key": "A4VFNBBF",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L014",
+    "doi": "10.2307/25148625",
+    "title": "Design Science in Information Systems Research",
+    "zotero_key": "CCFMCG4K",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L015",
+    "doi": "10.2753/MIS0742-1222240302",
+    "title": "A Design Science Research Methodology for Information Systems Research",
+    "zotero_key": "7P5XAB54",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L016",
+    "doi": "10.3390/su13158224",
+    "title": "Gemini Principles-Based Digital Twin Maturity Model for Asset Management",
+    "zotero_key": "FSD9MQNC",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L017",
+    "doi": "10.1109/ACCESS.2022.3172964",
+    "title": "Architecting Digital Twins",
+    "zotero_key": "XQD8QGWW",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L018",
+    "doi": "10.1109/ACCESS.2022.3186353",
+    "title": "Digital Twins: A Maturity Model for Their Classification and Evaluation",
+    "zotero_key": "CV3CI3ZJ",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L019",
+    "doi": "10.1080/00207543.2022.2139005",
+    "title": "A standardized approach for measuring the performance and flexibility of digital twins",
+    "zotero_key": "47SWQAS4",
+    "intake": "existing",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L020",
+    "doi": "10.1038/s41598-024-82154-8",
+    "title": "Evaluation framework for domain-specific digital twin platforms",
+    "zotero_key": "IT2PZ93H",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L021",
+    "doi": "10.1109/JPROC.2020.2998530",
+    "title": "Digital Twin in the IoT Context: A Survey on Technical Features, Scenarios, and Architectural Models",
+    "zotero_key": "3BR3YZU4",
+    "intake": "existing",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L022",
+    "doi": "10.1109/tnet.2023.3324704",
+    "title": "AoI-Aware User Service Satisfaction Enhancement in Digital Twin-Empowered Edge Computing",
+    "zotero_key": "PWSA3RD3",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L023",
+    "doi": "10.1109/tnet.2024.3395709",
+    "title": "AoI-Aware, Digital Twin-Empowered IoT Query Services in Mobile Edge Computing",
+    "zotero_key": "NRCP57HN",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L024",
+    "doi": "10.1109/ACCESS.2025.3591589",
+    "title": "From Age of Information to Age of Digital Twin: A Review on Synchronization Metrics for IoT Networks",
+    "zotero_key": "RZRVXG2C",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L025",
+    "doi": "10.1109/ACCESS.2019.2923610",
+    "title": "A Smart Manufacturing Service System Based on Edge Computing, Fog Computing, and Cloud Computing",
+    "zotero_key": "7D6PGE4N",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L026",
+    "doi": "10.48550/arXiv.2012.06118",
+    "title": "A Cloud-Fog Computing Architecture for Real-Time Digital Twins",
+    "zotero_key": "D3RN5D49",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L027",
+    "doi": "10.3390/s20216181",
+    "title": "Optimal Placement of Social Digital Twins in Edge IoT Networks",
+    "zotero_key": "GJ3R5957",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L028",
+    "doi": "10.1109/JIOT.2022.3190737",
+    "title": "Placement of Social Digital Twins at the Edge for Beyond 5G IoT Networks",
+    "zotero_key": "NGA9P25J",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L029",
+    "doi": "10.48550/arXiv.2307.05888",
+    "title": "Efficient Task Offloading Algorithm for Digital Twin in Edge/Cloud Computing Environment",
+    "zotero_key": "HP5HKSXS",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L030",
+    "doi": "10.1145/3583740.3626807",
+    "title": "Towards a Scalable Architecture for Building Digital Twins at the Edge",
+    "zotero_key": "54ZX9AQJ",
+    "intake": "existing",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L031",
+    "doi": "10.1109/PerComWorkshops59983.2024.10503446",
+    "title": "Digital Twins & Fluid Computing in the Edge-to-Cloud Compute Continuum",
+    "zotero_key": "QBISEVMT",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L032",
+    "doi": "10.1016/j.future.2024.03.052",
+    "title": "Exploiting microservices and serverless for Digital Twins in the cloud-to-edge continuum",
+    "zotero_key": "M4FXFDTG",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L033",
+    "doi": "10.1145/3573206",
+    "title": "A Flexible and Modular Architecture for Edge Digital Twin: Implementation and Evaluation",
+    "zotero_key": "WCQVJF4Q",
+    "intake": "existing",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L034",
+    "doi": "10.1109/TPSISA52974.2021.00008",
+    "title": "Edge Centric Secure Data Sharing with Digital Twins in Smart Ecosystems",
+    "zotero_key": "A3798BZE",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L035",
+    "doi": "10.1109/COMST.2023.3297395",
+    "title": "A Survey on Digital Twin for Industrial Internet of Things: Applications, Technologies and Tools",
+    "zotero_key": "4JAFUAJF",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L036",
+    "doi": "10.1109/JIOT.2023.3263909",
+    "title": "A Survey on Digital Twins: Architecture, Enabling Technologies, Security and Privacy, and Future Prospects",
+    "zotero_key": "PZ9ZVSYU",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L037",
+    "doi": "10.1016/j.sysarc.2024.103120",
+    "title": "A comprehensive survey of digital twins: Applications, technologies and security challenges",
+    "zotero_key": "A94WFCUZ",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L038",
+    "doi": "10.1016/j.comcom.2025.108144",
+    "title": "A comprehensive survey of Network Digital Twin architecture, capabilities, challenges, and requirements for Edge–Cloud Continuum",
+    "zotero_key": "EP7SN5KE",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L039",
+    "doi": "10.1109/JIOT.2016.2579198",
+    "title": "Edge Computing: Vision and Challenges",
+    "zotero_key": "7NUBKTSX",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L040",
+    "doi": "10.1109/GIOTS.2017.8016213",
+    "title": "Comparison of edge computing implementations: Fog computing, cloudlet and mobile edge computing",
+    "zotero_key": "IFU8KQKV",
+    "intake": "existing",
+    "evidence_depth": "metadata-only"
+  },
+  {
+    "record_id": "L041",
+    "doi": "10.1109/COMST.2017.2682318",
+    "title": "Mobile Edge Computing: A Survey on Architecture and Computation Offloading",
+    "zotero_key": "C3ZNHZJI",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L042",
+    "doi": "10.1109/ACCESS.2017.2778504",
+    "title": "A Survey on the Edge Computing for the Internet of Things",
+    "zotero_key": "FSKUWFCI",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L043",
+    "doi": "10.1145/2464157.2464160",
+    "title": "Rigorous benchmarking in reasonable time",
+    "zotero_key": "4M6SNBZP",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L044",
+    "doi": "10.1109/TSE.2019.2927908",
+    "title": "Methodological Principles for Reproducible Performance Evaluation in Cloud Computing",
+    "zotero_key": "3NU4T37V",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L045",
+    "doi": "10.1109/INFCOM.2012.6195689",
+    "title": "Real-time status: How often should one update?",
+    "zotero_key": "7RPBS2WJ",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L046",
+    "doi": "10.1109/INFCOMW.2019.8845114",
+    "title": "Performance Characterization Using AoI in a Single-loop Networked Control System",
+    "zotero_key": "4R595XG9",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L047",
+    "doi": "10.1109/TIT.2019.2937336",
+    "title": "Sampling of the Wiener Process for Remote Estimation Over a Channel With Random Delay",
+    "zotero_key": "D57RTVIZ",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L048",
+    "doi": "10.1109/TNET.2020.3005549",
+    "title": "The Age of Incorrect Information: A New Performance Metric for Status Updates",
+    "zotero_key": "46E54C6Z",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L049",
+    "doi": "10.1109/JSAC.2021.3065072",
+    "title": "Age of Information: An Introduction and Survey",
+    "zotero_key": "IFIRX2CU",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L050",
+    "doi": "10.1109/TNET.2021.3078137",
+    "title": "Sampling and Remote Estimation for the Ornstein-Uhlenbeck Process Through Queues: Age of Information and Beyond",
+    "zotero_key": "MJQ7BRUI",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L051",
+    "doi": "10.1109/TWC.2022.3213227",
+    "title": "The Age of Incorrect Information: An Enabler of Semantics-Empowered Communication",
+    "zotero_key": "BG6WPI2U",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L052",
+    "doi": "10.1016/j.jbusres.2019.07.039",
+    "title": "Literature review as a research methodology: An overview and guidelines",
+    "zotero_key": "Q7TYYZ7H",
+    "intake": "existing",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L053",
+    "doi": "10.2307/4132319",
+    "title": "Analyzing the Past to Prepare for the Future: Writing a Literature Review",
+    "zotero_key": "PTZ8KEAQ",
+    "intake": "existing",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L054",
+    "doi": "",
+    "title": "Guidelines for performing Systematic Literature Reviews in Software Engineering",
+    "zotero_key": "T3XPMNCX",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L055",
+    "doi": "10.1145/2601248.2601268",
+    "title": "Guidelines for snowballing in systematic literature studies and a replication in software engineering",
+    "zotero_key": "UXRVZNTM",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L056",
+    "doi": "10.7326/M18-0850",
+    "title": "PRISMA Extension for Scoping Reviews (PRISMA-ScR): Checklist and Explanation",
+    "zotero_key": "57QQ7BJ4",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L057",
+    "doi": "10.1136/bmj.n71",
+    "title": "The PRISMA 2020 statement: an updated guideline for reporting systematic reviews",
+    "zotero_key": "A3B3FHFI",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L058",
+    "doi": "10.1002/spe.2509",
+    "title": "iFogSim: A toolkit for modeling and simulation of resource management techniques in the Internet of Things, Edge and Fog computing environments",
+    "zotero_key": "N9CDGEKH",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L059",
+    "doi": "10.1002/ett.3493",
+    "title": "EdgeCloudSim: An environment for performance evaluation of edge computing systems",
+    "zotero_key": "XIZXNME9",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L060",
+    "doi": "10.1088/1742-6596/1228/1/012031",
+    "title": "Re-design of smart homes with digital twins",
+    "zotero_key": "B5PDSGI2",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L061",
+    "doi": "10.1109/ICDCS54860.2022.00070",
+    "title": "A Digital-Twin Based Architecture for Software Longevity in Smart Homes",
+    "zotero_key": "EGRZG4TX",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L062",
+    "doi": "10.1007/978-3-031-09593-1_2",
+    "title": "Digital Twin Driven Smart Home: A Feasibility Study",
+    "zotero_key": "CRBJPAGK",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L063",
+    "doi": "10.3390/s23177586",
+    "title": "A Smart Home Digital Twin to Support the Recognition of Activities of Daily Living",
+    "zotero_key": "69WD85FB",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L064",
+    "doi": "10.37965/jdmd.2026.1133",
+    "title": "Performance Evaluation of Smart Home Digital Twins: A Thermal Comfort Case Study",
+    "zotero_key": "AEJAEZE5",
+    "intake": "existing",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L065",
+    "doi": "10.1109/HPSR52026.2021.9481821",
+    "title": "Toward an autonomous Smart Home: a three-layer Edge-Fog-Cloud architecture with latency analysis",
+    "zotero_key": "CDT57KCN",
+    "intake": "new",
+    "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L066",
+    "doi": "10.31436/ijpcc.v12i1.622",
+    "title": "Integrating Edge Computing with Internet of Things Systems for Smart Homes",
+    "zotero_key": "Q84BJNXF",
+    "intake": "existing",
+    "evidence_depth": "full-text-targeted"
+  },
+  {
+    "record_id": "L067",
+    "doi": "10.1016/j.cose.2022.102677",
+    "title": "Survey on smart homes: Vulnerabilities, risks, and countermeasures",
+    "zotero_key": "LZRSIZLU",
+    "intake": "existing",
+    "evidence_depth": "abstract"
+  }
+]
