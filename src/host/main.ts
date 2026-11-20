@@ -17,16 +17,12 @@ import {
   loadGitHub,
 } from "./composition/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
+import { EGRESS_PROMPT, EgressGateway, EndpointStore } from "./egress/index.ts";
 import { parseModelRef } from "./composition/index.ts";
 import { ApiServer } from "../channels/api/index.ts";
 import { loadTelegram } from "../channels/telegram/index.ts";
 import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 
-import {
-  EGRESS_PROMPT,
-  EgressGateway,
-  EndpointStore,
-} from "../extensions/egress/index.ts";
 import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
 import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";

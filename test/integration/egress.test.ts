@@ -11,10 +11,7 @@ import { MemoryStorage } from "@earendil-works/pi-durable";
 import { afterEach, expect, it } from "vitest";
 import { ApiServer } from "../../src/channels/api/index.ts";
 import { openKaeno } from "../../src/core/application/index.ts";
-import {
-  EgressGateway,
-  EndpointStore,
-} from "../../src/extensions/egress/index.ts";
+import { EgressGateway, EndpointStore } from "../../src/host/egress/index.ts";
 
 const SECRET = "zotero-secret-0123456789";
 const servers: Server[] = [];
