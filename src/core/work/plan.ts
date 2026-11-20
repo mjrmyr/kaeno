@@ -7,12 +7,7 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { z } from "zod";
-import {
-  assertSetupFits,
-  setupSchema,
-  type ConversationSetup,
-  type SetupSurface,
-} from "../conversation/index.ts";
+import { setupSchema, type ConversationSetup } from "../conversation/index.ts";
 
 export interface WorkPlan {
   readonly setup: ConversationSetup;
@@ -74,10 +69,6 @@ export function storedPlan(plan: WorkPlan): JsonValue {
   return jsonValueSchema.parse(
     copyJson(plan, { omitUndefinedProperties: true }),
   );
-}
-
-export function assertPlanFits(plan: WorkPlan, surface: SetupSurface): void {
-  assertSetupFits("Worker", plan.setup, surface);
 }
 
 export const WORKER_ID = "kaeno:worker";

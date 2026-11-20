@@ -27,13 +27,7 @@ import {
   type WorkSettings,
   type WorkTask,
 } from "./model.ts";
-import {
-  assertPlanFits,
-  readPlan,
-  WORKER_ID,
-  storedPlan,
-  type WorkPlan,
-} from "./plan.ts";
+import { readPlan, WORKER_ID, storedPlan, type WorkPlan } from "./plan.ts";
 import {
   CANCEL_WORK,
   INSPECT_WORK,
@@ -127,7 +121,6 @@ export function createWorkCommands(
         }
         depth = caller.depth + 1;
       }
-      assertPlanFits(plan, settings.surface());
       const used = (await liveWork(tx)).length;
       if (used >= limit) {
         throw new NoWorkSlot(
