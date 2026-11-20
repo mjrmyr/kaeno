@@ -569,7 +569,7 @@ it("refuses redirects, cyclic pagination, invalid credentials and unsupported co
   }
 });
 
-it("runs through the durable harness, recovers saved tools after restart and refuses startup once the owner removes them", async () => {
+it("runs through the durable harness, recovers saved tools after restart and keeps starting once the owner removes them", async () => {
   const target = await fixture();
   const installed = await target.install();
   const faux = fauxProvider();
@@ -665,15 +665,22 @@ it("runs through the durable harness, recovers saved tools after restart and ref
   }
   await writeFile(target.configFile, '{"servers":{}}');
   const removed = await target.install();
-  await expect(
-    openKaeno({
-      history: new DatabaseSync(":memory:"),
-      ...options,
-      storage: await openNodeSqliteStorage(path),
-      extensions: removed.extensions.map((extension) => extension.runtime),
-      assistant: { ...options.assistant, tools: [] },
-    }),
-  ).rejects.toThrow(/kaeno-mcp-demo/);
+  const retired = await openKaeno({
+    history: new DatabaseSync(":memory:"),
+    ...options,
+    storage: await openNodeSqliteStorage(path),
+    extensions: removed.extensions.map((extension) => extension.runtime),
+    assistant: { ...options.assistant, tools: [] },
+  });
+  try {
+    if (!savedId) {
+      throw new Error("Saved conversation missing");
+    }
+    const chat = await retired.harness.conversation(savedId, context);
+    expect((await chat?.agent(context))?.tools).toEqual([]);
+  } finally {
+    await retired.close();
+  }
 });
 
 it("harness close aborts an in-flight MCP invocation and reverse cleanup can finish without upstream completion", async () => {

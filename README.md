@@ -125,7 +125,7 @@ Back up both together.
 
 ## Durability and scope
 
-Definitions used by admitted work are frozen. On restart, missing saved native definitions, incompatible work plans, or a changed execution environment identity fail closed rather than silently changing running work. Finish or cancel work with its original backend before switching. Take a consistent SQLite backup before opening a changed release; opening the harness writes recovery reconciliation state. External side effects are not transactional with SQLite and may be uncertain after a crash.
+Definitions used by admitted work are frozen. On restart, missing task definitions or a changed execution environment identity fail closed rather than silently changing running work. Removed tools, extensions and binding owners do not: saved conversations and work continue without them. Finish or cancel work with its original backend before switching. Take a consistent SQLite backup before opening a changed release; opening the harness writes recovery reconciliation state. External side effects are not transactional with SQLite and may be uncertain after a crash.
 
 Kaeno always includes both the router and WORK. Programmatic callers must supply `work` with the generic setup and approved tools. Worker plans contain that single setup, not an agent catalog. This is a development-time schema change: there is no migration for previous multi-agent WORK plans or agent-bearing routine tables/proposals; use a fresh development database. Configuration is skills-only, and unknown keys are rejected by the normal schema validator.
 

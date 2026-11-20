@@ -2,7 +2,7 @@ import type { Context } from "@earendil-works/chord";
 import { z } from "zod";
 import type { Binding } from "../conversation/index.ts";
 import type { WorkReports, WorkRuntime, WorkSettings } from "./model.ts";
-import { assertPlanFits, readPlan, type WorkInstance } from "./plan.ts";
+import { readPlan, type WorkInstance } from "./plan.ts";
 import { workConversation } from "./directory.ts";
 export async function assertSavedWorkFits(
   harness: () => WorkRuntime,
@@ -16,17 +16,13 @@ export async function assertSavedWorkFits(
     }
     try {
       const saved = z
-        .object({
-          plan: z.unknown(),
-          environment: z.string().nullable(),
-        })
+        .object({ environment: z.string().nullable() })
         .parse(record.input);
       if (saved.environment !== (settings.environment?.identity ?? null)) {
         throw new Error(
           "Execution environment changed; restore the previous backend/target and finish or cancel this work before switching",
         );
       }
-      assertPlanFits(readPlan(saved.plan), settings.surface());
     } catch (error) {
       problems.push(
         `Work #${record.id}: ${error instanceof Error ? error.message : String(error)}`,
@@ -36,9 +32,9 @@ export async function assertSavedWorkFits(
   if (problems.length > 0) {
     throw new Error(
       [
-        "Saved WORK no longer fits the installed worker surface or execution environment:",
+        "Saved WORK no longer fits the execution environment:",
         ...problems.map((problem) => `- ${problem}`),
-        "Restore the previous environment and tools/extensions; finish or cancel the affected work before changing configuration.",
+        "Restore the previous environment; finish or cancel the affected work before changing configuration.",
       ].join("\n"),
     );
   }

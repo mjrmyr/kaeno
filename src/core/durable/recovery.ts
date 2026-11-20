@@ -1,17 +1,10 @@
 import type { Context } from "@earendil-works/chord";
-import {
-  AgentDoc,
-  type Cursor,
-  type Harness,
-  type HarnessSettings,
-  type RegistryReader,
-} from "@earendil-works/pi-durable";
+import type { Harness, RegistryReader } from "@earendil-works/pi-durable";
 
 export async function assertRecoveryCompatible(
   harness: Harness,
   registry: RegistryReader,
   context: Context,
-  settings: Pick<HarnessSettings, "extensions"> = {},
 ): Promise<void> {
   const snapshot = registry.snapshot();
   const inspection = await harness.inspect(context);
@@ -42,66 +35,12 @@ export async function assertRecoveryCompatible(
     }
   }
 
-  let cursor: Cursor | undefined;
-  do {
-    const page = await harness.commit(
-      (tx) => tx.scanConversations({}, 100, cursor),
-      context,
-    );
-    for (const conversation of page.items) {
-      const agent = await harness.snapshot(AgentDoc, conversation.id, context);
-      if (!agent) {
-        continue;
-      }
-      const extensions = agent.extensions;
-      const requiredExtensions = Array.isArray(extensions)
-        ? extensions
-        : (extensions?.add ?? []).filter(
-            (name) => !extensions?.remove?.includes(name),
-          );
-      for (const name of new Set(requiredExtensions)) {
-        if (!snapshot.extension(name)) {
-          problems.push(
-            `Conversation ${conversation.id}: missing extension ${JSON.stringify(name)} referenced by pi.agent.`,
-          );
-        }
-      }
-      if (!Array.isArray(agent.tools)) {
-        continue;
-      }
-      let selected: readonly string[];
-      if (Array.isArray(extensions)) {
-        selected = extensions;
-      } else {
-        const defaults = settings.extensions ?? snapshot.installed();
-        const removed = new Set(extensions?.remove ?? []);
-        selected = [
-          ...defaults.map((extension) => extension.name),
-          ...(extensions?.add ?? []),
-        ].filter((name) => !removed.has(name));
-      }
-      const availableTools = new Set(
-        selected.flatMap((name) =>
-          (snapshot.extension(name)?.tools ?? []).map((tool) => tool.name),
-        ),
-      );
-      for (const name of new Set(agent.tools)) {
-        if (!availableTools.has(name)) {
-          problems.push(
-            `Conversation ${conversation.id}: missing tool ${JSON.stringify(name)} in its selected extensions, referenced by pi.agent.`,
-          );
-        }
-      }
-    }
-    cursor = page.next;
-  } while (cursor !== undefined);
-
   if (problems.length > 0) {
     throw new Error(
       [
         "Startup recovery is incompatible with the installed definitions:",
         ...problems.map((problem) => `- ${problem}`),
-        "Restore compatible extensions/task versions or provide explicit migrations before restarting. Settle tasks and update saved conversation bindings before retiring code; do not blindly abort missing-code tasks, whose cleanup cannot run.",
+        "Restore compatible extensions/task versions or provide explicit migrations before restarting. Settle tasks before retiring their code; do not blindly abort missing-code tasks, whose cleanup cannot run.",
       ].join("\n"),
     );
   }
