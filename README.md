@@ -145,6 +145,25 @@ No browser proxy service or opt-in environment variable is required. See
 boundary, its limitations, and sandboxed Chromium runtime requirements. No deployment security
 settings are relaxed automatically.
 
+## Egress endpoints
+
+Workers call credentialed services through owner-configured egress endpoints, without ever seeing the credentials. Set `KAENO_EGRESS_URL` to the gateway's address as sandboxes reach it, for example `http://kaeno.kaeno.svc.cluster.local:8090` in Kubernetes. The gateway listens on `KAENO_EGRESS_PORT` (default `8090`). Without `KAENO_EGRESS_URL` it is off.
+
+Only the owner manages endpoints, through the API:
+
+```sh
+curl -X PUT localhost:8080/v1/egress/zotero -H "authorization: Bearer $KAENO_TOKEN" -d '{
+  "upstream": "https://api.zotero.org",
+  "headers": { "Zotero-API-Key": "..." }
+}'
+```
+
+`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`.
+
+Every sandbox command gets `KAENO_EGRESS_URL` with a token for its sandbox. A worker calls `$KAENO_EGRESS_URL/zotero/users/1/items` and the gateway forwards it to `https://api.zotero.org/users/1/items` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its sandbox. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
+
+Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows the host pod on 8090. Docker and microsandbox sandboxes need a route to the host, such as Docker's `host-gateway`, which is not configured yet.
+
 ## Zotero library
 
 The optional Zotero extension gives workers read-only access to one Zotero library through the Zotero web API: `zotero_search_items`, `zotero_get_item`, `zotero_get_children` (notes, attachments, PDF annotations), `zotero_get_fulltext` and `zotero_list_collections`. They are worker defaults; Kaeno remains a router without library execution tools. Set `KAENO_ZOTERO_CONFIG` to an owner-controlled file:

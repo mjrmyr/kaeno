@@ -17,6 +17,7 @@ import {
   loadGitHub,
 } from "./composition/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
+import { EGRESS_PROMPT, EgressGateway, EndpointStore } from "./egress/index.ts";
 import { parseModelRef } from "./composition/index.ts";
 import { ApiServer } from "../channels/api/index.ts";
 import { loadTelegram } from "../channels/telegram/index.ts";
@@ -123,6 +124,22 @@ const port = z.coerce
   .max(65535)
   .parse(process.env.PORT ?? 8080);
 
+const endpoints = new EndpointStore(data.kaeno);
+const egress = process.env.KAENO_EGRESS_URL
+  ? {
+      gateway: new EgressGateway(
+        endpoints,
+        z.url().parse(process.env.KAENO_EGRESS_URL),
+        (line) => console.log(`egress: ${line}`),
+      ),
+      port: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(65535)
+        .parse(process.env.KAENO_EGRESS_PORT ?? 8090),
+    }
+  : undefined;
 const execution = await loadExecution(
   configuration.execution,
   data.durableFile,
@@ -131,7 +148,9 @@ const execution = await loadExecution(
     kubernetesExecutionProvider,
     microsandboxExecutionProvider,
   ],
+  egress && ((id) => ({ KAENO_EGRESS_URL: egress.gateway.urlFor(id) })),
 );
+const workSetup = configuration.work.setup;
 const credentials = new FileCredentialStore(
   process.env.KAENO_AUTH_FILE ?? DEFAULT_AUTH_FILE,
 );
@@ -166,7 +185,18 @@ const core = await openKaeno({
   assistant: configuration.assistant,
   ...(github.channel ? { sources: { github: "overheard" as const } } : {}),
   extensions: [...configuration.extensions, ...execution.extensions],
-  work: { ...configuration.work, environment: execution.environment },
+  work: {
+    ...configuration.work,
+    setup: egress
+      ? {
+          ...workSetup,
+          instructions: [workSetup.instructions, EGRESS_PROMPT]
+            .filter(Boolean)
+            .join("\n\n"),
+        }
+      : workSetup,
+    environment: execution.environment,
+  },
   onReport: (error) =>
     console.error("harness:", inspect(error, { depth: null })),
 });
@@ -254,10 +284,18 @@ try {
   });
 
   await listen(
-    new ApiServer(core, token, { memory: new Memory(memory), routines }).server,
+    new ApiServer(core, token, {
+      memory: new Memory(memory),
+      routines,
+      egress: endpoints,
+    }).server,
     port,
   );
   console.log(`kaeno listening on :${port}`);
+  if (egress) {
+    await listen(egress.gateway.server, egress.port);
+    console.log(`egress gateway listening on :${egress.port}`);
+  }
   if (webhooks) {
     await listen(
       new WebhookServer(core, webhooks.sources).server,

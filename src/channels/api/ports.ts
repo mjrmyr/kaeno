@@ -97,3 +97,15 @@ export interface RoutineAccess {
   reject(id: string): RoutineChange;
   runNow(id: number): Promise<string>;
 }
+
+export interface EgressEndpoint {
+  name: string;
+  upstream: string;
+  headers: readonly string[];
+}
+
+export interface EgressAccess {
+  describe(): EgressEndpoint[];
+  put(name: string, input: unknown): EgressEndpoint;
+  remove(name: string): boolean;
+}

@@ -91,6 +91,13 @@ spec:
           port: 7070
   egress:
     - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kaeno
+      ports:
+        - protocol: TCP
+          port: 8090
+    - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system
