@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
 import {
   chmod,
   lstat,
@@ -19,10 +18,6 @@ import { githubRepositoryReader } from "../../src/extensions/github/index.ts";
 
 const execute = promisify(execFile);
 const roots: string[] = [];
-const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
-  .privateKey.export({ format: "pem", type: "pkcs8" })
-  .toString();
-const app = { appId: "123", installationId: 12, privateKey };
 
 async function fixture(): Promise<{
   root: string;
@@ -92,11 +87,9 @@ async function auditGit(
   root: string,
   mode:
     | "forward"
-    | "fail-network"
     | "wait-network"
     | "overflow-output"
     | "overflow-diagnostics" = "forward",
-  token = "",
 ): Promise<string> {
   const realGit = (await execute("which", ["git"])).stdout.trim();
   const tools = join(root, "tools");
@@ -109,23 +102,17 @@ const { spawnSync } = require("node:child_process");
 const args = process.argv.slice(2);
 const directory = args[1];
 const settings = Array.from({ length: Number(process.env.GIT_CONFIG_COUNT || 0) }, (_, index) => [process.env["GIT_CONFIG_KEY_" + index], process.env["GIT_CONFIG_VALUE_" + index]]);
-const expected = ${JSON.stringify(`Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`)};
 let config = "";
 try { config = fs.readFileSync(path.join(directory, "config"), "utf8"); } catch {}
 fs.appendFileSync(${JSON.stringify(audit)}, JSON.stringify({
   args,
   settings: settings.map(([key, value]) => [key, key.endsWith(".extraheader") ? "[redacted]" : value]),
-  authenticated: settings.some(([key, value]) => key === "http.https://github.com/.extraheader" && value === expected),
+  authenticated: settings.some(([key]) => key.endsWith(".extraheader")),
   envKeys: Object.keys(process.env),
   home: process.env.HOME,
   config,
 }) + "\\n");
 if (args.includes("fetch") || args.includes("ls-remote")) {
-  if (${JSON.stringify(mode)} === "fail-network") {
-    process.stderr.write(${JSON.stringify(`remote diagnostic ${token} ${Buffer.from(`x-access-token:${token}`).toString("base64")}`)});
-    process.stdout.write(${JSON.stringify(token)});
-    process.exit(1);
-  }
   if (${JSON.stringify(mode)} === "overflow-output") {
     process.stdout.write(Buffer.alloc(4 * 1024 * 1024 + 1, 120), () => process.exit(0));
     return;
@@ -184,10 +171,9 @@ it("exports tracked raw binary/executable files at default HEAD, without Git met
     `#!/bin/sh\ntouch '${marker}'\n`,
     { mode: 0o700 },
   );
-  const fetch = vi.fn<typeof globalThis.fetch>();
   const path = vi.fn<(repository: string) => string>(() => repository);
   const reader = githubRepositoryReader({
-    host: { repositoryPath: path, fetch },
+    host: { repositoryPath: path },
   });
   expect(
     await reader.read(
@@ -196,7 +182,6 @@ it("exports tracked raw binary/executable files at default HEAD, without Git met
     ),
   ).toEqual({ commit });
   expect(path).toHaveBeenCalledWith("owner/definitions");
-  expect(fetch).not.toHaveBeenCalled();
   expect(await readFile(join(destination, "skills/data/blob.bin"))).toEqual(
     binary,
   );
@@ -364,7 +349,7 @@ it("bounds blobs before exporting and refuses nonempty/symlink destinations", as
   await assertNoMetadata(root);
 });
 
-it("isolates public Git from inherited home/config/helpers/askpass and never requests App tokens", async () => {
+it("isolates public Git from inherited home/config/helpers/askpass", async () => {
   const { root, repository, destination } = await fixture();
   const audit = await auditGit(root);
   await writeFile(
@@ -387,11 +372,9 @@ it("isolates public Git from inherited home/config/helpers/askpass and never req
   vi.stubEnv("GIT_CONFIG_COUNT", "1");
   vi.stubEnv("GIT_CONFIG_KEY_0", "credential.helper");
   vi.stubEnv("GIT_CONFIG_VALUE_0", "!touch should-not-run");
-  const fetch = vi.fn<typeof globalThis.fetch>();
   await githubRepositoryReader({
-    host: { repositoryPath: () => repository, fetch },
+    host: { repositoryPath: () => repository },
   }).read({ repository: "owner/repo", ref: "HEAD" }, destination);
-  expect(fetch).not.toHaveBeenCalled();
   const records = await auditRecords(audit);
   for (const record of records) {
     expect(record).toMatchObject({ authenticated: false });
@@ -423,118 +406,6 @@ it("isolates public Git from inherited home/config/helpers/askpass and never req
       ]),
     );
   }
-  await assertNoMetadata(root);
-});
-
-it("uses an ephemeral host-scoped App header only for transport; exported bytes and disk config stay credential-free", async () => {
-  const { root, repository, destination } = await fixture();
-  const token = "installation-token-private";
-  const audit = await auditGit(root, "forward", token);
-  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-    expect(String(input)).toBe(
-      "https://api.github.com/app/installations/12/access_tokens",
-    );
-    expect(init?.method).toBe("POST");
-    expect(init?.redirect).toBe("error");
-    expect(init?.headers).toMatchObject({
-      authorization: expect.stringMatching(/^Bearer [\w.-]+$/),
-    });
-    expect(JSON.parse(String(init?.body))).toEqual({});
-    return Response.json({ token });
-  });
-  await githubRepositoryReader({
-    app,
-    host: { repositoryPath: () => repository, fetch },
-  }).read({ repository: "owner/private", ref: "HEAD" }, destination);
-  expect(fetch).toHaveBeenCalledTimes(1);
-  const records = await auditRecords(audit);
-  expect(records).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        authenticated: true,
-        args: expect.arrayContaining(["fetch"]),
-      }),
-    ]),
-  );
-  for (const record of records) {
-    expect(record).toHaveProperty("config", expect.not.stringContaining(token));
-    expect(record).toHaveProperty(
-      "config",
-      expect.not.stringContaining("extraheader"),
-    );
-    expect(record).toHaveProperty(
-      "args",
-      expect.not.arrayContaining([expect.stringContaining(token)]),
-    );
-    if (
-      typeof record === "object" &&
-      record !== null &&
-      "authenticated" in record &&
-      record.authenticated === true
-    ) {
-      expect(record).toHaveProperty("args", expect.arrayContaining(["fetch"]));
-    }
-  }
-  expect(await readFile(join(destination, "AGENT.md"), "utf8")).not.toContain(
-    token,
-  );
-  expect(await readdir(destination)).toEqual(["AGENT.md"]);
-  await assertNoMetadata(root);
-});
-
-it("redacts raw and encoded credentials from Git errors, using a fixed GitHub URL", async () => {
-  const { root, destination } = await fixture();
-  const token = "do-not-leak-git-credential";
-  const audit = await auditGit(root, "fail-network", token);
-  async function fetch(): Promise<Response> {
-    return Response.json({ token });
-  }
-  const operation = githubRepositoryReader({ app, host: { fetch } }).read(
-    { repository: "Owner/Private", ref: "HEAD" },
-    destination,
-  );
-  await expect(operation).rejects.toThrow("GitHub Git operation failed");
-  await expect(operation).rejects.not.toThrow(token);
-  await expect(operation).rejects.not.toThrow(
-    Buffer.from(`x-access-token:${token}`).toString("base64"),
-  );
-  expect(await auditRecords(audit)).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        args: expect.arrayContaining(["https://github.com/owner/private.git"]),
-        authenticated: true,
-      }),
-    ]),
-  );
-  expect(await readdir(destination)).toEqual([]);
-  await assertNoMetadata(root);
-});
-
-it("redacts App response/host exceptions without silently falling back to public fetch", async () => {
-  const { root, repository, destination } = await fixture();
-  const secret = "token-private-material";
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => {
-    throw new Error(secret);
-  });
-  const reader = githubRepositoryReader({
-    app,
-    host: { repositoryPath: () => repository, fetch },
-  });
-  await expect(
-    reader.read({ repository: "owner/private", ref: "HEAD" }, destination),
-  ).rejects.toThrow("App credentials");
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(await readdir(destination)).toEqual([]);
-  await assertNoMetadata(root);
-  await expect(
-    githubRepositoryReader({
-      host: {
-        repositoryPath: () => {
-          throw new Error(secret);
-        },
-      },
-    }).read({ repository: "owner/repo", ref: "HEAD" }, destination),
-  ).rejects.not.toThrow(secret);
   await assertNoMetadata(root);
 });
 

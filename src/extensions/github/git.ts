@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import type { GitHubEndpoint } from "./client.ts";
 
 const execute = promisify(execFile);
 export const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;
@@ -13,7 +14,7 @@ export interface RepositoryTransport {
   fetch(
     remote: string,
     branches: readonly string[],
-    token: string,
+    endpoint: GitHubEndpoint,
     signal?: AbortSignal,
   ): Promise<{ bundle: Uint8Array; heads: Record<string, string> }>;
   push(
@@ -21,7 +22,7 @@ export interface RepositoryTransport {
     branch: string,
     bundle: Uint8Array,
     sha: string,
-    token: string,
+    endpoint: GitHubEndpoint,
     signal?: AbortSignal,
   ): Promise<void>;
 }
@@ -30,9 +31,20 @@ export class HostGit implements RepositoryTransport {
   private async git(
     directory: string,
     args: readonly string[],
-    token: string,
+    endpoint: GitHubEndpoint | undefined,
     signal?: AbortSignal,
   ): Promise<string> {
+    const config = [
+      ["core.hooksPath", "/dev/null"],
+      ["http.followRedirects", "false"],
+      ["credential.helper", ""],
+      ...(endpoint
+        ? Object.entries(endpoint.headers).map(([name, value]) => [
+            `http.${endpoint.upstream.replace(/\/+$/, "")}/.extraheader`,
+            `${name}: ${value}`,
+          ])
+        : []),
+    ];
     try {
       const result = await execute("git", ["-C", directory, ...args], {
         signal,
@@ -44,15 +56,13 @@ export class HostGit implements RepositoryTransport {
           GIT_CONFIG_GLOBAL: "/dev/null",
           GIT_TERMINAL_PROMPT: "0",
           GIT_NO_REPLACE_OBJECTS: "1",
-          GIT_CONFIG_COUNT: "4",
-          GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
-          GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
-          GIT_CONFIG_KEY_1: "core.hooksPath",
-          GIT_CONFIG_VALUE_1: "/dev/null",
-          GIT_CONFIG_KEY_2: "http.followRedirects",
-          GIT_CONFIG_VALUE_2: "false",
-          GIT_CONFIG_KEY_3: "credential.helper",
-          GIT_CONFIG_VALUE_3: "",
+          GIT_CONFIG_COUNT: String(config.length),
+          ...Object.fromEntries(
+            config.flatMap(([key, value], index) => [
+              [`GIT_CONFIG_KEY_${index}`, key],
+              [`GIT_CONFIG_VALUE_${index}`, value],
+            ]),
+          ),
         },
       });
       return result.stdout.trim();
@@ -69,7 +79,7 @@ export class HostGit implements RepositoryTransport {
   ): Promise<Result> {
     const directory = await mkdtemp(join(tmpdir(), "kaeno-github-"));
     try {
-      await this.git(directory, ["init", "--bare", "--quiet"], "");
+      await this.git(directory, ["init", "--bare", "--quiet"], undefined);
       return await run(directory);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -79,7 +89,7 @@ export class HostGit implements RepositoryTransport {
   async fetch(
     remote: string,
     branches: readonly string[],
-    token: string,
+    endpoint: GitHubEndpoint,
     signal?: AbortSignal,
   ): Promise<{ bundle: Uint8Array; heads: Record<string, string> }> {
     return this.temporary(async (directory) => {
@@ -93,7 +103,7 @@ export class HostGit implements RepositoryTransport {
           remote,
           ...refs.map((ref) => `+${ref}:${ref}`),
         ],
-        token,
+        endpoint,
         signal,
       );
       const heads: Record<string, string> = {};
@@ -102,7 +112,7 @@ export class HostGit implements RepositoryTransport {
           await this.git(
             directory,
             ["rev-parse", `refs/heads/${branch}^{commit}`],
-            "",
+            undefined,
             signal,
           ),
         );
@@ -111,7 +121,7 @@ export class HostGit implements RepositoryTransport {
       await this.git(
         directory,
         ["bundle", "create", path, ...refs],
-        "",
+        undefined,
         signal,
       );
       if ((await stat(path)).size > MAX_BUNDLE_BYTES) {
@@ -126,7 +136,7 @@ export class HostGit implements RepositoryTransport {
     branch: string,
     bundle: Uint8Array,
     sha: string,
-    token: string,
+    endpoint: GitHubEndpoint,
     signal?: AbortSignal,
   ): Promise<void> {
     commitSchema.parse(sha);
@@ -135,19 +145,19 @@ export class HostGit implements RepositoryTransport {
     }
     await this.temporary(async (directory) => {
       const ref = `refs/heads/${branch}`;
-      await this.git(directory, ["check-ref-format", ref], "", signal);
+      await this.git(directory, ["check-ref-format", ref], undefined, signal);
       const path = join(directory, "push.bundle");
       await writeFile(path, bundle);
       await this.git(
         directory,
         ["fetch", "--no-tags", path, `${ref}:${ref}`],
-        "",
+        undefined,
         signal,
       );
       const received = await this.git(
         directory,
         ["rev-parse", `${ref}^{commit}`],
-        "",
+        undefined,
         signal,
       );
       if (received !== sha) {
@@ -159,7 +169,7 @@ export class HostGit implements RepositoryTransport {
         await this.git(
           directory,
           ["push", "--", remote, `${sha}:${ref}`],
-          token,
+          endpoint,
           signal,
         );
       } catch (error) {

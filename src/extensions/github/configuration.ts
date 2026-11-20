@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import type { AgentExtension } from "../contributions/index.ts";
-import { GitHubClient } from "./client.ts";
+import { GitHubClient, type GitHubEndpoints } from "./client.ts";
 import {
   githubConversationTransport,
   type ConversationTransport,
@@ -10,11 +10,11 @@ import {
 import { githubExtension } from "./extension.ts";
 
 const id = z.number().int().positive().safe();
-const conversationSchema = z
+const configSchema = z
   .object({
     ownerId: id,
     botId: id,
-    botLogin: z.string().regex(/^[A-Za-z0-9_-]+(?:\[bot\])?$/),
+    botLogin: z.string().regex(/^[A-Za-z0-9_-]+$/),
     repositoryIds: z.array(id).min(1),
     webhookSecretFile: z.string().min(1),
     port: z.number().int().min(1).max(65535),
@@ -24,17 +24,8 @@ const conversationSchema = z
     (value) => value.ownerId !== value.botId,
     "Owner and bot must be different accounts",
   );
-const configSchema = z
-  .object({
-    appId: z.string().regex(/^\d+$/),
-    privateKeyFile: z.string().min(1),
-    installationId: id,
-    conversation: conversationSchema,
-  })
-  .strict();
 
 export interface GitHubConversationConfiguration {
-  installationId: number;
   repositoryIds: readonly number[];
   ownerId: number;
   botId: number;
@@ -49,21 +40,12 @@ export type ConfiguredGitHub = AgentExtension & {
 
 export async function loadGitHubConfiguration(
   path: string,
+  endpoints: GitHubEndpoints,
 ): Promise<ConfiguredGitHub> {
   const absolute = resolve(path);
-  const config = configSchema.parse(
+  const { webhookSecretFile, ...conversation } = configSchema.parse(
     JSON.parse(await readFile(absolute, "utf8")),
   );
-  const privateKey = await readFile(
-    resolve(dirname(absolute), config.privateKeyFile),
-    "utf8",
-  );
-  const extension = githubExtension({
-    appId: config.appId,
-    privateKey,
-    installationId: config.installationId,
-  });
-  const { webhookSecretFile, ...conversation } = config.conversation;
   const secret = (
     await readFile(resolve(dirname(absolute), webhookSecretFile), "utf8")
   ).trim();
@@ -71,14 +53,12 @@ export async function loadGitHubConfiguration(
     throw new Error("GitHub webhook secret must be at least 32 characters");
   }
   return {
-    ...extension,
+    ...githubExtension({ endpoints }),
     conversation: {
       ...conversation,
-      installationId: config.installationId,
       secret,
       transport: githubConversationTransport({
-        client: new GitHubClient({ appId: config.appId, privateKey }),
-        installationId: config.installationId,
+        client: new GitHubClient({ endpoints }),
         repositoryIds: conversation.repositoryIds,
         botId: conversation.botId,
       }),

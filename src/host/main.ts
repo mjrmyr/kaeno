@@ -56,7 +56,8 @@ const browser = await browserExtension();
 for (const diagnostic of browser.diagnostics) {
   console.error(`mcp: ${diagnostic}`);
 }
-const github = await loadGitHub(process.env.KAENO_GITHUB_CONFIG);
+const endpoints = new EndpointStore(data.kaeno);
+const github = await loadGitHub(process.env.KAENO_GITHUB_CONFIG, endpoints);
 const githubExtensions = [github.extension];
 const configuration = await loadEnvironment({
   extensions: [
@@ -117,7 +118,6 @@ const port = z.coerce
   .max(65535)
   .parse(process.env.PORT ?? 8080);
 
-const endpoints = new EndpointStore(data.kaeno);
 const egress = process.env.KAENO_EGRESS_URL
   ? {
       gateway: new EgressGateway(

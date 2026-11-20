@@ -6,7 +6,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { MemoryStorage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { createHmac, generateKeyPairSync } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,7 +30,6 @@ import { WebhookServer } from "../../src/channels/webhooks/index.ts";
 
 const secret = "a-secret-with-at-least-thirty-two-characters";
 const config = {
-  installationId: 10,
   repositoryIds: [34, 35],
   ownerId: 7,
   botId: 42,
@@ -41,7 +40,6 @@ function payload(text: string, sender = user, author = sender) {
   return {
     action: "created",
     sender,
-    installation: { id: 10 },
     repository: { id: 34, full_name: "owner/private" },
     issue: {
       number: 12,
@@ -127,7 +125,7 @@ const noSend: GitHubConversationTransport = {
   send: async () => ({ externalId: "1", url: "https://github.com/receipt" }),
 };
 
-it("requires signed numeric sender/content author, installation scope and bot identity", () => {
+it("requires signed numeric sender/content author, repository scope and bot identity", () => {
   const adapter = githubConversationAdapter(secret, config);
   const spoof = payload("@kaeno[bot] please", { ...user, id: 99 }, user);
   expect(decode(adapter, spoof)?.context).toMatchObject({
@@ -149,7 +147,10 @@ it("requires signed numeric sender/content author, installation scope and bot id
     ),
   ).toBeNull();
   expect(() =>
-    decode(adapter, { ...payload("hello"), installation: { id: 999 } }),
+    decode(adapter, {
+      ...payload("hello"),
+      repository: { id: 999, full_name: "other/repo" },
+    }),
   ).toThrow("not allowed");
   expect(() => adapter.read({}, Buffer.from("{}"))).toThrow("signature");
   for (const action of ["edited", "deleted"]) {
@@ -381,32 +382,30 @@ it("retries a failure before creation, then durably reconciles response loss aft
   }
 });
 
-it("host loadGitHub requires the conversation block and returns the real injected channel", async () => {
+it("host loadGitHub requires the conversation fields and returns the real injected channel", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-github-composition-"));
+  const endpoints = { get: () => undefined };
   try {
-    const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
-      .privateKey.export({ format: "pem", type: "pkcs8" })
-      .toString();
-    await writeFile(join(directory, "app.pem"), privateKey);
     await writeFile(join(directory, "hook.secret"), secret);
-    const app = { appId: "123", privateKeyFile: "app.pem", installationId: 10 };
-    await writeFile(join(directory, "config.json"), JSON.stringify(app));
-    await expect(loadGitHub(join(directory, "config.json"))).rejects.toThrow();
+    await writeFile(join(directory, "config.json"), JSON.stringify({}));
+    await expect(
+      loadGitHub(join(directory, "config.json"), endpoints),
+    ).rejects.toThrow();
     await writeFile(
       join(directory, "config.json"),
       JSON.stringify({
-        ...app,
-        conversation: {
-          ownerId: 7,
-          botId: 42,
-          botLogin: "kaeno[bot]",
-          repositoryIds: [34],
-          webhookSecretFile: "hook.secret",
-          port: 8080,
-        },
+        ownerId: 7,
+        botId: 42,
+        botLogin: "bot-kaeno",
+        repositoryIds: [34],
+        webhookSecretFile: "hook.secret",
+        port: 8080,
       }),
     );
-    const composed = await loadGitHub(join(directory, "config.json"));
+    const composed = await loadGitHub(
+      join(directory, "config.json"),
+      endpoints,
+    );
     expect(composed.channel?.delivery?.channel).toBe("github");
     expect(composed.webhooks?.source.name).toBe("github");
     expect(
@@ -622,7 +621,6 @@ function workflowPayload(conclusion = "failure") {
   return {
     action: "completed",
     sender: { id: 99, login: "owner", type: "User" },
-    installation: { id: 10 },
     repository: { id: 34, full_name: "owner/private" },
     workflow_run: {
       id: 800,
@@ -758,9 +756,6 @@ it.each(["success", "failure"])(
           })
         ).status,
       ).toBe(401);
-      expect((await post({ ...run, installation: { id: 999 } })).status).toBe(
-        401,
-      );
       const botRun = workflowPayload(conclusion);
       botRun.workflow_run.id = 802;
       const botResult = await post({
@@ -850,7 +845,6 @@ it("retains a signed PR-opening request body in admission and exact recall, with
     const pull = {
       action: "opened",
       sender: user,
-      installation: { id: 10 },
       repository: { id: 34, full_name: "owner/private" },
       pull_request: {
         number: 12,
@@ -981,7 +975,6 @@ it("ends the following tickets when a signed pull request closes", async () => {
     const body = JSON.stringify({
       action: "closed",
       sender: user,
-      installation: { id: 10 },
       repository: { id: 34, full_name: "owner/private" },
       pull_request: {
         number: 12,

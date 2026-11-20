@@ -149,11 +149,7 @@ export function githubChannel(
         if (verified.workflow) {
           const run = verified.workflow;
           const versions = await tx.doc(WorkflowVersions);
-          const key = JSON.stringify([
-            verified.installationId,
-            verified.repositoryId,
-            run.id,
-          ]);
+          const key = JSON.stringify([verified.repositoryId, run.id]);
           const prior = versions.runs[key];
           const updatedAt = Date.parse(run.updated_at);
           if (

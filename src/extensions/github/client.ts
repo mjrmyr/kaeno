@@ -1,4 +1,3 @@
-import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 import { z } from "zod";
 import {
   annotationSchema,
@@ -37,64 +36,88 @@ const pullSchema = z.object({
 });
 export type GitHubPull = z.infer<typeof pullSchema>;
 
+export interface GitHubEndpoint {
+  readonly upstream: string;
+  readonly headers: Readonly<Record<string, string>>;
+}
+export interface GitHubEndpoints {
+  get(name: string): GitHubEndpoint | undefined;
+}
+
+export function githubEndpoint(
+  endpoints: GitHubEndpoints,
+  name: "github" | "github-git",
+): GitHubEndpoint {
+  const endpoint = endpoints.get(name);
+  if (!endpoint) {
+    throw new Error(
+      `GitHub: the owner has not configured the ${name} egress endpoint`,
+    );
+  }
+  return endpoint;
+}
+
+export function endpointSecrets(endpoint: GitHubEndpoint): string[] {
+  return Object.values(endpoint.headers)
+    .flatMap((value) => {
+      const scheme = /^[A-Za-z]+ (.+)$/.exec(value);
+      return scheme ? [value, scheme[1]] : [value];
+    })
+    .sort((left, right) => right.length - left.length);
+}
+
 export class GitHubClient {
-  private readonly key: KeyObject;
-  private readonly appId: string;
+  private readonly endpoints: GitHubEndpoints;
   private readonly fetch: typeof globalThis.fetch;
   constructor(options: {
-    appId: string;
-    privateKey: string;
+    endpoints: GitHubEndpoints;
     fetch?: typeof globalThis.fetch;
   }) {
-    this.appId = z.string().regex(/^\d+$/).parse(options.appId);
-    this.key = createPrivateKey(options.privateKey);
-    if (this.key.asymmetricKeyType !== "rsa") {
-      throw new Error("GitHub App requires an RSA private key");
-    }
+    this.endpoints = options.endpoints;
     this.fetch = options.fetch ?? globalThis.fetch;
   }
 
-  private jwt(): string {
-    const now = Math.floor(Date.now() / 1000);
-    const header = Buffer.from(
-      JSON.stringify({ alg: "RS256", typ: "JWT" }),
-    ).toString("base64url");
-    const payload = Buffer.from(
-      JSON.stringify({ iat: now - 60, exp: now + 540, iss: this.appId }),
-    ).toString("base64url");
-    const unsigned = `${header}.${payload}`;
-    return `${unsigned}.${sign("RSA-SHA256", Buffer.from(unsigned), this.key).toString("base64url")}`;
+  private api(): {
+    upstream: string;
+    headers: Record<string, string>;
+    secrets: string[];
+  } {
+    const endpoint = githubEndpoint(this.endpoints, "github");
+    return {
+      secrets: endpointSecrets(endpoint),
+      upstream: endpoint.upstream.replace(/\/+$/, ""),
+      headers: {
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28",
+        "user-agent": "kaeno-github",
+        ...endpoint.headers,
+      },
+    };
   }
 
   private async request(
     path: string,
-    token: string,
     signal: AbortSignal | undefined,
     body?: unknown,
   ): Promise<unknown> {
-    const response = await this.fetch(`https://api.github.com${path}`, {
+    const api = this.api();
+    const response = await this.fetch(`${api.upstream}${path}`, {
       method: body === undefined ? "GET" : "POST",
       redirect: "error",
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: "application/vnd.github+json",
-        "x-github-api-version": "2022-11-28",
-        "user-agent": "kaeno-github",
-        "content-type": "application/json",
-      },
+      headers: { ...api.headers, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(60_000)])
         : AbortSignal.timeout(60_000),
     }).catch(() => {
       throw new Error(
-        "GitHub: request failed or timed out; retry or check installation access",
+        "GitHub: request failed or timed out; retry or check the github endpoint",
       );
     });
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error(
-        `GitHub API HTTP ${response.status}; check installation access and repository permissions`,
+        `GitHub API HTTP ${response.status}; check the bot account's repository access and the github endpoint's token`,
       );
     }
     return response.json().catch(() => {
@@ -102,49 +125,30 @@ export class GitHubClient {
     });
   }
 
-  async token(
-    installationId: number,
-    repositoryId?: number,
-    signal?: AbortSignal,
-  ): Promise<string> {
-    const response = await this.request(
-      `/app/installations/${installationId}/access_tokens`,
-      this.jwt(),
-      signal,
-      repositoryId === undefined ? {} : { repository_ids: [repositoryId] },
-    );
-    return z.object({ token: z.string().min(1) }).parse(response).token;
-  }
-
-  async repositories(
-    token: string,
-    signal?: AbortSignal,
-  ): Promise<GitHubRepository[]> {
+  async repositories(signal?: AbortSignal): Promise<GitHubRepository[]> {
     const repositories: GitHubRepository[] = [];
     for (let page = 1; ; page++) {
       const result = z
-        .object({ repositories: z.array(repositorySchema) })
+        .array(repositorySchema)
         .parse(
           await this.request(
-            `/installation/repositories?per_page=100&page=${page}`,
-            token,
+            `/user/repos?affiliation=owner,collaborator,organization_member&per_page=100&page=${page}`,
             signal,
           ),
         );
-      repositories.push(...result.repositories);
-      if (result.repositories.length < 100) {
+      repositories.push(...result);
+      if (result.length < 100) {
         return repositories;
       }
     }
   }
 
   async repository(
-    token: string,
     id: number,
     signal?: AbortSignal,
   ): Promise<GitHubRepository> {
     const repository = repositorySchema.parse(
-      await this.request(`/repositories/${id}`, token, signal),
+      await this.request(`/repositories/${id}`, signal),
     );
     if (repository.id !== id) {
       throw new Error("GitHub returned a different repository");
@@ -153,7 +157,6 @@ export class GitHubClient {
   }
 
   async pull(
-    token: string,
     repository: GitHubRepository,
     number: number,
     signal?: AbortSignal,
@@ -161,7 +164,6 @@ export class GitHubClient {
     const pull = pullDetailsSchema.parse(
       await this.request(
         `/repos/${repository.full_name}/pulls/${number}`,
-        token,
         signal,
       ),
     );
@@ -172,7 +174,6 @@ export class GitHubClient {
   }
 
   async checks(
-    token: string,
     repository: GitHubRepository,
     sha: string,
     page: GitHubPage,
@@ -186,7 +187,6 @@ export class GitHubClient {
       .parse(
         await this.request(
           `/repos/${repository.full_name}/commits/${sha}/check-runs?${pageQuery(page)}`,
-          token,
           signal,
         ),
       );
@@ -194,7 +194,6 @@ export class GitHubClient {
   }
 
   async annotations(
-    token: string,
     repository: GitHubRepository,
     check: number,
     page: GitHubPage,
@@ -206,7 +205,6 @@ export class GitHubClient {
       .parse(
         await this.request(
           `/repos/${repository.full_name}/check-runs/${check}/annotations?${pageQuery(page)}`,
-          token,
           signal,
         ),
       );
@@ -214,7 +212,6 @@ export class GitHubClient {
   }
 
   async statuses(
-    token: string,
     repository: GitHubRepository,
     sha: string,
     page: GitHubPage,
@@ -226,7 +223,6 @@ export class GitHubClient {
       .parse(
         await this.request(
           `/repos/${repository.full_name}/commits/${sha}/statuses?${pageQuery(page)}`,
-          token,
           signal,
         ),
       );
@@ -234,7 +230,6 @@ export class GitHubClient {
   }
 
   async runs(
-    token: string,
     repository: GitHubRepository,
     sha: string | undefined,
     page: GitHubPage,
@@ -252,7 +247,6 @@ export class GitHubClient {
       .parse(
         await this.request(
           `/repos/${repository.full_name}/actions/runs?${query}`,
-          token,
           signal,
         ),
       );
@@ -260,7 +254,6 @@ export class GitHubClient {
   }
 
   async jobs(
-    token: string,
     repository: GitHubRepository,
     run: number,
     page: GitHubPage,
@@ -274,7 +267,6 @@ export class GitHubClient {
       .parse(
         await this.request(
           `/repos/${repository.full_name}/actions/runs/${run}/jobs?${pageQuery(page)}`,
-          token,
           signal,
         ),
       );
@@ -282,7 +274,6 @@ export class GitHubClient {
   }
 
   async logs(
-    token: string,
     repository: GitHubRepository,
     job: number,
     maxBytes: number,
@@ -292,16 +283,12 @@ export class GitHubClient {
       ? AbortSignal.any([signal, AbortSignal.timeout(60_000)])
       : AbortSignal.timeout(60_000);
     try {
+      const api = this.api();
       const response = await this.fetch(
-        `https://api.github.com/repos/${repository.full_name}/actions/jobs/${job}/logs`,
+        `${api.upstream}/repos/${repository.full_name}/actions/jobs/${job}/logs`,
         {
           redirect: "manual",
-          headers: {
-            authorization: `Bearer ${token}`,
-            accept: "application/vnd.github+json",
-            "x-github-api-version": "2022-11-28",
-            "user-agent": "kaeno-github",
-          },
+          headers: api.headers,
           signal: timeout,
         },
       );
@@ -323,18 +310,20 @@ export class GitHubClient {
       const result = await boundedLog(download, maxBytes);
       return {
         ...result,
-        text: result.text.split(token).join("[REDACTED]"),
+        text: api.secrets.reduce(
+          (text, secret) => text.split(secret).join("[REDACTED]"),
+          result.text,
+        ),
         untrusted: true,
       };
     } catch {
       throw new Error(
-        "GitHub: unable to retrieve job logs; check installation Actions read permission, job ID, and log retention (or retry if unavailable)",
+        "GitHub: unable to retrieve job logs; check the bot account's Actions access, job ID, and log retention (or retry if unavailable)",
       );
     }
   }
 
   async conversationComment(
-    token: string,
     repository: GitHubRepository,
     target: ConversationTarget,
     body: string,
@@ -356,14 +345,14 @@ export class GitHubClient {
     let post: string;
     if (target.kind === "issue-comment") {
       const number = id.parse(target.issue);
-      await this.request(`${base}/issues/${number}`, token, undefined);
+      await this.request(`${base}/issues/${number}`, undefined);
       list = post = `${base}/issues/${number}/comments`;
     } else {
       const number = id.parse(target.pullRequest);
       const rootId = id.parse(target.rootCommentId);
       const pull = z
         .object({ number: id, state: z.literal("open") })
-        .parse(await this.request(`${base}/pulls/${number}`, token, undefined));
+        .parse(await this.request(`${base}/pulls/${number}`, undefined));
       if (pull.number !== number) {
         throw new Error("GitHub returned a different pull request");
       }
@@ -374,17 +363,13 @@ export class GitHubClient {
           pull_request_url: z.string(),
         })
         .parse(
-          await this.request(
-            `${base}/pulls/comments/${rootId}`,
-            token,
-            undefined,
-          ),
+          await this.request(`${base}/pulls/comments/${rootId}`, undefined),
         );
       if (
         root.id !== rootId ||
         root.in_reply_to_id !== undefined ||
         root.pull_request_url !==
-          `https://api.github.com${base}/pulls/${number}`
+          `${this.api().upstream}${base}/pulls/${number}`
       ) {
         throw new Error(
           "GitHub review destination is not the verified root of this pull request",
@@ -398,11 +383,7 @@ export class GitHubClient {
       const comments = z
         .array(schema)
         .parse(
-          await this.request(
-            `${list}?per_page=100&page=${page}`,
-            token,
-            undefined,
-          ),
+          await this.request(`${list}?per_page=100&page=${page}`, undefined),
         );
       const existing = comments.find(
         (comment) =>
@@ -425,7 +406,7 @@ export class GitHubClient {
     }
     await beforeCreate();
     const created = schema.parse(
-      await this.request(post, token, undefined, { body: text }),
+      await this.request(post, undefined, { body: text }),
     );
     if (created.user.id !== botId) {
       throw new Error(
@@ -436,7 +417,6 @@ export class GitHubClient {
   }
 
   async lookupWorkPull(
-    token: string,
     repository: GitHubRepository,
     branch: string,
     signal?: AbortSignal,
@@ -452,7 +432,6 @@ export class GitHubClient {
       .parse(
         await this.request(
           `/repos/${repository.full_name}/pulls?${query}`,
-          token,
           signal,
         ),
       );
@@ -464,7 +443,6 @@ export class GitHubClient {
   }
 
   async workPull(
-    token: string,
     repository: GitHubRepository,
     branch: string,
     base: string,
@@ -472,12 +450,7 @@ export class GitHubClient {
     body: string,
     signal?: AbortSignal,
   ): Promise<GitHubPull> {
-    const existing = await this.lookupWorkPull(
-      token,
-      repository,
-      branch,
-      signal,
-    );
+    const existing = await this.lookupWorkPull(repository, branch, signal);
     if (existing && (existing.state !== "open" || existing.base.ref !== base)) {
       throw new Error(
         "GitHub: the branch's PR is closed or has a different base; push a new branch",
@@ -486,15 +459,16 @@ export class GitHubClient {
     const pull =
       existing ??
       pullSchema.parse(
-        await this.request(
-          `/repos/${repository.full_name}/pulls`,
-          token,
-          signal,
-          { head: branch, base, title, body, draft: false },
-        ),
+        await this.request(`/repos/${repository.full_name}/pulls`, signal, {
+          head: branch,
+          base,
+          title,
+          body,
+          draft: false,
+        }),
       );
     if (pull.draft) {
-      const result = await this.request("/graphql", token, signal, {
+      const result = await this.request("/graphql", signal, {
         query:
           "mutation Ready($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }",
         variables: { id: pull.node_id },
