@@ -12,6 +12,7 @@ export async function loadExecution(
   config: ExecutionConfiguration,
   databaseFile: string,
   providers: readonly ExecutionProvider[],
+  sandboxEnv: (id: string) => Record<string, string> = () => ({}),
 ): Promise<ConfiguredExecution> {
   const installed = new Map<string, ExecutionProvider>();
   for (const provider of providers) {
@@ -33,6 +34,6 @@ export async function loadExecution(
       .slice(0, 16),
     createSandboxEnvironment: (options) => new SandboxWorkEnvironment(options),
     createEnvironment: ({ url, token, id, cwd }) =>
-      new RemoteExecutionEnv(url, token, id, cwd, fetch),
+      new RemoteExecutionEnv(url, token, id, cwd, fetch, sandboxEnv(id)),
   });
 }

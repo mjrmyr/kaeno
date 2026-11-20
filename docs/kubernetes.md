@@ -59,7 +59,7 @@ Review and adapt [`src/extensions/kubernetes/cluster.yaml`](../src/extensions/ku
 - Unprivileged sandbox service account, with token automount disabled.
 - Headless `kaeno-sandbox` Service, exposing port 7070.
 - A `Terminating`-scoped ResourceQuota. Sandbox pods have `activeDeadlineSeconds`; the long-running host must not, so it is not charged to this quota.
-- Sandbox NetworkPolicy: host-only ingress on 7070, cluster DNS, and public IPv4 egress excluding private/link-local ranges.
+- Sandbox NetworkPolicy: host-only ingress on 7070, egress to the host's [egress gateway](../README.md#egress-endpoints) on 8090, cluster DNS, and public IPv4 egress excluding private/link-local ranges.
 
 Create the namespace separately. Set the host Deployment's `serviceAccountName` to `kaeno-kubernetes-host` and label its pod `app.kubernetes.io/name: kaeno`. Mount the configuration file and durable SQLite storage on the host. Adapt DNS labels, private pod/service CIDRs, metadata endpoints, CNI-specific behavior, and permitted egress for your cluster before applying the example. NetworkPolicy requires an enforcing CNI; pod security settings alone do not provide network isolation. The extension does not create infrastructure, grant RBAC, or alter network policy.
 

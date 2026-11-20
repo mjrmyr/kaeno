@@ -74,3 +74,33 @@ it("rejects malformed frames and remote operation errors", async () => {
     /remote failure/,
   );
 });
+it("adds its default environment to every command, letting the caller's values win", async () => {
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(
+    response({
+      ret: {
+        ok: true,
+        value: { exitCode: 0, stdout: "", stderr: "" },
+      },
+    }),
+  );
+  const env = new RemoteExecutionEnv(
+    "http://sandbox",
+    "secret",
+    "pod-id",
+    "/saved",
+    transport,
+    { KAENO_EGRESS_URL: "http://gateway/token", SHARED: "default" },
+  );
+  await env.exec("true", { env: { SHARED: "caller" } }, BACKGROUND_CONTEXT);
+  const raw: unknown = JSON.parse(
+    z.string().parse(transport.mock.calls[0][1]?.body),
+  );
+  expect(raw).toMatchObject({
+    args: [
+      "true",
+      {
+        env: { KAENO_EGRESS_URL: "http://gateway/token", SHARED: "caller" },
+      },
+    ],
+  });
+});
