@@ -11,7 +11,7 @@ The owner's library is reachable through the egress endpoint `zotero`. Its upstr
 curl -s "$KAENO_EGRESS_URL/zotero/items/top?q=attention&limit=20"
 ```
 
-If `curl -s "$KAENO_EGRESS_URL/"` does not list `zotero`, tell the owner the endpoint is missing: upstream `https://api.zotero.org/users/<their userID>`, header `Zotero-API-Key` with a key that can read the library, and `Zotero-API-Version: 3`.
+If `curl -s "$KAENO_EGRESS_URL/"` does not list `zotero`, ask the owner to configure it as the `kaeno:egress` skill describes: upstream `https://api.zotero.org/users/<their userID>` (from <https://www.zotero.org/settings/keys>), headers `Zotero-API-Key` with a key that can read the library and `Zotero-API-Version: 3`.
 
 ## Reading the library
 

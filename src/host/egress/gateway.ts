@@ -244,4 +244,4 @@ class Redactor extends Transform {
 }
 
 export const EGRESS_PROMPT =
-  'Owner-configured egress endpoints call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them: name, upstream and the header names the host adds. Call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. You cannot add or change endpoints; when a task needs a new one, tell the owner its upstream URL and which header carries the credential.';
+  'Owner-configured egress endpoints call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them: name, upstream and the header names the host adds. Call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. You cannot add or change endpoints; when a task needs a new one, read the kaeno:egress skill and report what the owner should configure.';

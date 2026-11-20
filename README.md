@@ -168,6 +168,8 @@ Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows th
 
 Skills that depend on Kaeno itself, such as its egress endpoints, live in this repository's `skills/` directory and ship in the image, so they always match the running code. Kaeno always loads them as the `kaeno` skill source; no configuration is needed, and `skills` selectors in the owner configuration apply to them like any other source. General skills belong in shared skill repositories instead.
 
+`kaeno:egress` explains egress endpoints to the router and workers: how workers use them and, when a task needs a new service, the exact `PUT /v1/egress/<name>` request to hand the owner with the blanks marked.
+
 `kaeno:zotero` reads the owner's Zotero library (search, items, notes, PDF annotations, full text) through an egress endpoint named `zotero`, configured as in the [egress example](#egress-endpoints). Its upstream is the library itself, so the key can only be used there. The ID is the numeric userID shown at <https://www.zotero.org/settings/keys>, or use `/groups/<id>` for a group library. Give the key only the access workers should have; read-only is enough for the skill.
 
 ## Owner-configured MCP tools
