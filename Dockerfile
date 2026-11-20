@@ -12,6 +12,7 @@ RUN npm ci --omit=dev --ignore-scripts \
  && mkdir -p /data /workspace /home/agent \
  && chown -R node:node /data /workspace /home/agent
 COPY src ./src
+COPY skills ./skills
 COPY scripts/browser-runtime-smoke.ts ./scripts/browser-runtime-smoke.ts
 USER node
 ENV KAENO_DATA_DIR=/data

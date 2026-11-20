@@ -27,7 +27,7 @@ export KAENO_DATA_DIR="$PWD/.kaeno/data"
 npm start
 ```
 
-Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: GitHub, Zotero, MCP, browser and coding tools belong to workers, and role policy keeps execution tools out of its setup. A generic worker is always configured by the CLI, even with no skills or source definitions.
+Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: GitHub, MCP, browser and coding tools belong to workers, and role policy keeps execution tools out of its setup. A generic worker is always configured by the CLI, even with no skills or source definitions.
 
 Edit `kaeno.config.example.json` to choose skill repositories and a model. The example pins Myriad skills; update the pin intentionally. Copy the configuration locally and use a persistent source cache. Each repository declaration explicitly selects a skill reader `provider`: `github` for public repositories, or `github-app-<installationId>` for the host-only App reader configured by `KAENO_GITHUB_CONFIG`. Public skills require no App key or agent tools. See [definition readers](docs/extensions.md#definition-readers).
 
@@ -153,26 +153,30 @@ Only the owner manages endpoints, through the API:
 
 ```sh
 curl -X PUT localhost:8080/v1/egress/zotero -H "authorization: Bearer $KAENO_TOKEN" -d '{
-  "upstream": "https://api.zotero.org",
-  "headers": { "Zotero-API-Key": "..." }
+  "upstream": "https://api.zotero.org/users/1234567",
+  "headers": { "Zotero-API-Key": "...", "Zotero-API-Version": "3" }
 }'
 ```
 
 `GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`.
 
-Every sandbox command gets `KAENO_EGRESS_URL` with a token for its sandbox. A worker calls `$KAENO_EGRESS_URL/zotero/users/1/items` and the gateway forwards it to `https://api.zotero.org/users/1/items` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its sandbox. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
+Every sandbox command gets `KAENO_EGRESS_URL` with a token for its sandbox. A worker calls `$KAENO_EGRESS_URL/zotero/items/top` and the gateway forwards it to `https://api.zotero.org/users/1234567/items/top` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its sandbox. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
 
 Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows the host pod on 8090. Docker and microsandbox sandboxes need a route to the host, such as Docker's `host-gateway`, which is not configured yet.
 
-## Zotero library
+## Kaeno's own skills
 
-The optional Zotero extension gives workers read-only access to one Zotero library through the Zotero web API: `zotero_search_items`, `zotero_get_item`, `zotero_get_children` (notes, attachments, PDF annotations), `zotero_get_fulltext` and `zotero_list_collections`. They are worker defaults; Kaeno remains a router without library execution tools. Set `KAENO_ZOTERO_CONFIG` to an owner-controlled file:
+Skills that depend on Kaeno itself, such as its egress endpoints, live in this repository's `skills/` directory and ship in the image at `/app/skills`, so they always match the running code. General skills belong in shared skill repositories instead. Load them as a local skill source:
 
 ```json
-{ "library": { "type": "user", "id": 1234567 }, "apiKeyFile": "zotero.key" }
+{
+  "localDefinitions": {
+    "skills": [{ "alias": "kaeno", "directory": "/app/skills" }]
+  }
+}
 ```
 
-`id` is the numeric userID shown at <https://www.zotero.org/settings/keys>, or a group ID with `"type": "group"`. `apiKeyFile` resolves next to the config and holds a private key with library read access. The key stays on the host and is read once at startup.
+`kaeno:zotero` reads the owner's Zotero library (search, items, notes, PDF annotations, full text) through an egress endpoint named `zotero`, configured as in the [egress example](#egress-endpoints). Its upstream is the library itself, so the key can only be used there. The ID is the numeric userID shown at <https://www.zotero.org/settings/keys>, or use `/groups/<id>` for a group library. Give the key only the access workers should have; read-only is enough for the skill.
 
 ## Owner-configured MCP tools
 

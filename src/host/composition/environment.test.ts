@@ -125,6 +125,22 @@ it("binds all configured skills to both roles by default, with durable snapshots
   expect(config.assistant.tools).toContain("read_skill");
   expect(config.work.setup.tools).toContain("read_skill");
 });
+it("loads the repository's own skills as valid worker skills", async () => {
+  const { configFile } = await fixture({
+    localDefinitions: {
+      skills: [
+        {
+          alias: "kaeno",
+          directory: join(import.meta.dirname, "../../../skills"),
+        },
+      ],
+    },
+  });
+  const config = await loadEnvironment({ configFile });
+  expect(assigned(config.work.setup)).toEqual({
+    skills: [expect.objectContaining({ id: "kaeno:zotero" })],
+  });
+});
 it.each([{ skills: [] }, { skills: ["local:guide"] }, { skills: ["local:*"] }])(
   "supports skills-only selection (%j)",
   async ({ skills }) => {
