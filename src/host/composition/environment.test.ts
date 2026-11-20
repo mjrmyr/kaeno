@@ -5,7 +5,12 @@ import { afterEach, expect, it } from "vitest";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { Type } from "@earendil-works/pi-ai";
 import { loadEnvironment, parseEnvironmentConfiguration } from "./index.ts";
-import { DEFAULT_MODEL, KAENO_PERSONA, parseModelRef } from "./index.ts";
+import {
+  DEFAULT_MODEL,
+  KAENO_PERSONA,
+  KAENO_SKILLS,
+  parseModelRef,
+} from "./index.ts";
 
 const roots: string[] = [];
 async function put(path: string, text: string): Promise<void> {
@@ -125,18 +130,12 @@ it("binds all configured skills to both roles by default, with durable snapshots
   expect(config.assistant.tools).toContain("read_skill");
   expect(config.work.setup.tools).toContain("read_skill");
 });
-it("loads the repository's own skills as valid worker skills", async () => {
-  const { configFile } = await fixture({
-    localDefinitions: {
-      skills: [
-        {
-          alias: "kaeno",
-          directory: join(import.meta.dirname, "../../../skills"),
-        },
-      ],
-    },
+it("loads Kaeno's own skills as valid worker skills without configuration", async () => {
+  const { configFile } = await fixture();
+  const config = await loadEnvironment({
+    configFile,
+    skillSources: [KAENO_SKILLS],
   });
-  const config = await loadEnvironment({ configFile });
   expect(assigned(config.work.setup)).toEqual({
     skills: [expect.objectContaining({ id: "kaeno:zotero" })],
   });

@@ -12,6 +12,7 @@ import { openKaeno } from "../core/application/index.ts";
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import {
   composeMemory,
+  KAENO_SKILLS,
   loadEnvironment,
   loadExecution,
   loadGitHub,
@@ -85,6 +86,7 @@ const configuration = await loadEnvironment({
     },
   }),
   configFile: process.env.KAENO_CONFIG ?? ".kaeno/config.json",
+  skillSources: [KAENO_SKILLS],
   sourceMode: z
     .enum(["refresh", "offline"])
     .parse(process.env.KAENO_SOURCE_MODE ?? "refresh"),
