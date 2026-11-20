@@ -15,7 +15,7 @@ export { parseEnvironmentConfiguration } from "./configuration.ts";
 export type { EnvironmentConfiguration } from "./configuration.ts";
 
 export { DEFAULT_MODEL, KAENO_PERSONA, parseModelRef } from "./persona.ts";
-export { KAENO_SKILLS } from "./skills.ts";
+export { KAENO_ROUTER_SKILLS, KAENO_SKILLS } from "./skills.ts";
 
 export { composeMemory } from "./memory.ts";
 

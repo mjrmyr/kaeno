@@ -8,6 +8,7 @@ import { loadEnvironment, parseEnvironmentConfiguration } from "./index.ts";
 import {
   DEFAULT_MODEL,
   KAENO_PERSONA,
+  KAENO_ROUTER_SKILLS,
   KAENO_SKILLS,
   parseModelRef,
 } from "./index.ts";
@@ -130,21 +131,26 @@ it("binds all configured skills to both roles by default, with durable snapshots
   expect(config.assistant.tools).toContain("read_skill");
   expect(config.work.setup.tools).toContain("read_skill");
 });
-it("loads Kaeno's own skills for the router and workers without configuration", async () => {
-  const { configFile } = await fixture();
-  const config = await loadEnvironment({
-    configFile,
-    skillSources: [KAENO_SKILLS],
-  });
-  const expected = {
-    skills: [
-      expect.objectContaining({ id: "kaeno:egress" }),
-      expect.objectContaining({ id: "kaeno:zotero" }),
-    ],
-  };
-  expect(assigned(config.assistant)).toEqual(expected);
-  expect(assigned(config.work.setup)).toEqual(expected);
-});
+it.each([undefined, ["kaeno:*"]])(
+  "loads Kaeno's own skills without configuration, keeping router skills from workers (selection %j)",
+  async (skills) => {
+    const { configFile } = await fixture(skills ? { skills } : {});
+    const config = await loadEnvironment({
+      configFile,
+      skillSources: [KAENO_SKILLS],
+      routerSkills: KAENO_ROUTER_SKILLS,
+    });
+    expect(assigned(config.assistant)).toEqual({
+      skills: [
+        expect.objectContaining({ id: "kaeno:egress" }),
+        expect.objectContaining({ id: "kaeno:zotero" }),
+      ],
+    });
+    expect(assigned(config.work.setup)).toEqual({
+      skills: [expect.objectContaining({ id: "kaeno:zotero" })],
+    });
+  },
+);
 it.each([{ skills: [] }, { skills: ["local:guide"] }, { skills: ["local:*"] }])(
   "supports skills-only selection (%j)",
   async ({ skills }) => {

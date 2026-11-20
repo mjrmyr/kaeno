@@ -5,3 +5,5 @@ export const KAENO_SKILLS = directorySource(
   "kaeno",
   join(import.meta.dirname, "../../../skills"),
 );
+
+export const KAENO_ROUTER_SKILLS = ["kaeno:egress"];

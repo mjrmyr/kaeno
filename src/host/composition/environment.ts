@@ -68,6 +68,7 @@ export interface LoadEnvironmentOptions {
   configFile: string;
   sourceMode?: "refresh" | "offline";
   skillSources?: readonly DefinitionSource[];
+  routerSkills?: readonly string[];
   environment?: WorkEnvironment;
   maxDepth?: number;
   maxConcurrent?: number;
@@ -147,6 +148,7 @@ export async function loadEnvironment(
         workerTools: [...WORKER_TOOLS, ...SKILL_TOOLS],
         policy: options.policy,
         skills: config.skills,
+        routerSkills: options.routerSkills,
       });
       function setupFor(role: "assistant" | "worker"): ConversationSetup {
         const assigned = contributions.resolve(role);
