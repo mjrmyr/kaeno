@@ -26,7 +26,6 @@ export interface McpServer {
   readonly tools: readonly ToolPolicy[];
   readonly advertised: ReadonlyMap<string, ToolContract>;
   readonly call: McpCall;
-  readonly extensionName?: string;
   readonly guidance?: string;
 }
 
@@ -116,7 +115,7 @@ export function mcpTools(server: McpServer): {
     extension: {
       runtime: {
         durable: defineExtension({
-          name: server.extensionName ?? `kaeno-mcp-${server.id}`,
+          name: `kaeno-mcp-${server.id}`,
           tools,
           sections: server.guidance
             ? [section(server.id, () => server.guidance ?? "")]

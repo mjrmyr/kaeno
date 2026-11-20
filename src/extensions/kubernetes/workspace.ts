@@ -8,7 +8,7 @@ export interface Workspace {
   key: string;
   uid: string | null;
   holder: number;
-  retiring: boolean;
+  unusedLastSweep: boolean;
 }
 
 export const workspaceSchema = z

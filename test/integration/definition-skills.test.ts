@@ -18,7 +18,6 @@ import {
   type ConversationSetup,
 } from "../../src/core/application/index.ts";
 import {
-  definitionOriginsExtension,
   type DefinitionOrigin,
   type DefinitionPackage,
 } from "../../src/extensions/definitions/index.ts";
@@ -34,6 +33,7 @@ import {
 const model = { provider: "faux", modelId: "faux-1" };
 const repositoryOrigin: DefinitionOrigin = {
   kind: "repository",
+  provider: "github",
   repository: "owner/repo",
   ref: "refs/heads/Main",
   commit: "a".repeat(40),
@@ -361,28 +361,3 @@ it("accepts source-level invalidity from discovery without any inspectable malfo
     /invalid skill packages/,
   );
 });
-
-it.each([repositoryOrigin, directoryOrigin])(
-  "validates historical saved agent-origin bindings without producing new ones (%j)",
-  (origin) => {
-    const extension = definitionOriginsExtension();
-    const binding: Binding = {
-      owner: extension.durable.name,
-      version: 1,
-      value: { agent: "local:retired-worker", origin },
-    };
-    expect(() => extension.validateBinding?.(binding)).not.toThrow();
-    expect(() =>
-      extension.validateBinding?.({ ...binding, version: 2 }),
-    ).toThrow(/unsupported origin binding/);
-    expect(() =>
-      extension.validateBinding?.({
-        ...binding,
-        value: {
-          agent: "local:retired-worker",
-          origin: { kind: "repository" },
-        },
-      }),
-    ).toThrow();
-  },
-);

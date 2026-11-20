@@ -146,33 +146,8 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
         identities.push(state.identity);
       }
     }
-    if (identities.length === 0) {
-      let cursor: Cursor | undefined;
-      let owned = false;
-      do {
-        const page = await runtime.commit(
-          (tx) => tx.scanConversations({}, 100, cursor),
-          BACKGROUND_CONTEXT,
-        );
-        for (const conversation of page.items) {
-          if (
-            (
-              await runtime.snapshot(
-                WorkSandbox,
-                conversation.id,
-                BACKGROUND_CONTEXT,
-              )
-            )?.identity
-          ) {
-            owned = true;
-            break;
-          }
-        }
-        cursor = page.next;
-      } while (!owned && cursor !== undefined);
-      if (!owned) {
-        return;
-      }
+    if (identities.length === 0 && !(await everOwnedSandbox(runtime))) {
+      return;
     }
     await this.options.sandbox.reconcile(identities);
   }
@@ -194,4 +169,27 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
       target.cwd ?? this.cwd,
     );
   }
+}
+async function everOwnedSandbox(
+  runtime: WorkEnvironmentRuntime,
+): Promise<boolean> {
+  let cursor: Cursor | undefined;
+  do {
+    const page = await runtime.commit(
+      (tx) => tx.scanConversations({}, 100, cursor),
+      BACKGROUND_CONTEXT,
+    );
+    for (const conversation of page.items) {
+      const state = await runtime.snapshot(
+        WorkSandbox,
+        conversation.id,
+        BACKGROUND_CONTEXT,
+      );
+      if (state?.identity) {
+        return true;
+      }
+    }
+    cursor = page.next;
+  } while (cursor !== undefined);
+  return false;
 }

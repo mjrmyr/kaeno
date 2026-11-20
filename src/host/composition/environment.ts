@@ -13,7 +13,6 @@ import {
 } from "../../core/application/index.ts";
 import { DEFAULT_MODEL, KAENO_PERSONA, parseModelRef } from "./persona.ts";
 import {
-  definitionOriginsExtension,
   withDefinitionSources,
   type DefinitionSource,
   type Diagnostic,
@@ -135,7 +134,6 @@ export async function loadEnvironment(
       const standard: KaenoExtension[] = [
         { durable: CodingTools },
         skillsExtension(),
-        definitionOriginsExtension(),
       ];
       const contributions = resolveExtensions({
         extensions: options.extensions ?? [],

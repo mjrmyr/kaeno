@@ -61,7 +61,7 @@ function offsetAt(instant: number, timeZone: string): number {
   return asUtc - Math.floor(instant / 60_000) * 60_000;
 }
 
-function instantOf(
+function firstInstantOf(
   date: { year: number; month: number; day: number },
   hour: number,
   minute: number,
@@ -79,7 +79,7 @@ function instantOf(
   return exact.length > 0 ? Math.min(...exact) : Math.max(...candidates);
 }
 
-export function latestSlot(
+export function catchUpSlot(
   schedule: Schedule,
   after: number,
   now: number,
@@ -98,7 +98,7 @@ export function latestSlot(
     if (schedule.days && !schedule.days.includes(isoDay)) {
       continue;
     }
-    const slot = instantOf(
+    const slot = firstInstantOf(
       {
         year: date.getUTCFullYear(),
         month: date.getUTCMonth() + 1,
@@ -125,7 +125,7 @@ export function nextSlot(
     return anchor + (Math.floor((now - anchor) / period) + 1) * period;
   }
   for (let ahead = 1; ahead <= 8; ahead++) {
-    const slot = latestSlot(schedule, now, now + ahead * 86_400_000);
+    const slot = catchUpSlot(schedule, now, now + ahead * 86_400_000);
     if (slot !== undefined) {
       return slot;
     }

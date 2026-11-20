@@ -387,8 +387,8 @@ it("rejects injected aliases colliding with configured repositories before fetch
   expect(injected.snapshot).not.toHaveBeenCalled();
 });
 
-it("accepts historical repository origins without inventing a provider identity", () => {
-  const historical = {
+it("requires a provider on repository origins", () => {
+  const origin = {
     kind: "repository",
     repository: "owner/definitions",
     ref: "main",
@@ -396,8 +396,8 @@ it("accepts historical repository origins without inventing a provider identity"
     path: "agents/coordinator",
     contentHash: "b".repeat(64),
   };
-  expect(definitionOriginSchema.parse(historical)).toEqual(historical);
+  expect(() => definitionOriginSchema.parse(origin)).toThrow();
   expect(
-    definitionOriginSchema.parse({ ...historical, provider: "campus" }),
-  ).toEqual({ ...historical, provider: "campus" });
+    definitionOriginSchema.parse({ ...origin, provider: "campus" }),
+  ).toEqual({ ...origin, provider: "campus" });
 });

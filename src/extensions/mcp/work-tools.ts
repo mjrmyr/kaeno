@@ -11,7 +11,7 @@ export interface WorkMcpInstallation {
 
 export async function workMcpTools(
   recipe: WorkServerRecipe,
-  options: { extensionName?: string; guidance?: string } = {},
+  options: { guidance?: string } = {},
   signal: AbortSignal = AbortSignal.timeout(30_000),
 ): Promise<WorkMcpInstallation> {
   const diagnostics: string[] = [];
