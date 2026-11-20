@@ -97,6 +97,19 @@ export function assertSetupFits(
   }
 }
 
+export function fitSetup(
+  setup: ConversationSetup,
+  surface: SetupSurface,
+): ConversationSetup {
+  return {
+    ...setup,
+    tools: setup.tools?.filter((name) => surface.tools.has(name)),
+    bindings: setup.bindings?.filter((binding) =>
+      surface.extensions.has(binding.owner),
+    ),
+  };
+}
+
 export async function applySetup(
   tx: Tx,
   id: ConversationId,

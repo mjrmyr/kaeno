@@ -117,7 +117,7 @@ async function saveAgent(harness: Harness, agent: AgentState) {
 describe.each(["memory", "sqlite"] as const)(
   "startup preflight (%s)",
   (backend) => {
-    it("reports missing saved extensions and tools on reopen, including idle conversations", async () => {
+    it("starts with saved references to removed extensions and tools, including idle conversations", async () => {
       await withStorage(backend, async (fixture) => {
         const registry = createRegistry();
         const tool = defineTool({
@@ -135,23 +135,15 @@ describe.each(["memory", "sqlite"] as const)(
           extensions: ["example"],
           tools: [tool.name],
         });
-        const added = await saveAgent(first, {
-          extensions: { add: ["missing-add"] },
-        });
+        await saveAgent(first, { extensions: { add: ["missing-add"] } });
         await fixture.close(first);
         registry.uninstall(defineExtension({ name: "example" }));
         const reopened = await fixture.open(registry);
         await expect(
           assertRecoveryCompatible(reopened, registry, context),
-        ).rejects.toThrow(`Conversation ${id}: missing extension "example"`);
-        await expect(
-          assertRecoveryCompatible(reopened, registry, context),
-        ).rejects.toThrow(`Conversation ${id}: missing tool "${tool.name}"`);
-        await expect(
-          assertRecoveryCompatible(reopened, registry, context),
-        ).rejects.toThrow(
-          `Conversation ${added}: missing extension "missing-add"`,
-        );
+        ).resolves.toBeUndefined();
+        const conversation = await reopened.conversation(id, context);
+        expect((await conversation?.agent(context))?.tools).toEqual([]);
         expect((await reopened.inspect(context)).scheduling).toBe("paused");
       });
     });
@@ -285,74 +277,6 @@ describe.each(["memory", "sqlite"] as const)(
         expect(publications).toEqual([]);
         expect(calls).toEqual({ tasks: 0, migrations: 0 });
         expect(wrappers).toBe(0);
-      });
-    });
-
-    it("checks tools in their selected extension scope, not any installed extension", async () => {
-      await withStorage(backend, async (fixture) => {
-        const registry = createRegistry();
-        const tool = defineTool({
-          name: "not_selected",
-          description: "example",
-          parameters: Type.Object({}),
-          replay: "safe",
-          execute: async () => ({ content: [] }),
-        });
-        registry.install(defineExtension({ name: "other", tools: [tool] }));
-        registry.install(defineExtension({ name: "selected" }));
-        const harness = await fixture.open(registry);
-        const id = await saveAgent(harness, {
-          extensions: ["selected"],
-          tools: [tool.name],
-        });
-        await expect(
-          assertRecoveryCompatible(harness, registry, context),
-        ).rejects.toThrow(`Conversation ${id}: missing tool "not_selected"`);
-      });
-    });
-
-    it("honors extension defaults, additions, and removals without requiring retired code", async () => {
-      await withStorage(backend, async (fixture) => {
-        const registry = createRegistry();
-        const tool = defineTool({
-          name: "default_tool",
-          description: "example",
-          parameters: Type.Object({}),
-          replay: "safe",
-          execute: async () => ({ content: [] }),
-        });
-        const extension = defineExtension({ name: "example", tools: [tool] });
-        registry.install(extension);
-        const settings = { extensions: [] };
-        const harness = await fixture.open(registry, settings);
-        await saveAgent(harness, {
-          extensions: { add: ["example", "retired"], remove: ["retired"] },
-          tools: [tool.name],
-        });
-        await expect(
-          assertRecoveryCompatible(harness, registry, context, settings),
-        ).resolves.toBeUndefined();
-        const id = await saveAgent(harness, { tools: [tool.name] });
-        await expect(
-          assertRecoveryCompatible(harness, registry, context),
-        ).resolves.toBeUndefined();
-        await expect(
-          assertRecoveryCompatible(harness, registry, context, settings),
-        ).rejects.toThrow(`Conversation ${id}: missing tool "${tool.name}"`);
-      });
-    });
-
-    it("scans more than one page of saved conversations", async () => {
-      await withStorage(backend, async (fixture) => {
-        const registry = createRegistry();
-        const harness = await fixture.open(registry);
-        for (let index = 0; index < 100; index++) {
-          await saveAgent(harness, {});
-        }
-        const id = await saveAgent(harness, { extensions: ["last-page"] });
-        await expect(
-          assertRecoveryCompatible(harness, registry, context),
-        ).rejects.toThrow(`Conversation ${id}: missing extension "last-page"`);
       });
     });
 

@@ -1,7 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { getCurrentSystemPrompt, Type } from "@earendil-works/pi-ai";
+import {
+  getCurrentSystemPrompt,
+  getCurrentTools,
+  Type,
+} from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -195,7 +199,7 @@ it.each(["message_parent", "report", "start_work", "list_work"])(
   },
 );
 
-it("fails paused preflight when an approved tool disappears from a saved unfinished tree", async () => {
+it("resumes a saved unfinished tree without a removed tool and its extension, including child work from the saved plan", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-plan-recovery-"));
   const path = join(directory, "db.sqlite");
   const faux = fauxProvider();
@@ -211,9 +215,36 @@ it("fails paused preflight when an approved tool disappears from a saved unfinis
   const extension = {
     durable: defineExtension({ name: "test-reader", tools: [read] }),
   };
-  const setup = { model, instructions: "WORKER", tools: [read.name] };
+  const offered: string[][] = [];
+  faux.setResponses(
+    Array.from({ length: 10 }, () => async (request) => {
+      if (isRouterRequest(request)) {
+        return fauxAssistantMessage("ok");
+      }
+      offered.push(getCurrentTools(request.messages).map((tool) => tool.name));
+      const system = getCurrentSystemPrompt(request.messages);
+      const last = request.messages.findLast(
+        (message) => message.role !== "system",
+      );
+      if (!system.includes("generic child workers")) {
+        return fauxAssistantMessage("LEAF REPORT");
+      }
+      if (
+        last?.role === "user" &&
+        !JSON.stringify(last.content).includes("Child Work")
+      ) {
+        return fauxAssistantMessage(
+          [fauxToolCall("start_work", { title: "Leaf", brief: "Answer" })],
+          { stopReason: "toolUse" },
+        );
+      }
+      return fauxAssistantMessage(
+        last?.role === "toolResult" ? "Waiting for child." : "PARENT REPORT",
+      );
+    }),
+  );
   let ensuring = false;
-  const environment = {
+  const pending = {
     identity: "test:pending",
     cwd: "/workspace",
     ensure: async (_work: unknown, _runtime: unknown, ctx: typeof context) => {
@@ -234,45 +265,59 @@ it("fails paused preflight when an approved tool disappears from a saved unfinis
     reconcile: async () => {},
     executionEnvironment: async () => undefined,
   };
+  const assistant = {
+    model,
+    instructions: "ROUTER",
+    tools: [...ROUTER_ASSISTANT_TOOLS],
+  };
   const core = await openKaeno({
     history: new DatabaseSync(":memory:"),
     storage: await openNodeSqliteStorage(path),
     models,
-    assistant: {
-      model,
-      instructions: "ROUTER",
-      tools: [...ROUTER_ASSISTANT_TOOLS],
-    },
+    assistant,
     extensions: [extension],
-    work: { setup, tools: [read.name], environment },
+    work: {
+      setup: {
+        model,
+        instructions: "WORKER",
+        tools: ["start_work", read.name],
+      },
+      tools: ["start_work", read.name],
+      maxDepth: 2,
+      environment: pending,
+    },
   });
+  let ticket: string;
   try {
-    await startTicket(core, {
-      title: "Pending",
-      content: "Wait",
-    });
+    ticket = await startTicket(core, { title: "Pending", content: "Wait" });
     await vi.waitFor(() => expect(ensuring).toBe(true));
-    await core.close();
-    await expect(
-      openKaeno({
-        history: new DatabaseSync(":memory:"),
-        storage: await openNodeSqliteStorage(path),
-        models,
-        assistant: {
-          model,
-          instructions: "ROUTER",
-          tools: [...ROUTER_ASSISTANT_TOOLS],
-        },
-        extensions: [extension],
-        work: {
-          setup: { model, instructions: "WORKER", tools: [] },
-          tools: [],
-          environment,
-        },
-      }),
-    ).rejects.toThrow(/Saved WORK no longer fits/);
   } finally {
     await core.close();
+  }
+  const reopened = await openKaeno({
+    history: new DatabaseSync(":memory:"),
+    storage: await openNodeSqliteStorage(path),
+    models,
+    assistant,
+    work: {
+      setup: { model, instructions: "WORKER", tools: ["start_work"] },
+      tools: ["start_work"],
+      maxDepth: 2,
+      environment: { ...pending, ensure: async () => {} },
+    },
+  });
+  try {
+    const done = await ticketWhen(
+      reopened,
+      ticket,
+      (value) => value.reports.some((report) => report.state === "ready"),
+      "the parent's report",
+    );
+    expect(done.reports.at(-1)).toMatchObject({ summary: "PARENT REPORT" });
+    expect(offered.flat()).toContain("start_work");
+    expect(offered.flat()).not.toContain(read.name);
+  } finally {
+    await reopened.close();
     await rm(directory, { recursive: true, force: true });
   }
 });

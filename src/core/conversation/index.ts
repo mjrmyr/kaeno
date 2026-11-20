@@ -4,6 +4,7 @@ export {
   applySetup,
   assertSetupFits,
   bindingSchema,
+  fitSetup,
   readBinding,
   setupSchema,
 } from "./setup.ts";
