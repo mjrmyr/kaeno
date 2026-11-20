@@ -55,6 +55,7 @@ export function resolveExtensions(options: {
   workerTools: readonly string[];
   policy?: ContributionPolicy;
   skills?: readonly string[];
+  routerSkills?: readonly string[];
 }): ResolvedExtensions {
   const installed = new Set(options.extensions);
   const extensions = options.extensions.filter(
@@ -209,16 +210,18 @@ export function resolveExtensions(options: {
     workerTools: roles.worker.available.tools,
     resolve(role: "assistant" | "worker"): ResolvedContributions {
       const selected = roles[role].defaults;
-      const skillBinding = skillBinder(catalog)(selected.skills);
+      const skills =
+        role === "worker"
+          ? selected.skills.filter((id) => !options.routerSkills?.includes(id))
+          : selected.skills;
+      const skillBinding = skillBinder(catalog)(skills);
       const bindings: Binding[] = [];
       for (const extension of extensions) {
         const assigned = {
           tools: selected.tools.filter(
             (name) => toolOwners.get(name) === extension,
           ),
-          skills: selected.skills.filter(
-            (id) => skillOwners.get(id) === extension,
-          ),
+          skills: skills.filter((id) => skillOwners.get(id) === extension),
         };
         if (
           !extension.bind ||

@@ -12,6 +12,8 @@ import { openKaeno } from "../core/application/index.ts";
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import {
   composeMemory,
+  KAENO_ROUTER_SKILLS,
+  KAENO_SKILLS,
   loadEnvironment,
   loadExecution,
   loadGitHub,
@@ -26,7 +28,6 @@ import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
 import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
-import { loadZoteroConfiguration } from "../extensions/zotero/index.ts";
 import { browserExtension } from "../extensions/browser/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
@@ -57,20 +58,12 @@ for (const diagnostic of browser.diagnostics) {
 }
 const github = await loadGitHub(process.env.KAENO_GITHUB_CONFIG);
 const githubExtensions = [github.extension];
-const zoteroTools = process.env.KAENO_ZOTERO_CONFIG
-  ? [
-      {
-        runtime: await loadZoteroConfiguration(process.env.KAENO_ZOTERO_CONFIG),
-      },
-    ]
-  : [];
 const configuration = await loadEnvironment({
   extensions: [
     ...githubExtensions,
     browser.extension,
     memoryTools,
     routineTools,
-    ...zoteroTools,
     ...(mcp?.extensions ?? []),
   ],
   policy: (base) => ({
@@ -83,19 +76,19 @@ const configuration = await loadEnvironment({
         ...base.worker.available,
         ...githubExtensions,
         browser.extension,
-        ...zoteroTools,
         ...(mcp?.policy.worker.available ?? []),
       ],
       defaults: [
         ...base.worker.defaults,
         ...githubExtensions,
         browser.live,
-        ...zoteroTools,
         ...(mcp?.policy.worker.defaults ?? []),
       ],
     },
   }),
   configFile: process.env.KAENO_CONFIG ?? ".kaeno/config.json",
+  skillSources: [KAENO_SKILLS],
+  routerSkills: KAENO_ROUTER_SKILLS,
   sourceMode: z
     .enum(["refresh", "offline"])
     .parse(process.env.KAENO_SOURCE_MODE ?? "refresh"),
