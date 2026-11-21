@@ -55,3 +55,9 @@ Use university access for IEEE Xplore, ACM DL and a broad citation database. Pre
 ## Threats to this review
 
 Public-source and English-term coverage bias; inconsistent DT terminology; metadata/index errors; preprint/version duplication risk; abstract optimism; blocked full texts; selective targeted reading; no independent duplicate screening; no formal risk-of-bias score; incomplete preservation of some early exploratory search terms. Several helpers did independent searches, but the workflow is **not** a formal two-reviewer agreement process. No experiment was replicated. No current cloud/electricity tariff was verified.
+
+## Executed citation extension — current snapshot 2026-11-21
+
+The counts above describe the initial 67-source delivery. The current map is **99 references** after32 new citation-selected additions: **40 targeted-full-text,58 substantive-abstract,1 metadata-only**. The extension itself retained9 targeted-full-text and23 abstract-screened sources. See the [round report](snowballing-round-1.md) for 755 raw edges versus 716 deduplicated discovery keys (including one unresolved index ID),16 reencountered initial-corpus sources, access-limited candidates, false-positive endpoints and index/version corrections. These are not counts of primary experiments or fully read papers.
+
+All 755 edge entries are retained for audit;754 have titles. Repeated routes and bibliography entries are not counted as independent studies. Some sources were not advanced after title-only scope/priority screening, while close inaccessible works remain pending rather than substantively excluded. The closest full-text gap is the UniTwin comparative benchmark L080; newer entanglement/hybrid titles also require access and publication-date verification. Initial TODOs not explicitly resolved by the round report remain TODOs. No recursive second citation round or saturation claim is implied.

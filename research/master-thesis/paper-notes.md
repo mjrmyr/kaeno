@@ -1,6 +1,6 @@
 # Paper-by-paper screening notes
 
-Accessed 2026-11-20 UTC. Paraphrased extraction, not full-paper reproduction. Targeted full-text means relevant sections inspected by the lead or a research worker; it does not mean every page/proof was read. Abstract means substantive abstract only. Priority1 is immediate reading,2 supporting,3 context. Bibliographic versions and unresolved conflicts are explicit.
+Initial L001–L067 accessed 2026-11-20 UTC; citation-extension L068–L099 accessed 2026-11-21 UTC. Paraphrased extraction, not full-paper reproduction. Targeted full-text means relevant sections inspected by the lead or a research worker; it does not mean every page/proof was read. Abstract means substantive abstract only. Priority1 is immediate reading,2 supporting,3 context. Bibliographic versions and unresolved conflicts are explicit.
 
 ## L001 — EdgeBench: Benchmarking Edge Computing Platforms
 
@@ -676,3 +676,391 @@ Badis Hammi; Sherali Zeadally; Rida Khatoun; Jamel Nebhen (2022). Computers & Se
 - Extraction: Smart-home vulnerabilities/risks/countermeasures survey;privacy and reliability context,not measured placement performance.
 - Evidence access: https://www.sciencedirect.com/science/article/pii/S016740482200075X
 - Zotero: `LZRSIZLU` (existing).
+
+# Citation snowballing extension — 2026-11-21 UTC
+
+L068–L099 are additions from one bounded citation round, not a target count. See [process](snowballing-process.md), [round report](snowballing-round-1.md), [edge ledger](searches/snowball-round-1-edges.csv) and [candidate ledger](searches/snowball-round-1-candidates.csv). Abstract-only claims remain provisional. Full-text-targeted means relevant sections inspected by the lead or delegated worker, not complete reading or replication.
+
+## L068 — Digital Twin in manufacturing: A categorical literature review and classification
+
+Werner Kritzinger; Matthias Karner; Georg Traar; Jan Henjes; Wilfried Sihn (2018). IFAC-PapersOnLine. https://doi.org/10.1016/j.ifacol.2018.08.474
+
+- Cluster: dt-survey; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: isiyaku2026 / backward_manuscript; minerva2020 / backward.
+- Extraction: Distinguishes digital model, digital shadow and digital twin by integration; manufacturing categorical review.
+- Limitations: Definition background, not a placement experiment.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1016/j.ifacol.2018.08.474
+- Zotero: `IKPCIDJ8` (new; round-1 collection `8RP48ITX`).
+
+## L069 — C2PS: A Digital Twin Architecture Reference Model for the Cloud-Based Cyber-Physical Systems
+
+Kazi Masudul Alam; Abdulmotaleb El Saddik (2017). IEEE Access. https://doi.org/10.1109/access.2017.2657006
+
+- Cluster: dt-placement; relevance: RQ1,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: bellavista2024 / backward; minerva2020 / backward.
+- Extraction: C2PS cloud CPS reference architecture formalizes basic and hybrid computation-interaction modes; vehicular prototype.
+- Limitations: Earlier architecture precedent, not household three-placement measurement or monetary TCO.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/access.2017.2657006
+- Zotero: `QB7N5EK2` (new; round-1 collection `8RP48ITX`).
+
+## L070 — A Specification-based State Replication Approach for Digital Twins
+
+Matthias Eckhart; Andreas Ekelhart (2018). Proceedings of the 2018 Workshop on Cyber-Physical Systems Security and PrivaCy. https://doi.org/10.1145/3264888.3264892
+
+- Cluster: dt-evaluation; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: minerva2020 / backward.
+- Extraction: Specification-derived stimuli replicate CPS internal behavior in virtual counterparts; experimental security/safety testbed.
+- Limitations: State replication and attack detection, not household command-to-physical-action timing or TCO.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1145/3264888.3264892
+- Zotero: `47K3RMAN` (new; round-1 collection `8RP48ITX`).
+
+## L071 — Synchronization of Industrial Plant and Digital Twin
+
+Holger Zipper; Christian Diedrich (2019). 2019 24th IEEE International Conference on Emerging Technologies and Factory Automation (ETFA). https://doi.org/10.1109/etfa.2019.8868994
+
+- Cluster: dt-freshness; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: loubany2025 / backward; minerva2020 / backward.
+- Extraction: Optimization synchronizes simulation and plant state while identifying parameter/behavior changes under aging and wear.
+- Limitations: Abstract inspected; no numerical results extracted; industrial context.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/etfa.2019.8868994
+- Zotero: `Z94NIXK7` (new; round-1 collection `8RP48ITX`).
+
+## L072 — Toward Industrial Metaverse: A High Fidelity Digital Twin for IIoT With Optimized Age-Accuracy Tradeoff
+
+May Itani; Sanaa Sharafeddine (2024). IEEE Access. https://doi.org/10.1109/access.2024.3434630
+
+- Cluster: dt-freshness; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: loubany2025 / backward.
+- Extraction: Age of Digital Twin plus accuracy trade-off; UAV sensing, processing, communication and edge-model resource optimization, evaluated in simulations.
+- Limitations: Industrial simulation; not household physical benchmarking. AoDT definition must be checked before operational reuse.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/access.2024.3434630
+- Zotero: `N3MN9WR5` (new; round-1 collection `8RP48ITX`).
+
+## L073 — Measuring the Fidelity of a Physical and a Digital Twin Using Trace Alignments
+
+Paula Muñoz; Manuel Wimmer; Javier Troya; Antonio Vallecillo (2024). IEEE Transactions on Software Engineering. https://doi.org/10.1109/tse.2024.3462978
+
+- Cluster: dt-evaluation; relevance: RQ3,RQ4; priority: 1-core.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: loubany2025 / backward.
+- Extraction: Snapshot equivalence and trace alignment measure twinned behavior via matched snapshots and trace distance; elevator, incubator, robot arm and robotic car validation.
+- Limitations: Public PDF download yielded HTML; methods not inspected beyond substantive abstract. Trace-based fidelity is not automatically physical action latency.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/tse.2024.3462978
+- Zotero: `ETB9E4XR` (new; round-1 collection `8RP48ITX`).
+
+## L074 — The digital twin synchronization problem: Framework, formulations, and analysis
+
+Barış Tan; Andrea Matta (2023). IISE Transactions. https://doi.org/10.1080/24725854.2023.2253869
+
+- Cluster: dt-freshness; relevance: RQ2-boundary,RQ3,RQ4; priority: 1-core.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: loubany2025 / backward.
+- Extraction: Formal synchronization problem minimizes synchronization and prediction-bias costs; production-system stochastic models compare information-dependent policies.
+- Limitations: Optimization cost is not measured household ICT lifetime TCO. Abstract-only extraction.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1080/24725854.2023.2253869
+- Zotero: `G54FZDTW` (new; round-1 collection `8RP48ITX`).
+
+## L075 — Age of Twin (AoT): A New Digital Twin Qualifier for 6G Ecosystem
+
+Kübra Duran; Mehmet Özdem; Trang Hoang; Trung Q. Duong; Berk Canberk (2023). IEEE Internet of Things Magazine. https://doi.org/10.1109/iotm.001.2300113
+
+- Cluster: dt-freshness; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: loubany2025 / backward.
+- Extraction: Age of Twin freshness qualifier for 6G considers density, deadlines, capacity and buffers.
+- Limitations: Not a universal physical-state correctness measure; formula not extracted.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/iotm.001.2300113
+- Zotero: `I62KKZUP` (new; round-1 collection `8RP48ITX`).
+
+## L076 — Measuring Digital Twin Entanglement in Industrial Internet of Things
+
+Paolo Bellavista; Nicola Bicocchi; Mattia Fogli; Carlo Giannelli; Marco Mamei; Marco Picone (2023). ICC 2023 - IEEE International Conference on Communications. https://doi.org/10.1109/icc45041.2023.10278787
+
+- Cluster: dt-freshness; relevance: RQ3,RQ4; priority: 1-core.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: bellavista2024 / backward; loubany2025 / backward.
+- Extraction: Overall Digital Twin Entanglement combines timeliness and completeness; industrial Kubernetes testbed.
+- Limitations: Full text inaccessible; exact formula not verified. Neither completeness nor timeliness alone establishes physical-state accuracy.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/icc45041.2023.10278787
+- Zotero: `BJFKKFBH` (new; round-1 collection `8RP48ITX`).
+
+## L077 — Age of Processing: Age-Driven Status Sampling and Processing Offloading for Edge-Computing-Enabled Real-Time IoT Applications
+
+Rui Li; Qian Ma; Jie Gong; Zhi Zhou; Xu Chen (2021). IEEE Internet of Things Journal. https://doi.org/10.1109/jiot.2021.3064055
+
+- Cluster: freshness-theory; relevance: RQ1-endpoints,RQ3,RQ4; priority: 2-support.
+- Evidence: **full-text-targeted**; supporting/adjacent.
+- Discovery: loubany2025 / backward.
+- Extraction: Processed-status freshness includes computation time; local processing versus nearby edge offload, joint sampling/offload policy. Author preprint sections III and VI inspected.
+- Limitations: Numerical simulation with face-recognition workload; operator receipt/ACK is not physical actuation; no household cost or ground-truth state-error outcome.
+- Evidence access: https://arxiv.org/pdf/2003.10916
+- Zotero: `QSGF22D3` (new; round-1 collection `8RP48ITX`).
+
+## L078 — How Far Back in Time a Digital Twin Reflects the State of the Physical Object: Age of Staleness
+
+Ismail Cosandal; Sennur Ulukus (2026). arXiv. https://doi.org/10.48550/arxiv.2605.16176
+
+- Cluster: freshness-theory; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **full-text-targeted**; supporting/adjacent.
+- Discovery: loubany2025 / forward.
+- Extraction: Age of Staleness asks when the current estimated value last matched the source; n-ary symmetric Markov processes, analytical age and constrained multi-source sampling optimization.
+- Limitations: 2026 preprint. Different from duration of an incorrect-estimation episode (AoII); not household physical experiments.
+- Evidence access: https://arxiv.org/pdf/2605.16176
+- Zotero: `2RM89Q8A` (new; round-1 collection `8RP48ITX`).
+
+## L079 — Predicted In-Sync Digital Twin for Fast Decision Making
+
+Carmine Colarusso; Ida Falco; Lorenzo Goglia; Pio Antonio Perugini; Eugenio Zimeo (2026). Companion of the 17th ACM/SPEC International Conference on Performance Engineering. https://doi.org/10.1145/3777911.3800640
+
+- Cluster: dt-freshness; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: loubany2025 / forward.
+- Extraction: Predicted in-sync DT supports timely decisions under delay; industrial packaging line and KUKA collaborative robot use case.
+- Limitations: Companion-conference article; no numerical improvements or physical action timing extracted.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1145/3777911.3800640
+- Zotero: `3MUHHTBI` (new; round-1 collection `8RP48ITX`).
+
+## L080 — A Comparative Study of UniTwin and Established Digital Twin Frameworks for IoT Applications
+
+Tim Markus Häußermann; Joel Lehmann; Alessa Rache; Florian Kolb; Julian Reichwald (2025). IEEE Access. https://doi.org/10.1109/access.2025.3619153
+
+- Cluster: dt-placement; relevance: RQ1,RQ2-boundary,RQ3,RQ4; priority: 1-core.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: picone2023 / forward.
+- Extraction: UniTwin comparison with Azure Digital Twins, WLDT and Eclipse Ditto names sensor/actuator feedback, synchronization latency, event response, throughput, availability, scaling and resource-utilization cost.
+- Limitations: Highest-priority full-text follow-up: IEEE access unavailable. Abstract does NOT verify matched placements, independently observed actuation, currency denomination or household TCO.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/access.2025.3619153
+- Zotero: `IPHFGZXC` (new; round-1 collection `8RP48ITX`).
+
+## L081 — An Entanglement-Aware Middleware for Digital Twins
+
+Paolo Bellavista; Nicola Bicocchi; Mattia Fogli; Carlo Giannelli; Marco Mamei; Marco Picone (2024). ACM Transactions on Internet of Things. https://doi.org/10.1145/3699520
+
+- Cluster: dt-placement; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: picone2023 / forward.
+- Extraction: Entanglement-aware containerized middleware monitors and reconfigures distributed twins according to constraints, resources and cyber-physical entanglement.
+- Limitations: Proof-of-concept abstract; full text blocked. Exact entanglement formula, state error and monetary cost not verified.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1145/3699520
+- Zotero: `IWVP6Z6M` (new; round-1 collection `8RP48ITX`).
+
+## L082 — Adaptive HoloTwin: A Lightweight Holographic Counterpart Framework for Real-Time Monitoring of Smart Home IoT Devices
+
+Shakir Khan; Abdulaziz Alshammari; Reem Aljuaidi; K. Rakesh Varma; Ali Rizwan; Preeti Rani; Neeraj Kumar; Jawad Khan (2026). IEEE Transactions on Consumer Electronics. https://doi.org/10.1109/tce.2026.3665971
+
+- Cluster: smart-home-dt; relevance: RQ1,RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; direct home DT.
+- Discovery: picone2023 / forward.
+- Extraction: Adaptive HoloTwin home-device monitoring uses adaptive sensor weighting, time synchronization, residual-based fault detection and cross-device correlation.
+- Limitations: Abstract-only benefits; physical household hardware, three-way placement, monetary TCO and independently observed action/error outcomes unverified.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/tce.2026.3665971
+- Zotero: `PGFBXDKN` (new; round-1 collection `8RP48ITX`).
+
+## L083 — ActSyncDT: A Cloud-Edge Collaborative Healthcare Digital Twin Framework With Low-Cost and High-Fidelity Synchronization
+
+Juanjuan Yao; Rui Zhang; Shu Wang; Zinuo Cai; Hongjian Shi; Ruhui Ma; Yuan Liu; Haibing Guan (2026). IEEE Transactions on Consumer Electronics. https://doi.org/10.1109/tce.2026.3712674
+
+- Cluster: dt-freshness; relevance: RQ2-boundary,RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: picone2023 / forward.
+- Extraction: ActSyncDT cloud-edge-physical healthcare architecture uses high-frequency provisioning and low-frequency active synchronization; communication overhead/fidelity trade-off.
+- Limitations: Healthcare not homes; low cost refers to communication overhead, not household monetary TCO; fidelity metric not verified.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/tce.2026.3712674
+- Zotero: `MZ9NMTZT` (new; round-1 collection `8RP48ITX`).
+
+## L084 — KTWIN: A serverless Kubernetes-based Digital Twin platform
+
+Alexandre Gustavo Wermann; Juliano Araujo Wickboldt (2025). Computer Networks. https://doi.org/10.1016/j.comnet.2025.111095
+
+- Cluster: benchmark; relevance: RQ1-endpoints,RQ2-inputs,RQ4; priority: 1-core.
+- Evidence: **full-text-targeted**; supporting/adjacent.
+- Discovery: bellavista2024 / forward; picone2023 / forward.
+- Extraction: KTWIN sections 6.2–6.4/conclusion: private 20-machine Kubernetes cluster, container-based smart-city workload, fixed versus autoscaled pods; response-time quantiles and CPU/memory; allocated CPU savings estimate.
+- Limitations: Devices are simulated/container workloads; resource-based potential savings are not observed household currency TCO. Edge deployment is future work.
+- Evidence access: https://arxiv.org/pdf/2408.01635
+- Zotero: `A6GARBBU` (new; round-1 collection `8RP48ITX`).
+
+## L085 — A Digital Twin Method for Automated Behavior Analysis of Large-Scale Distributed IoT Systems
+
+Jack Sleuters; Yonghui Li; Jacques Verriet; Marina Velikova; Richard Doornbos (2019). 2019 14th Annual Conference System of Systems Engineering (SoSE). https://doi.org/10.1109/sysose.2019.8753845
+
+- Cluster: building-dt; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: minerva2020 / backward; picone2023 / backward.
+- Extraction: Real-life smart-office lighting DT captures operational behavior for anomaly detection and semi-automated root-cause analysis.
+- Limitations: Not household; no verified numerical physical/digital error, actuation latency or household TCO.
+- Evidence access: https://resolver.tno.nl/uuid:d3bf0561-17e3-423f-b97e-0e51fc2c56ee
+- Zotero: `JGWC6Q8D` (new; round-1 collection `8RP48ITX`).
+
+## L086 — Design and implementation of a platform for stateful agents at the edge
+
+Claudio Cicconetti; Emanuele Carlini; Chen Chen; Roman Kolcun; Richard Mortier (2026). Pervasive and Mobile Computing. https://doi.org/10.1016/j.pmcj.2026.102175
+
+- Cluster: benchmark; relevance: RQ1-endpoints,RQ3-boundary,RQ4; priority: 1-core.
+- Evidence: **full-text-targeted**; supporting/adjacent.
+- Discovery: bellavista2024 / forward.
+- Extraction: EDGELESS sections 2.3, 2.4, 3.2 and conclusions: physical Orin/Redis state-access tests, migration stress and heterogeneous-node reallocation; local versus remote function-state latency and runtime behavior.
+- Limitations: Application-function state is not physical truth. Underloaded 10Gb/s LAN and extreme migration stress limit transfer; no household actuator or monetary TCO.
+- Evidence access: https://www.repository.cam.ac.uk/bitstreams/31c367f9-a529-445a-8263-1eaf17181f2a/download
+- Zotero: `WCAXGIKP` (new; round-1 collection `8RP48ITX`).
+
+## L087 — State Management Strategies for Stateful Digital Twin Migration in Industrial Scenarios
+
+Mattia Fogli; Carlo Giannelli; Gaia Rossi; Cesare Stefanelli (2025). 2025 21st International Conference on Distributed Computing in Smart Systems and the Internet of Things (DCOSS-IoT). https://doi.org/10.1109/dcoss-iot65416.2025.00075
+
+- Cluster: dt-placement; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: bellavista2024 / forward.
+- Extraction: Stateful DT migration compares replication, rebuilding and sharing with six implementation strategies; industrial experimental evaluation named in abstract.
+- Limitations: No verified numerical migration latency, availability or state-error result; application state must not be confused with physical truth.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/dcoss-iot65416.2025.00075
+- Zotero: `U725K8TB` (new; round-1 collection `8RP48ITX`).
+
+## L088 — A Distributed MQTT Platform for Digital Twin Service Continuity in the Cloud-Edge Continuum
+
+Nicola Riccardi; Laura Lemmi; Carlo Puliafito; Antonio Virdis; Enzo Mingozzi (2026). 2026 IEEE 51st Conference on Local Computer Networks (LCN). https://doi.org/10.1109/lcn67947.2026.11660795
+
+- Cluster: dt-freshness; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: bellavista2024 / forward.
+- Extraction: Distributed MQTT preserves sessions, coordinates publish/subscribe, redirects brokers and supports DT migration; emulated-edge synchronization/availability trade-offs.
+- Limitations: Emulated environment; messaging continuity is not physical actuation. Error formula, timing values and household monetary cost unverified.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/lcn67947.2026.11660795
+- Zotero: `H4TWQFHF` (new; round-1 collection `8RP48ITX`).
+
+## L089 — A Container-Driven Service Architecture to Minimize the Upgrading Requirements of User-Side Smart Meters in Distribution Grids
+
+Li Liu; Yuemin Ding; Xiaohui Li; Huaming Wu; Lantao Xing (2022). IEEE Transactions on Industrial Informatics. https://doi.org/10.1109/tii.2021.3088135
+
+- Cluster: dt-placement; relevance: RQ1,RQ2-boundary,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: bellavista2024 / backward.
+- Extraction: Containerized dedicated DT agents for user-side smart meters can run cloud or edge and be upgraded instead of meter hardware; real-world testbeds reported.
+- Limitations: Household-adjacent grid device architecture; no inspected matched-placement, metric or monetary TCO figures.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/tii.2021.3088135
+- Zotero: `N3E3SDTK` (new; round-1 collection `8RP48ITX`).
+
+## L090 — Towards Analyzing the Performance of Hybrid Edge-Cloud Processing
+
+Dumitrel Loghin; Lavanya Ramapantulu; Yong Meng Teo (2019). 2019 IEEE International Conference on Edge Computing (EDGE). https://doi.org/10.1109/edge.2019.00029
+
+- Cluster: benchmark; relevance: RQ1,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: bellavista2024 / backward.
+- Extraction: Analytical model validated by representative hardware measurements compares cloud-only, edge-only and hybrid processing; application characteristics and bandwidth affect best placement.
+- Limitations: Not a DT or household experiment; no verified physical endpoint or currency cost.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/edge.2019.00029
+- Zotero: `GFXQ6I8G` (new; round-1 collection `8RP48ITX`).
+
+## L091 — Fog Assisted-IoT Enabled Patient Health Monitoring in Smart Homes
+
+Prabal Verma; Sandeep K. Sood (2018). IEEE Internet of Things Journal. https://doi.org/10.1109/jiot.2018.2803201
+
+- Cluster: smart-home-iot; relevance: RQ1-endpoints,RQ3-boundary,RQ4; priority: 2-support.
+- Evidence: **abstract**; home IoT but not demonstrated DT.
+- Discovery: knebel2020 / backward.
+- Extraction: Home-health fog gateway uses event-triggered processing and temporal health indices; response time and classifier evaluation.
+- Limitations: Home IoT, not independently verified DT state error; classification accuracy is not physical/digital correctness and no household TCO established.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/jiot.2018.2803201
+- Zotero: `TUZW5FA6` (new; round-1 collection `8RP48ITX`).
+
+## L092 — A Fog Computing Based Cyber-Physical System for the Automation of Pipe-Related Tasks in the Industry 4.0 Shipyard
+
+Tiago M. Fernández-Caramés; Paula Fraga-Lamas; Manuel Suárez-Albela; Manuel A. Díaz-Bouza (2018). Sensors. https://doi.org/10.3390/s18061961
+
+- Cluster: benchmark; relevance: RQ1,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: knebel2020 / backward.
+- Extraction: Shipyard pipe-related CPS experimentally compares fog/cloud responses under load.
+- Limitations: Industrial transferable latency comparator only; no household TCO or independent DT physical-state error.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.3390/s18061961
+- Zotero: `VTBNBTIU` (new; round-1 collection `8RP48ITX`).
+
+## L093 — Projetando e implementando Gêmeos Digitais com computação em nuvem e de borda: desafios e oportunidades
+
+Francisco Paiva Knebel (2024). Universidade Federal do Rio Grande do Sul. https://lume.ufrgs.br/handle/10183/276593
+
+- Cluster: dt-placement; relevance: RQ1,RQ2-boundary,RQ4; priority: 2-support.
+- Evidence: **full-text-targeted**; supporting/adjacent.
+- Discovery: knebel2020 / forward.
+- Extraction: Knebel 2024 thesis moves from seed VM experiments to physical Kubernetes cloud-edge MQTT/Kafka scaling; relevant pages 35,45,80,92 inspected for methods and publication relationships.
+- Limitations: Master thesis; related research programme, not the same work as seed or oil-and-gas survey. No household currency TCO or independent physical-state error established.
+- Evidence access: https://lume.ufrgs.br/handle/10183/276593
+- Zotero: `QSF626KX` (new; round-1 collection `8RP48ITX`).
+
+## L094 — Towards a Distributed Digital Twin Framework for Predictive Maintenance in Industrial Internet of Things (IIoT)
+
+Ibrahim Abdullahi; Stefano Longo; Mohammad Samie (2024). Sensors. https://doi.org/10.3390/s24082663
+
+- Cluster: dt-placement; relevance: RQ1-boundary,RQ2-boundary,RQ3,RQ4; priority: 2-support.
+- Evidence: **full-text-targeted**; supporting/adjacent.
+- Discovery: knebel2020 / forward; picone2023 / forward.
+- Extraction: Centralized versus distributed wind-turbine DT architecture tested with historical SCADA replay; generator-bearing-temperature RMSE/MAE/R² prediction metrics.
+- Limitations: Paper explicitly does not discuss computational latency in detail; cloud savings envisioned only. Ten-minute readings replayed every second are not measured freshness; predictive error is not live state tracking.
+- Evidence access: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11054335/fullTextXML
+- Zotero: `3HPZTVHS` (new; round-1 collection `8RP48ITX`).
+
+## L095 — Implementing an Operational Digital Twin for Optimizing Water Motor Operations in Resource-Constrained Environments
+
+Ankit Kriti; Kratika Tomar; Vadla Nithin Narasimha; Shailesh Singh Chouhan; Sachin Chaudhari (2026). IEEE Access. https://doi.org/10.1109/access.2026.3663445
+
+- Cluster: dt-evaluation; relevance: RQ1-endpoints,RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: knebel2020 / forward.
+- Extraction: Operational water-motor DT uses ESP32, ThingSpeak/MongoDB, Simulink and Ditto; abstract reports end-to-end latency and actual-versus-simulated modelling/error assessment.
+- Limitations: Approx. 8s and 5% are abstract-reported only, not verified here. Minute sampling is not an AoI distribution; independence of reference error and household monetary TCO unverified.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/access.2026.3663445
+- Zotero: `ACCM7B52` (new; round-1 collection `8RP48ITX`).
+
+## L096 — A High-Fidelity Real-Time Digital Twin of a Coupled-Tank Process Using FPGA-Based HIL
+
+Satit Mangkalajan; Wittaya Koodtalang; Jirayut Hansot; Thaksin Sangsuwan; Wongsakorn Wongsaroj; Natee Thong-Un (2026). 2026 23rd International Conference on Electrical Engineering/Electronics, Computer, Telecommunications and Information Technology (ECTI-CON). https://doi.org/10.1109/ecti-con68836.2026.11608559
+
+- Cluster: dt-evaluation; relevance: RQ3,RQ4; priority: 2-support.
+- Evidence: **abstract**; supporting/adjacent.
+- Discovery: knebel2020 / forward.
+- Extraction: FPGA HIL coupled-tank DT names explicit timing and actual-system/model NRMSE, NCC, IAE and MAE.
+- Limitations: Abstract-only method comparator; no household cloud/edge placement, AoI or TCO experiment.
+- Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/ecti-con68836.2026.11608559
+- Zotero: `WAJVPAFF` (new; round-1 collection `8RP48ITX`).
+
+## L097 — Temporal Fidelity and Synchronisation in LPWAN-Connected Digital Twins
+
+Tosin Famakinwa; Ali Hellany; Laura Lepore; Jahedul Anowar; De-Graft Joe Opoku (2026). . https://doi.org/10.21203/rs.3.rs-10715002/v1
+
+- Cluster: smart-home-dt; relevance: RQ1-endpoints,RQ3,RQ4; priority: 1-core.
+- Evidence: **full-text-targeted**; direct home DT.
+- Discovery: isiyaku2026 / forward.
+- Extraction: Residential LoRaWAN–cloud–Unity DT: 3 sensor nodes, one building, 21 days, 9,997 filtered measurements. First-arrival latency=t_poll−t_device (median31–33s/p95≈60s) is separate from retrieved-record median age≈300s; 600s reporting and 60s polling shape both. Abstract and targeted full text §§2.4,4.3 inspected by delegated reviewer.
+- Limitations: 2026 preprint; cloud-only and explicitly excludes closed-loop actuation, predictive simulation and bidirectional operational control. 24 latency outliers excluded (22 negative timestamp misalignments, 2 extreme positive); clock validity and no confidence intervals limit interpretation. No independent physical-state error or household TCO.
+- Evidence access: https://www.researchsquare.com/article/rs-10715002/latest.pdf
+- Zotero: `TKVA5GWI` (new; round-1 collection `8RP48ITX`).
+
+## L098 — A Scalable and User-Friendly Framework Integrating IoT and Digital Twins for Home Energy Management Systems
+
+Myrto Stogia; Vasilis Naserentin; Asimina Dimara; Orfeas Eleftheriou; Ioannis Tzitzios; Christoforos Papaioannou; Mariya Pantusheva; Alexios Papaioannou; George Spaias; Christos-Nikolaos Anagnostopoulos; Anders Logg; Stelios Krinidis (2024). Applied Sciences. https://doi.org/10.3390/app142411834
+
+- Cluster: smart-home-dt; relevance: RQ2,RQ4; priority: 1-core.
+- Evidence: **full-text-targeted**; direct home DT.
+- Discovery: isiyaku2026 / backward_manuscript.
+- Extraction: Home-energy DT; full text §5.4/Tables4–5 pp23–25 inspected. Author estimates roughly EUR180 hardware/household plus small setup/model cost versus EUR300 hardware plus custom setup/modelling; 50-household deployment-time/memory comparisons are scenarios, not a 50-home randomized trial.
+- Limitations: Upfront/scaling estimates, not lifetime ICT TCO; cost-scenario arithmetic/model granularity is imperfect and not independently audited. No recurring cloud charges, maintenance horizon or tariffs established. Tables4–5 do not give numeric synchronization latency; setup time is not message latency. §5.5 requests larger diverse residential validation.
+- Evidence access: https://mdpi-res.com/d_attachment/applsci/applsci-14-11834/article_deploy/applsci-14-11834.pdf
+- Zotero: `67JF6X46` (new; round-1 collection `8RP48ITX`).
+
+## L099 — An Intelligent and Privacy-Preserving Digital Twin Model for Aging-in-Place
+
+Yongjie Wang; Jonathan Cyril Leung; Ming Chen; Zhiwei Zeng; Benny Toh Hsiang Tan; Yang Qiu; Zhiqi Shen (2025). arXiv. https://doi.org/10.48550/arxiv.2504.03798
+
+- Cluster: smart-home-dt; relevance: RQ1,RQ2-boundary,RQ3,RQ4; priority: 2-support.
+- Evidence: **full-text-targeted**; direct home DT.
+- Discovery: isiyaku2026 / backward_manuscript.
+- Extraction: Aging-in-place privacy DT: targeted preprint full text reports 2 homes over 2 months, ZigBee→Raspberry Pi redirector→cloud/MySQL, with packaged raw data sent every minute.
+- Limitations: Preprint; supports household architecture/feasibility, not a matched three-placement latency/TCO/freshness/state-error comparison.
+- Evidence access: https://arxiv.org/html/2504.03798v1
+- Zotero: `SK94A8XJ` (new; round-1 collection `8RP48ITX`).

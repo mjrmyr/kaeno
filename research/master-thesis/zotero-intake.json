@@ -534,5 +534,669 @@
     "zotero_key": "LZRSIZLU",
     "intake": "existing",
     "evidence_depth": "abstract"
+  },
+  {
+    "record_id": "L068",
+    "doi": "10.1016/j.ifacol.2018.08.474",
+    "title": "Digital Twin in manufacturing: A categorical literature review and classification",
+    "zotero_key": "IKPCIDJ8",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0189",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      },
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0724",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L069",
+    "doi": "10.1109/access.2017.2657006",
+    "title": "C2PS: A Digital Twin Architecture Reference Model for the Cloud-Based Cyber-Physical Systems",
+    "zotero_key": "QB7N5EK2",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0111",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      },
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0548",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L070",
+    "doi": "10.1145/3264888.3264892",
+    "title": "A Specification-based State Replication Approach for Digital Twins",
+    "zotero_key": "47K3RMAN",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0197",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L071",
+    "doi": "10.1109/etfa.2019.8868994",
+    "title": "Synchronization of Industrial Plant and Digital Twin",
+    "zotero_key": "Z94NIXK7",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0245",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      },
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0288",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L072",
+    "doi": "10.1109/access.2024.3434630",
+    "title": "Toward Industrial Metaverse: A High Fidelity Digital Twin for IIoT With Optimized Age-Accuracy Tradeoff",
+    "zotero_key": "N3MN9WR5",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0365",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L073",
+    "doi": "10.1109/tse.2024.3462978",
+    "title": "Measuring the Fidelity of a Physical and a Digital Twin Using Trace Alignments",
+    "zotero_key": "ETB9E4XR",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0370",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L074",
+    "doi": "10.1080/24725854.2023.2253869",
+    "title": "The digital twin synchronization problem: Framework, formulations, and analysis",
+    "zotero_key": "G54FZDTW",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0339",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L075",
+    "doi": "10.1109/iotm.001.2300113",
+    "title": "Age of Twin (AoT): A New Digital Twin Qualifier for 6G Ecosystem",
+    "zotero_key": "I62KKZUP",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0350",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L076",
+    "doi": "10.1109/icc45041.2023.10278787",
+    "title": "Measuring Digital Twin Entanglement in Industrial Internet of Things",
+    "zotero_key": "BJFKKFBH",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0346",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0602",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L077",
+    "doi": "10.1109/jiot.2021.3064055",
+    "title": "Age of Processing: Age-Driven Status Sampling and Processing Offloading for Edge-Computing-Enabled Real-Time IoT Applications",
+    "zotero_key": "QSGF22D3",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0301",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L078",
+    "doi": "10.48550/arxiv.2605.16176",
+    "title": "How Far Back in Time a Digital Twin Reflects the State of the Physical Object: Age of Staleness",
+    "zotero_key": "2RM89Q8A",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "forward",
+        "edge_id": "E0390",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L079",
+    "doi": "10.1145/3777911.3800640",
+    "title": "Predicted In-Sync Digital Twin for Fast Decision Making",
+    "zotero_key": "3MUHHTBI",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "forward",
+        "edge_id": "E0388",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L080",
+    "doi": "10.1109/access.2025.3619153",
+    "title": "A Comparative Study of UniTwin and Established Digital Twin Frameworks for IoT Applications",
+    "zotero_key": "IPHFGZXC",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0508",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L081",
+    "doi": "10.1145/3699520",
+    "title": "An Entanglement-Aware Middleware for Digital Twins",
+    "zotero_key": "IWVP6Z6M",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0487",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L082",
+    "doi": "10.1109/tce.2026.3665971",
+    "title": "Adaptive HoloTwin: A Lightweight Holographic Counterpart Framework for Real-Time Monitoring of Smart Home IoT Devices",
+    "zotero_key": "PGFBXDKN",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0519",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L083",
+    "doi": "10.1109/tce.2026.3712674",
+    "title": "ActSyncDT: A Cloud-Edge Collaborative Healthcare Digital Twin Framework With Low-Cost and High-Fidelity Synchronization",
+    "zotero_key": "MZ9NMTZT",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0537",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L084",
+    "doi": "10.1016/j.comnet.2025.111095",
+    "title": "KTWIN: A serverless Kubernetes-based Digital Twin platform",
+    "zotero_key": "A6GARBBU",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0477",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0615",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L085",
+    "doi": "10.1109/sysose.2019.8753845",
+    "title": "A Digital Twin Method for Automated Behavior Analysis of Large-Scale Distributed IoT Systems",
+    "zotero_key": "JGWC6Q8D",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0232",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "picone2023",
+        "direction": "backward",
+        "edge_id": "E0433",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L086",
+    "doi": "10.1016/j.pmcj.2026.102175",
+    "title": "Design and implementation of a platform for stateful agents at the edge",
+    "zotero_key": "WCAXGIKP",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0636",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L087",
+    "doi": "10.1109/dcoss-iot65416.2025.00075",
+    "title": "State Management Strategies for Stateful Digital Twin Migration in Industrial Scenarios",
+    "zotero_key": "U725K8TB",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0622",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L088",
+    "doi": "10.1109/lcn67947.2026.11660795",
+    "title": "A Distributed MQTT Platform for Digital Twin Service Continuity in the Cloud-Edge Continuum",
+    "zotero_key": "H4TWQFHF",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0645",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L089",
+    "doi": "10.1109/tii.2021.3088135",
+    "title": "A Container-Driven Service Architecture to Minimize the Upgrading Requirements of User-Side Smart Meters in Distribution Grids",
+    "zotero_key": "N3E3SDTK",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0573",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L090",
+    "doi": "10.1109/edge.2019.00029",
+    "title": "Towards Analyzing the Performance of Hybrid Edge-Cloud Processing",
+    "zotero_key": "GFXQ6I8G",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0556",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L091",
+    "doi": "10.1109/jiot.2018.2803201",
+    "title": "Fog Assisted-IoT Enabled Patient Health Monitoring in Smart Homes",
+    "zotero_key": "TUZW5FA6",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "backward",
+        "edge_id": "E0662",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L092",
+    "doi": "10.3390/s18061961",
+    "title": "A Fog Computing Based Cyber-Physical System for the Automation of Pipe-Related Tasks in the Industry 4.0 Shipyard",
+    "zotero_key": "VTBNBTIU",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "backward",
+        "edge_id": "E0668",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L093",
+    "doi": "",
+    "title": "Projetando e implementando Gêmeos Digitais com computação em nuvem e de borda: desafios e oportunidades",
+    "zotero_key": "QSF626KX",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "forward",
+        "edge_id": "E0699",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L094",
+    "doi": "10.3390/s24082663",
+    "title": "Towards a Distributed Digital Twin Framework for Predictive Maintenance in Industrial Internet of Things (IIoT)",
+    "zotero_key": "3HPZTVHS",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0465",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "knebel2020",
+        "direction": "forward",
+        "edge_id": "E0682",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L095",
+    "doi": "10.1109/access.2026.3663445",
+    "title": "Implementing an Operational Digital Twin for Optimizing Water Motor Operations in Resource-Constrained Environments",
+    "zotero_key": "ACCM7B52",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "forward",
+        "edge_id": "E0692",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L096",
+    "doi": "10.1109/ecti-con68836.2026.11608559",
+    "title": "A High-Fidelity Real-Time Digital Twin of a Coupled-Tank Process Using FPGA-Based HIL",
+    "zotero_key": "WAJVPAFF",
+    "intake": "new",
+    "evidence_depth": "abstract",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "forward",
+        "edge_id": "E0709",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L097",
+    "doi": "10.21203/rs.3.rs-10715002/v1",
+    "title": "Temporal Fidelity and Synchronisation in LPWAN-Connected Digital Twins",
+    "zotero_key": "TKVA5GWI",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "forward",
+        "edge_id": "E0712",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L098",
+    "doi": "10.3390/app142411834",
+    "title": "A Scalable and User-Friendly Framework Integrating IoT and Digital Twins for Home Energy Management Systems",
+    "zotero_key": "67JF6X46",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0739",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ]
+  },
+  {
+    "record_id": "L099",
+    "doi": "10.48550/arxiv.2504.03798",
+    "title": "An Intelligent and Privacy-Preserving Digital Twin Model for Aging-in-Place",
+    "zotero_key": "SK94A8XJ",
+    "intake": "new",
+    "evidence_depth": "full-text-targeted",
+    "review_round": "citation-round-1-2026-11-21",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0730",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ]
   }
 ]

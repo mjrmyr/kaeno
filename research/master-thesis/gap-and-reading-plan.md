@@ -65,3 +65,15 @@ Do not read every survey linearly before extracting any primary evidence. For ea
 - Fully extract the highest-priority primary studies; fill unknown hardware, network, repetitions and latency endpoint fields rather than guessing.
 - Resolve conflicting result claims and online/issue dates against publisher full text.
 - Discuss the actual twin definition and a simple safe actuation scenario with the supervisor before buying hardware or choosing a managed cloud DT platform.
+
+## Citation-extension update — 2026-11-21
+
+The working gap is narrower after snowballing. Read the [round report](snowballing-round-1.md) before using any absence claim from the initial synthesis.
+
+1. Obtain lawful full text for **UniTwin comparative benchmark L080**, DOI 10.1109/ACCESS.2025.3619153. Its abstract already names sensor/actuator feedback, response/synchronization metrics and resource cost. Extract hardware, placements, exact timing endpoint, pricing denomination and fairness before deciding what remains novel.
+2. Read **Famakinwa L097** for residential first-arrival latency versus record age, polling/reporting configuration and clock-misalignment exclusions; **Stogia L098** for household upfront/scaling estimates and their limitations; **Wang L099** for actual household deployment precedent.
+3. Inspect full methods of **trace-alignment fidelity L073** and **entanglement-aware middleware L081**, then decide which correspondence concepts can be operationalized without concealing lag. Preserve simple interpretable freshness and independent physical-error endpoints.
+4. Resolve the high-priority entanglement-benchmark and event-triggered edge–cloud TinyML titles (DOIs10.1016/j.future.2026.108808 and 10.1016/j.future.2026.108853). Their abstracts/results and online-publication dates remain unverified; neither inclusion as empirical evidence nor substantive exclusion is justified yet.
+5. If those findings leave important questions open, justify a second citation frontier, particularly household cost and benchmark methods. This first round did not recursively expand new inclusions or establish citation saturation.
+
+Avoid claiming that household DTs, residential temporal-fidelity measurements, three-placement comparisons or upfront-cost estimates do not exist. The defensible **working**, not conclusively established, gap concerns their joint measurement under functionally matched placements in a physical household, with lifetime ICT monetary cost and independently observed state correctness.

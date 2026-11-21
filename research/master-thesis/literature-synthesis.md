@@ -4,7 +4,19 @@
 
 The approved topic is worth pursuing, but its strongest justification is **not** that edge/cloud DTs or hybrid smart-home DTs have never been evaluated. Close prior work exists. The contribution should be a **controlled, functionally matched, three-deployment household experiment** that jointly evaluates action latency, private-user ICT cost and digital/physical state alignment, with explicit network and workload conditions.
 
-The curated corpus contains **67 sources**: 47 newly added Zotero records and 20 existing records organized into the project collection. **31 received targeted full-text inspection, 35 substantive abstract screening, and one remains metadata-only background.** These are access depths, not quality scores. The 67 include surveys and methods, not 67 direct empirical DT comparisons. No result here proves the complete absence of an earlier study matching the proposed bundle.
+The current corpus contains **99 references**: 79 newly added Zotero records and 20 existing records organized into the project collection. **40 received targeted full-text inspection, 58 substantive abstract screening, and one remains metadata-only background.** These are access depths, not quality scores. The 99 include surveys, definitions, methods, preprints and a thesis, not 99 direct empirical DT comparisons. The initial 67-source map was extended on 2026-11-21 by one backward/forward citation-search round; see the [procedure](snowballing-process.md) and [round report](snowballing-round-1.md). No result here proves the complete absence of an earlier study matching the proposed bundle.
+
+### Citation-extension implications
+
+The new sources further narrow, rather than simply confirm, novelty:
+
+- **UniTwin comparative benchmark (L080)** explicitly names sensor/actuator feedback, synchronization/event-response metrics and resource-utilization cost. Its full text remains a priority access gap; a broad absence claim about quantitative framework comparison is unsafe.
+- **Famakinwa et al. (L097)** already measure residential cloud-DT first-arrival latency, record age and reporting/polling effects. Targeted full-text inspection also reveals clock-misalignment outlier exclusions and explicit exclusion of closed-loop actuation. Residential temporal-fidelity evidence is not absent, but it is not the proposed matched placement experiment.
+- **Stogia et al. (L098)** provide home-energy DT deployment and upfront-cost scenarios. They are not audited lifetime ICT TCO, and the 50-household scaling comparison is not a randomized 50-home trial. The monetary gap must concern a stated lifetime/attribution boundary, not absence of all household cost estimates.
+- **Trace-alignment fidelity (L073), state replication (L070), ODTE (L076) and synchronization/bias-cost optimization (L074)** provide existing state-correspondence methods. **Age of Processing (L077)** and semantic **Age of Staleness (L078)** show why computation endpoints and source dynamics matter. Do not relabel them as one interchangeable state-error measure.
+- **KTWIN (L084)** and **EDGELESS (L086)** add resource/scaling and function-state baselines, not household monetary TCO or independent physical-device state truth. **Wang et al. (L099)** add a two-home, two-month DT deployment precedent.
+
+The working contribution remains a controlled physical household experiment, but the closest inaccessible comparison papers must be checked before this is presented as a verified literature gap. Detailed support, limits, non-inclusions and unresolved leads are in the round report and paper notes.
 
 ## Clustering: use several axes, not one folder hierarchy
 
@@ -40,7 +52,7 @@ Its reported roughly 153-ms cloud versus 5-ms edge observability delays describe
 
 ### Knebel, Wickboldt and de Freitas — explicit three-placement communication comparison
 
-[Preprint DOI: 10.48550/arXiv.2012.06118](https://doi.org/10.48550/arXiv.2012.06118); initial December 2020 submission, revised May 2021 text inspected. Check a subsequent publication/version before final citation.
+[Preprint DOI: 10.48550/arXiv.2012.06118](https://doi.org/10.48550/arXiv.2012.06118); initial December 2020 submission, revised May 2021 text inspected. The citation extension checked author and thesis sources: no final journal version was verified; the 2023 oil-and-gas survey is a distinct publication, not an established final version of this experiment. Recheck before final thesis submission.
 
 The lead independently inspected §§4–6/Table 1. The three configurations place:
 

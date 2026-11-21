@@ -70,7 +70,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L001"
+    "record_id": "L001",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1145/3318216.3363299",
@@ -188,7 +191,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L002"
+    "record_id": "L002",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1145/3458817.3476142",
@@ -272,7 +278,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L003"
+    "record_id": "L003",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1186/s42162-021-00153-9",
@@ -393,7 +402,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "adjacent building DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L004"
+    "record_id": "L004",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.3390/buildings13081971",
@@ -496,7 +508,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "adjacent building DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L005"
+    "record_id": "L005",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0737",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "snowball_seeds": "isiyaku2026",
+    "citation_directions": "backward_manuscript"
   },
   {
     "doi": "10.1016/j.enbuild.2023.112992",
@@ -548,7 +573,28 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "adjacent building DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L006"
+    "record_id": "L006",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0733",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      },
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0750",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "snowball_seeds": "isiyaku2026",
+    "citation_directions": "backward_manuscript"
   },
   {
     "doi": "10.1109/percom59722.2024.10494430",
@@ -649,7 +695,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "adjacent building DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L007"
+    "record_id": "L007",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1016/j.dibe.2024.100480",
@@ -736,7 +785,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "adjacent building DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L008"
+    "record_id": "L008",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0747",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "snowball_seeds": "isiyaku2026",
+    "citation_directions": "backward_manuscript"
   },
   {
     "doi": "10.3390/buildings15101584",
@@ -812,7 +874,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "adjacent building DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L009"
+    "record_id": "L009",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0734",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "snowball_seeds": "isiyaku2026",
+    "citation_directions": "backward_manuscript"
   },
   {
     "doi": "10.1016/j.enbenv.2023.05.004",
@@ -856,7 +931,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L010"
+    "record_id": "L010",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.6017/ital.v30i4.1871",
@@ -905,7 +983,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L011"
+    "record_id": "L011",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/HICSS.2012.186",
@@ -978,7 +1059,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L012"
+    "record_id": "L012",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.24251/hicss.2023.703",
@@ -1063,7 +1147,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L013"
+    "record_id": "L013",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.2307/25148625",
@@ -1165,7 +1252,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L014"
+    "record_id": "L014",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.2753/MIS0742-1222240302",
@@ -1266,7 +1356,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L015"
+    "record_id": "L015",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.3390/su13158224",
@@ -1403,7 +1496,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L016"
+    "record_id": "L016",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/ACCESS.2022.3172964",
@@ -1490,7 +1586,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L017"
+    "record_id": "L017",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/ACCESS.2022.3186353",
@@ -1631,7 +1730,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L018"
+    "record_id": "L018",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1080/00207543.2022.2139005",
@@ -1671,7 +1773,28 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L019"
+    "record_id": "L019",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0326",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0717",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "snowball_seeds": "isiyaku2026;loubany2025",
+    "citation_directions": "backward;backward_manuscript"
   },
   {
     "doi": "10.1038/s41598-024-82154-8",
@@ -1743,7 +1866,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L020"
+    "record_id": "L020",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/JPROC.2020.2998530",
@@ -1787,7 +1913,28 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L021"
+    "record_id": "L021",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "backward",
+        "edge_id": "E0440",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0564",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "bellavista2024;picone2023",
+    "citation_directions": "backward"
   },
   {
     "doi": "10.1109/tnet.2023.3324704",
@@ -1950,7 +2097,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L022"
+    "record_id": "L022",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0344",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
   },
   {
     "doi": "10.1109/tnet.2024.3395709",
@@ -2131,7 +2291,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L023"
+    "record_id": "L023",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0359",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
   },
   {
     "doi": "10.1109/ACCESS.2025.3591589",
@@ -2221,7 +2394,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L024"
+    "record_id": "L024",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/ACCESS.2019.2923610",
@@ -2261,7 +2437,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L025"
+    "record_id": "L025",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0725",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "snowball_seeds": "isiyaku2026",
+    "citation_directions": "backward_manuscript"
   },
   {
     "doi": "10.48550/arXiv.2012.06118",
@@ -2306,7 +2495,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L026"
+    "record_id": "L026",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.3390/s20216181",
@@ -2460,7 +2652,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L027"
+    "record_id": "L027",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "backward",
+        "edge_id": "E0446",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "picone2023",
+    "citation_directions": "backward"
   },
   {
     "doi": "10.1109/JIOT.2022.3190737",
@@ -2605,7 +2810,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L028"
+    "record_id": "L028",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.48550/arXiv.2307.05888",
@@ -2658,7 +2866,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L029"
+    "record_id": "L029",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1145/3583740.3626807",
@@ -2735,7 +2946,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L030"
+    "record_id": "L030",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/PerComWorkshops59983.2024.10503446",
@@ -2852,7 +3066,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L031"
+    "record_id": "L031",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1016/j.future.2024.03.052",
@@ -2963,7 +3180,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L032"
+    "record_id": "L032",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0468",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "picone2023",
+    "citation_directions": "forward"
   },
   {
     "doi": "10.1145/3573206",
@@ -3007,7 +3237,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "very close direct home/edge-cloud DT prior",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L033"
+    "record_id": "L033",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0596",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "bellavista2024",
+    "citation_directions": "backward"
   },
   {
     "doi": "10.1109/TPSISA52974.2021.00008",
@@ -3108,7 +3351,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L034"
+    "record_id": "L034",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/COMST.2023.3297395",
@@ -3160,7 +3406,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L035"
+    "record_id": "L035",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/JIOT.2023.3263909",
@@ -3216,7 +3465,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L036"
+    "record_id": "L036",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1016/j.sysarc.2024.103120",
@@ -3264,7 +3516,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L037"
+    "record_id": "L037",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1016/j.comcom.2025.108144",
@@ -3320,7 +3575,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L038"
+    "record_id": "L038",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0607",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "bellavista2024",
+    "citation_directions": "forward"
   },
   {
     "doi": "10.1109/JIOT.2016.2579198",
@@ -3372,7 +3640,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L039"
+    "record_id": "L039",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "backward",
+        "edge_id": "E0654",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "knebel2020",
+    "citation_directions": "backward"
   },
   {
     "doi": "10.1109/GIOTS.2017.8016213",
@@ -3412,7 +3693,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "background-retained-not-substantively-screened",
-    "record_id": "L040"
+    "record_id": "L040",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/COMST.2017.2682318",
@@ -3452,7 +3736,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L041"
+    "record_id": "L041",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/ACCESS.2017.2778504",
@@ -3512,7 +3799,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L042"
+    "record_id": "L042",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1145/2464157.2464160",
@@ -3581,7 +3871,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L043"
+    "record_id": "L043",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/TSE.2019.2927908",
@@ -3756,7 +4049,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L044"
+    "record_id": "L044",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/INFCOM.2012.6195689",
@@ -3829,7 +4125,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L045"
+    "record_id": "L045",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0272",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
   },
   {
     "doi": "10.1109/INFCOMW.2019.8845114",
@@ -3930,7 +4239,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L046"
+    "record_id": "L046",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/TIT.2019.2937336",
@@ -4007,7 +4319,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L047"
+    "record_id": "L047",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/TNET.2020.3005549",
@@ -4098,7 +4413,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L048"
+    "record_id": "L048",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/JSAC.2021.3065072",
@@ -4207,7 +4525,20 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L049"
+    "record_id": "L049",
+    "review_round": "initial-2026-11-20",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0295",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
   },
   {
     "doi": "10.1109/TNET.2021.3078137",
@@ -4272,7 +4603,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L050"
+    "record_id": "L050",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/TWC.2022.3213227",
@@ -4363,7 +4697,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L051"
+    "record_id": "L051",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1016/j.jbusres.2019.07.039",
@@ -4399,7 +4736,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L052"
+    "record_id": "L052",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.2307/4132319",
@@ -4439,7 +4779,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L053"
+    "record_id": "L053",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "",
@@ -4479,7 +4822,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L054"
+    "record_id": "L054",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1145/2601248.2601268",
@@ -4532,7 +4878,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L055"
+    "record_id": "L055",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.7326/M18-0850",
@@ -5017,7 +5366,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L056"
+    "record_id": "L056",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1136/bmj.n71",
@@ -5368,7 +5720,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L057"
+    "record_id": "L057",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1002/spe.2509",
@@ -5474,7 +5829,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L058"
+    "record_id": "L058",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1002/ett.3493",
@@ -5561,7 +5919,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L059"
+    "record_id": "L059",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1088/1742-6596/1228/1/012031",
@@ -5634,7 +5995,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "direct home DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L060"
+    "record_id": "L060",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/ICDCS54860.2022.00070",
@@ -5735,7 +6099,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "direct home DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L061"
+    "record_id": "L061",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1007/978-3-031-09593-1_2",
@@ -5820,7 +6187,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "direct home DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L062"
+    "record_id": "L062",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.3390/s23177586",
@@ -5954,7 +6324,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "direct home DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L063"
+    "record_id": "L063",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.37965/jdmd.2026.1133",
@@ -6002,7 +6375,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "direct home DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L064"
+    "record_id": "L064",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1109/HPSR52026.2021.9481821",
@@ -6087,7 +6463,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "home IoT but not demonstrated DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L065"
+    "record_id": "L065",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.31436/ijpcc.v12i1.622",
@@ -6123,7 +6502,10 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "home IoT but not demonstrated DT",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L066"
+    "record_id": "L066",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
   },
   {
     "doi": "10.1016/j.cose.2022.102677",
@@ -6171,6 +6553,3943 @@
     "limitations": "Targeted screening only;see evidence_note and detailed strand notes. Unknown fields do not establish absence.",
     "directness": "supporting/adjacent",
     "screening_status": "included-in-evidence-map",
-    "record_id": "L067"
+    "record_id": "L067",
+    "review_round": "initial-2026-11-20",
+    "snowball_seeds": "",
+    "citation_directions": ""
+  },
+  {
+    "doi": "10.1016/j.ifacol.2018.08.474",
+    "cluster": "dt-survey",
+    "evidence_depth": "abstract",
+    "evidence_note": "Distinguishes digital model, digital shadow and digital twin by integration; manufacturing categorical review.",
+    "limitations": "Definition background, not a placement experiment.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1016/j.ifacol.2018.08.474",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Digital Twin in manufacturing: A categorical literature review and classification",
+    "authors": [
+      {
+        "given": "Werner",
+        "family": "Kritzinger",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Matthias",
+        "family": "Karner",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Georg",
+        "family": "Traar",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Jan",
+        "family": "Henjes",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Wilfried",
+        "family": "Sihn",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2018],
+    "online_date": [],
+    "venue": "IFAC-PapersOnLine",
+    "type": "journal-article",
+    "volume": "51",
+    "issue": "11",
+    "pages": "1016-1022",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W2890904471",
+    "verified_on": "2026-11-21",
+    "zotero_key": "IKPCIDJ8",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L068",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0189",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      },
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0724",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "source_id": "IKPCIDJ8",
+    "year": 2018,
+    "authors_display": "Werner Kritzinger; Matthias Karner; Georg Traar; Jan Henjes; Wilfried Sihn",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "isiyaku2026;minerva2020",
+    "citation_directions": "backward;backward_manuscript"
+  },
+  {
+    "doi": "10.1109/access.2017.2657006",
+    "cluster": "dt-placement",
+    "evidence_depth": "abstract",
+    "evidence_note": "C2PS cloud CPS reference architecture formalizes basic and hybrid computation-interaction modes; vehicular prototype.",
+    "limitations": "Earlier architecture precedent, not household three-placement measurement or monetary TCO.",
+    "rq_mapping": "RQ1,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/access.2017.2657006",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "C2PS: A Digital Twin Architecture Reference Model for the Cloud-Based Cyber-Physical Systems",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0003-4731-9847",
+        "authenticated-orcid": false,
+        "given": "Kazi Masudul",
+        "family": "Alam",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-7690-8547",
+        "authenticated-orcid": false,
+        "given": "Abdulmotaleb",
+        "family": "El Saddik",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2017],
+    "online_date": [],
+    "venue": "IEEE Access",
+    "type": "journal-article",
+    "volume": "5",
+    "issue": "",
+    "pages": "2050-2062",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W2581964379",
+    "verified_on": "2026-11-21",
+    "zotero_key": "QB7N5EK2",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L069",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0111",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      },
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0548",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "QB7N5EK2",
+    "year": 2017,
+    "authors_display": "Kazi Masudul Alam; Abdulmotaleb El Saddik",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "bellavista2024;minerva2020",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1145/3264888.3264892",
+    "cluster": "dt-evaluation",
+    "evidence_depth": "abstract",
+    "evidence_note": "Specification-derived stimuli replicate CPS internal behavior in virtual counterparts; experimental security/safety testbed.",
+    "limitations": "State replication and attack detection, not household command-to-physical-action timing or TCO.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1145/3264888.3264892",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "A Specification-based State Replication Approach for Digital Twins",
+    "authors": [
+      {
+        "given": "Matthias",
+        "family": "Eckhart",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "TU Wien, Vienna, Austria"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Andreas",
+        "family": "Ekelhart",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "SBA Research &amp; JRC TARGET, Vienna, Austria"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2018, 1, 15],
+    "online_date": [2018, 1, 15],
+    "venue": "Proceedings of the 2018 Workshop on Cyber-Physical Systems Security and PrivaCy",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "36-47",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W2897333915",
+    "verified_on": "2026-11-21",
+    "zotero_key": "47K3RMAN",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L070",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0197",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "source_id": "47K3RMAN",
+    "year": 2018,
+    "authors_display": "Matthias Eckhart; Andreas Ekelhart",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "minerva2020",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1109/etfa.2019.8868994",
+    "cluster": "dt-freshness",
+    "evidence_depth": "abstract",
+    "evidence_note": "Optimization synchronizes simulation and plant state while identifying parameter/behavior changes under aging and wear.",
+    "limitations": "Abstract inspected; no numerical results extracted; industrial context.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/etfa.2019.8868994",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Synchronization of Industrial Plant and Digital Twin",
+    "authors": [
+      {
+        "given": "Holger",
+        "family": "Zipper",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Christian",
+        "family": "Diedrich",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2019, 9],
+    "online_date": [],
+    "venue": "2019 24th IEEE International Conference on Emerging Technologies and Factory Automation (ETFA)",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "1678-1681",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W2980680742",
+    "verified_on": "2026-11-21",
+    "zotero_key": "Z94NIXK7",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L071",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0245",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      },
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0288",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "Z94NIXK7",
+    "year": 2019,
+    "authors_display": "Holger Zipper; Christian Diedrich",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "loubany2025;minerva2020",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1109/access.2024.3434630",
+    "cluster": "dt-freshness",
+    "evidence_depth": "abstract",
+    "evidence_note": "Age of Digital Twin plus accuracy trade-off; UAV sensing, processing, communication and edge-model resource optimization, evaluated in simulations.",
+    "limitations": "Industrial simulation; not household physical benchmarking. AoDT definition must be checked before operational reuse.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/access.2024.3434630",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Toward Industrial Metaverse: A High Fidelity Digital Twin for IIoT With Optimized Age-Accuracy Tradeoff",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0002-0738-0822",
+        "authenticated-orcid": false,
+        "given": "May",
+        "family": "Itani",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Department of Computer Science, Beirut Arab University, Beirut, Lebanon"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-6548-1624",
+        "authenticated-orcid": false,
+        "given": "Sanaa",
+        "family": "Sharafeddine",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Electrical and Computer Engineering, American University of Beirut, Beirut, Lebanon"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2024],
+    "online_date": [],
+    "venue": "IEEE Access",
+    "type": "journal-article",
+    "volume": "12",
+    "issue": "",
+    "pages": "104242-104253",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4401069837",
+    "verified_on": "2026-11-21",
+    "zotero_key": "N3MN9WR5",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L072",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0365",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "N3MN9WR5",
+    "year": 2024,
+    "authors_display": "May Itani; Sanaa Sharafeddine",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1109/tse.2024.3462978",
+    "cluster": "dt-evaluation",
+    "evidence_depth": "abstract",
+    "evidence_note": "Snapshot equivalence and trace alignment measure twinned behavior via matched snapshots and trace distance; elevator, incubator, robot arm and robotic car validation.",
+    "limitations": "Public PDF download yielded HTML; methods not inspected beyond substantive abstract. Trace-based fidelity is not automatically physical action latency.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/tse.2024.3462978",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Measuring the Fidelity of a Physical and a Digital Twin Using Trace Alignments",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0003-2939-5803",
+        "authenticated-orcid": false,
+        "given": "Paula",
+        "family": "Muñoz",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "ITIS Software, Universidad de M&#x00E1;laga, M&#x00E1;laga, Spain"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-1124-7098",
+        "authenticated-orcid": false,
+        "given": "Manuel",
+        "family": "Wimmer",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "CDL-MINT, Johannes Kepler University Linz, Linz, Austria"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-1314-9694",
+        "authenticated-orcid": false,
+        "given": "Javier",
+        "family": "Troya",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "ITIS Software, Universidad de M&#x00E1;laga, M&#x00E1;laga, Spain"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-8139-9986",
+        "authenticated-orcid": false,
+        "given": "Antonio",
+        "family": "Vallecillo",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "ITIS Software, Universidad de M&#x00E1;laga, M&#x00E1;laga, Spain"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2024, 12],
+    "online_date": [],
+    "venue": "IEEE Transactions on Software Engineering",
+    "type": "journal-article",
+    "volume": "50",
+    "issue": "12",
+    "pages": "3122-3145",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4402592869",
+    "verified_on": "2026-11-21",
+    "zotero_key": "ETB9E4XR",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L073",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0370",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "ETB9E4XR",
+    "year": 2024,
+    "authors_display": "Paula Muñoz; Manuel Wimmer; Javier Troya; Antonio Vallecillo",
+    "priority": "1-core",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1080/24725854.2023.2253869",
+    "cluster": "dt-freshness",
+    "evidence_depth": "abstract",
+    "evidence_note": "Formal synchronization problem minimizes synchronization and prediction-bias costs; production-system stochastic models compare information-dependent policies.",
+    "limitations": "Optimization cost is not measured household ICT lifetime TCO. Abstract-only extraction.",
+    "rq_mapping": "RQ2-boundary,RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1080/24725854.2023.2253869",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "The digital twin synchronization problem: Framework, formulations, and analysis",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0002-2584-1020",
+        "authenticated-orcid": false,
+        "given": "Barış",
+        "family": "Tan",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "College of Administrative Sciences and Economics, College of Engineering, Koç University, Istanbul, Turkey"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0003-3902-2007",
+        "authenticated-orcid": false,
+        "given": "Andrea",
+        "family": "Matta",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Mechanical Engineering, Politecnico di Milano, Milan, Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2023, 10, 2],
+    "online_date": [2023, 10, 2],
+    "venue": "IISE Transactions",
+    "type": "journal-article",
+    "volume": "56",
+    "issue": "6",
+    "pages": "652-665",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4386316965",
+    "verified_on": "2026-11-21",
+    "zotero_key": "G54FZDTW",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L074",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0339",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "G54FZDTW",
+    "year": 2023,
+    "authors_display": "Barış Tan; Andrea Matta",
+    "priority": "1-core",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1109/iotm.001.2300113",
+    "cluster": "dt-freshness",
+    "evidence_depth": "abstract",
+    "evidence_note": "Age of Twin freshness qualifier for 6G considers density, deadlines, capacity and buffers.",
+    "limitations": "Not a universal physical-state correctness measure; formula not extracted.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/iotm.001.2300113",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Age of Twin (AoT): A New Digital Twin Qualifier for 6G Ecosystem",
+    "authors": [
+      {
+        "given": "Kübra",
+        "family": "Duran",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Edinburgh Napier University,UK"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Mehmet",
+        "family": "Özdem",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Turk Telekom,Turkey"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Trang",
+        "family": "Hoang",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Ho Chi Minh City University of Technology (HCMUT)-Vietnam National University,Vietnam"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Trung Q.",
+        "family": "Duong",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Memorial University of Newfoundland,Canada"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Berk",
+        "family": "Canberk",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Edinburgh Napier University,UK"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2023, 12],
+    "online_date": [],
+    "venue": "IEEE Internet of Things Magazine",
+    "type": "journal-article",
+    "volume": "6",
+    "issue": "4",
+    "pages": "138-143",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4389879716",
+    "verified_on": "2026-11-21",
+    "zotero_key": "I62KKZUP",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L075",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0350",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "I62KKZUP",
+    "year": 2023,
+    "authors_display": "Kübra Duran; Mehmet Özdem; Trang Hoang; Trung Q. Duong; Berk Canberk",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1109/icc45041.2023.10278787",
+    "cluster": "dt-freshness",
+    "evidence_depth": "abstract",
+    "evidence_note": "Overall Digital Twin Entanglement combines timeliness and completeness; industrial Kubernetes testbed.",
+    "limitations": "Full text inaccessible; exact formula not verified. Neither completeness nor timeliness alone establishes physical-state accuracy.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/icc45041.2023.10278787",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Measuring Digital Twin Entanglement in Industrial Internet of Things",
+    "authors": [
+      {
+        "given": "Paolo",
+        "family": "Bellavista",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "University of Bologna,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Nicola",
+        "family": "Bicocchi",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Modena and Reggio Emilia,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Mattia",
+        "family": "Fogli",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Ferrara,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Carlo",
+        "family": "Giannelli",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Ferrara,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Marco",
+        "family": "Mamei",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Modena and Reggio Emilia,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Marco",
+        "family": "Picone",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Modena and Reggio Emilia,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2023, 5, 28],
+    "online_date": [],
+    "venue": "ICC 2023 - IEEE International Conference on Communications",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "5897-5903",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4387872663",
+    "verified_on": "2026-11-21",
+    "zotero_key": "BJFKKFBH",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L076",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0346",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0602",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "BJFKKFBH",
+    "year": 2023,
+    "authors_display": "Paolo Bellavista; Nicola Bicocchi; Mattia Fogli; Carlo Giannelli; Marco Mamei; Marco Picone",
+    "priority": "1-core",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "bellavista2024;loubany2025",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1109/jiot.2021.3064055",
+    "cluster": "freshness-theory",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "Processed-status freshness includes computation time; local processing versus nearby edge offload, joint sampling/offload policy. Author preprint sections III and VI inspected.",
+    "limitations": "Numerical simulation with face-recognition workload; operator receipt/ACK is not physical actuation; no household cost or ground-truth state-error outcome.",
+    "rq_mapping": "RQ1-endpoints,RQ3,RQ4",
+    "evidence_url": "https://arxiv.org/pdf/2003.10916",
+    "study_design": "analytical CMDP plus numerical simulations",
+    "directness": "supporting/adjacent",
+    "title": "Age of Processing: Age-Driven Status Sampling and Processing Offloading for Edge-Computing-Enabled Real-Time IoT Applications",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0003-2281-6062",
+        "authenticated-orcid": false,
+        "given": "Rui",
+        "family": "Li",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-6398-4949",
+        "authenticated-orcid": false,
+        "given": "Qian",
+        "family": "Ma",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-9670-6336",
+        "authenticated-orcid": false,
+        "given": "Jie",
+        "family": "Gong",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-0987-9344",
+        "authenticated-orcid": false,
+        "given": "Zhi",
+        "family": "Zhou",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-9943-6020",
+        "authenticated-orcid": false,
+        "given": "Xu",
+        "family": "Chen",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2021, 10, 1],
+    "online_date": [],
+    "venue": "IEEE Internet of Things Journal",
+    "type": "journal-article",
+    "volume": "8",
+    "issue": "19",
+    "pages": "14471-14484",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W3133786504",
+    "verified_on": "2026-11-21",
+    "zotero_key": "QSGF22D3",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L077",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "backward",
+        "edge_id": "E0301",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "QSGF22D3",
+    "year": 2021,
+    "authors_display": "Rui Li; Qian Ma; Jie Gong; Zhi Zhou; Xu Chen",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.48550/arxiv.2605.16176",
+    "cluster": "freshness-theory",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "Age of Staleness asks when the current estimated value last matched the source; n-ary symmetric Markov processes, analytical age and constrained multi-source sampling optimization.",
+    "limitations": "2026 preprint. Different from duration of an incorrect-estimation episode (AoII); not household physical experiments.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://arxiv.org/pdf/2605.16176",
+    "study_design": "absorbing Markov-chain analysis and sampling optimization",
+    "directness": "supporting/adjacent",
+    "title": "How Far Back in Time a Digital Twin Reflects the State of the Physical Object: Age of Staleness",
+    "authors": [
+      {
+        "given": "Ismail",
+        "family": "Cosandal"
+      },
+      {
+        "given": "Sennur",
+        "family": "Ulukus"
+      }
+    ],
+    "date": [2026, 5, 15],
+    "venue": "arXiv",
+    "type": "posted-content",
+    "metadata_status": "arXiv identifier and manuscript/metadata checked; preprint",
+    "openalex_id": "W7161564726",
+    "verified_on": "2026-11-21",
+    "zotero_key": "2RM89Q8A",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L078",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "forward",
+        "edge_id": "E0390",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "2RM89Q8A",
+    "year": 2026,
+    "authors_display": "Ismail Cosandal; Sennur Ulukus",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1145/3777911.3800640",
+    "cluster": "dt-freshness",
+    "evidence_depth": "abstract",
+    "evidence_note": "Predicted in-sync DT supports timely decisions under delay; industrial packaging line and KUKA collaborative robot use case.",
+    "limitations": "Companion-conference article; no numerical improvements or physical action timing extracted.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1145/3777911.3800640",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Predicted In-Sync Digital Twin for Fast Decision Making",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0002-0914-1315",
+        "authenticated-orcid": false,
+        "given": "Carmine",
+        "family": "Colarusso",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "University of Sannio, Benevento, Italy"
+          }
+        ],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0009-0004-9507-1676",
+        "authenticated-orcid": false,
+        "given": "Ida",
+        "family": "Falco",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Sannio, Benevento, Italy"
+          }
+        ],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0009-0001-7774-6850",
+        "authenticated-orcid": false,
+        "given": "Lorenzo",
+        "family": "Goglia",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Sannio, Benevento, Italy"
+          }
+        ],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0009-0002-2125-255X",
+        "authenticated-orcid": false,
+        "given": "Pio Antonio",
+        "family": "Perugini",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Sannio, Benevento, Italy"
+          }
+        ],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0003-4683-5487",
+        "authenticated-orcid": false,
+        "given": "Eugenio",
+        "family": "Zimeo",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Sannio, Benevento, Italy"
+          }
+        ],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      }
+    ],
+    "date": [2026, 5, 3],
+    "online_date": [2026, 5, 3],
+    "venue": "Companion of the 17th ACM/SPEC International Conference on Performance Engineering",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "218-226",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W7155393127",
+    "verified_on": "2026-11-21",
+    "zotero_key": "3MUHHTBI",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L079",
+    "citation_provenance": [
+      {
+        "seed": "loubany2025",
+        "direction": "forward",
+        "edge_id": "E0388",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "3MUHHTBI",
+    "year": 2026,
+    "authors_display": "Carmine Colarusso; Ida Falco; Lorenzo Goglia; Pio Antonio Perugini; Eugenio Zimeo",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "loubany2025",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/access.2025.3619153",
+    "cluster": "dt-placement",
+    "evidence_depth": "abstract",
+    "evidence_note": "UniTwin comparison with Azure Digital Twins, WLDT and Eclipse Ditto names sensor/actuator feedback, synchronization latency, event response, throughput, availability, scaling and resource-utilization cost.",
+    "limitations": "Highest-priority full-text follow-up: IEEE access unavailable. Abstract does NOT verify matched placements, independently observed actuation, currency denomination or household TCO.",
+    "rq_mapping": "RQ1,RQ2-boundary,RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/access.2025.3619153",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "A Comparative Study of UniTwin and Established Digital Twin Frameworks for IoT Applications",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0002-4020-4089",
+        "authenticated-orcid": false,
+        "given": "Tim Markus",
+        "family": "Häußermann",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "CeMOS &#x2013; Research and Transfer Center, Mannheim, Germany"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-8261-8362",
+        "authenticated-orcid": false,
+        "given": "Joel",
+        "family": "Lehmann",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "CeMOS &#x2013; Research and Transfer Center, Mannheim, Germany"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-7598-8672",
+        "authenticated-orcid": false,
+        "given": "Alessa",
+        "family": "Rache",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "CeMOS &#x2013; Research and Transfer Center, Mannheim, Germany"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0009-0003-7985-9685",
+        "authenticated-orcid": false,
+        "given": "Florian",
+        "family": "Kolb",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "CeMOS &#x2013; Research and Transfer Center, Mannheim, Germany"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-4809-5710",
+        "authenticated-orcid": false,
+        "given": "Julian",
+        "family": "Reichwald",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "CeMOS &#x2013; Research and Transfer Center, Mannheim, Germany"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2025],
+    "online_date": [],
+    "venue": "IEEE Access",
+    "type": "journal-article",
+    "volume": "13",
+    "issue": "",
+    "pages": "175225-175243",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4414955988",
+    "verified_on": "2026-11-21",
+    "zotero_key": "IPHFGZXC",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L080",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0508",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "IPHFGZXC",
+    "year": 2025,
+    "authors_display": "Tim Markus Häußermann; Joel Lehmann; Alessa Rache; Florian Kolb; Julian Reichwald",
+    "priority": "1-core",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "picone2023",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1145/3699520",
+    "cluster": "dt-placement",
+    "evidence_depth": "abstract",
+    "evidence_note": "Entanglement-aware containerized middleware monitors and reconfigures distributed twins according to constraints, resources and cyber-physical entanglement.",
+    "limitations": "Proof-of-concept abstract; full text blocked. Exact entanglement formula, state error and monetary cost not verified.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1145/3699520",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "An Entanglement-Aware Middleware for Digital Twins",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0003-0992-7948",
+        "authenticated-orcid": false,
+        "given": "Paolo",
+        "family": "Bellavista",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Department of Computer Science and Engineering, University of Bologna, Bologna, Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0003-4182-1887",
+        "authenticated-orcid": false,
+        "given": "Nicola",
+        "family": "Bicocchi",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Sciences and Methods for Engineering, University of Modena and Reggio Emilia, Modena, Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-9875-4550",
+        "authenticated-orcid": false,
+        "given": "Mattia",
+        "family": "Fogli",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Engineering, University of Ferrara, Ferrara, Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-2394-1191",
+        "authenticated-orcid": false,
+        "given": "Carlo",
+        "family": "Giannelli",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Mathematics and Computer Science, University of Ferrara, Ferrara, Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0003-3918-2107",
+        "authenticated-orcid": false,
+        "given": "Marco",
+        "family": "Mamei",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Sciences and Methods for Engineering, University of Modena and Reggio Emilia, Modena, Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-8902-6909",
+        "authenticated-orcid": false,
+        "given": "Marco",
+        "family": "Picone",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Sciences and Methods for Engineering, University of Modena and Reggio Emilia, Modena, Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2024, 11, 12],
+    "online_date": [2024, 11, 12],
+    "venue": "ACM Transactions on Internet of Things",
+    "type": "journal-article",
+    "volume": "5",
+    "issue": "4",
+    "pages": "1-25",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4403398606",
+    "verified_on": "2026-11-21",
+    "zotero_key": "IWVP6Z6M",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L081",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0487",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "IWVP6Z6M",
+    "year": 2024,
+    "authors_display": "Paolo Bellavista; Nicola Bicocchi; Mattia Fogli; Carlo Giannelli; Marco Mamei; Marco Picone",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "picone2023",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/tce.2026.3665971",
+    "cluster": "smart-home-dt",
+    "evidence_depth": "abstract",
+    "evidence_note": "Adaptive HoloTwin home-device monitoring uses adaptive sensor weighting, time synchronization, residual-based fault detection and cross-device correlation.",
+    "limitations": "Abstract-only benefits; physical household hardware, three-way placement, monetary TCO and independently observed action/error outcomes unverified.",
+    "rq_mapping": "RQ1,RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/tce.2026.3665971",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "direct home DT",
+    "title": "Adaptive HoloTwin: A Lightweight Holographic Counterpart Framework for Real-Time Monitoring of Smart Home IoT Devices",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0002-7925-9191",
+        "authenticated-orcid": false,
+        "given": "Shakir",
+        "family": "Khan",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Imam Mohammad Ibn Saud Islamic University (IMSIU)",
+            "place": ["Riyadh, Saudi Arabia"],
+            "department": ["Information Technology Department"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-4274-2622",
+        "authenticated-orcid": false,
+        "given": "Abdulaziz",
+        "family": "Alshammari",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Imam Mohammad Ibn Saud Islamic University (IMSIU)",
+            "place": ["Riyadh, Saudi Arabia"],
+            "department": ["Information Technology Department"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Reem",
+        "family": "Aljuaidi",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Prince Sattam Bin Abdulaziz University",
+            "place": ["Al-Kharj, Saudi Arabia"],
+            "department": ["Department of Information Systems"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-2109-5307",
+        "authenticated-orcid": false,
+        "given": "K. Rakesh",
+        "family": "Varma",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Aditya University",
+            "place": ["Surampalem, Andhra Pradesh, India"],
+            "department": ["Department of Mechanical Engineering"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-2348-8577",
+        "authenticated-orcid": false,
+        "given": "Ali",
+        "family": "Rizwan",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "King Abdulaziz University",
+            "place": ["Jeddah, Saudi Arabia"],
+            "department": ["Department of Industrial Engineering"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-5655-975X",
+        "authenticated-orcid": false,
+        "given": "Preeti",
+        "family": "Rani",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Teerthanker Mahaveer University",
+            "place": ["Moradabad, India"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-3020-3947",
+        "authenticated-orcid": false,
+        "given": "Neeraj",
+        "family": "Kumar",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Thapar Institute of Engineering and Technology",
+            "place": ["Patiala, India"],
+            "department": ["Department of Computer Science and Engineering"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-8263-7213",
+        "authenticated-orcid": false,
+        "given": "Jawad",
+        "family": "Khan",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Gachon University",
+            "place": ["Seongnam, Republic of Korea"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2026, 5],
+    "online_date": [],
+    "venue": "IEEE Transactions on Consumer Electronics",
+    "type": "journal-article",
+    "volume": "72",
+    "issue": "2",
+    "pages": "4269-4276",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W7130339533",
+    "verified_on": "2026-11-21",
+    "zotero_key": "PGFBXDKN",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L082",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0519",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "PGFBXDKN",
+    "year": 2026,
+    "authors_display": "Shakir Khan; Abdulaziz Alshammari; Reem Aljuaidi; K. Rakesh Varma; Ali Rizwan; Preeti Rani; Neeraj Kumar; Jawad Khan",
+    "priority": "2-support",
+    "domain": "smart-home",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "picone2023",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/tce.2026.3712674",
+    "cluster": "dt-freshness",
+    "evidence_depth": "abstract",
+    "evidence_note": "ActSyncDT cloud-edge-physical healthcare architecture uses high-frequency provisioning and low-frequency active synchronization; communication overhead/fidelity trade-off.",
+    "limitations": "Healthcare not homes; low cost refers to communication overhead, not household monetary TCO; fidelity metric not verified.",
+    "rq_mapping": "RQ2-boundary,RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/tce.2026.3712674",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "ActSyncDT: A Cloud-Edge Collaborative Healthcare Digital Twin Framework With Low-Cost and High-Fidelity Synchronization",
+    "authors": [
+      {
+        "given": "Juanjuan",
+        "family": "Yao",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Shanghai Mingpin Medical Data Technology Company Ltd.",
+            "place": ["Shanghai, China"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-6974-5516",
+        "authenticated-orcid": false,
+        "given": "Rui",
+        "family": "Zhang",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Jiangnan University",
+            "place": ["Wuxi, China"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Shu",
+        "family": "Wang",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Jiangnan University",
+            "place": ["Wuxi, China"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-9373-8474",
+        "authenticated-orcid": false,
+        "given": "Zinuo",
+        "family": "Cai",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Shanghai Jiao Tong University",
+            "place": ["Shanghai, China"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0003-0743-7806",
+        "authenticated-orcid": false,
+        "given": "Hongjian",
+        "family": "Shi",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Shanghai Jiao Tong University",
+            "place": ["Shanghai, China"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-9592-8490",
+        "authenticated-orcid": false,
+        "given": "Ruhui",
+        "family": "Ma",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Shanghai Jiao Tong University",
+            "place": ["Shanghai, China"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-2576-1426",
+        "authenticated-orcid": false,
+        "given": "Yuan",
+        "family": "Liu",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Jiangnan University",
+            "place": ["Wuxi, China"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-4714-7400",
+        "authenticated-orcid": false,
+        "given": "Haibing",
+        "family": "Guan",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Shanghai Jiao Tong University",
+            "place": ["Shanghai, China"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2026, 11],
+    "online_date": [],
+    "venue": "IEEE Transactions on Consumer Electronics",
+    "type": "journal-article",
+    "volume": "72",
+    "issue": "4",
+    "pages": "11094-11105",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W7168188251",
+    "verified_on": "2026-11-21",
+    "zotero_key": "MZ9NMTZT",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L083",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0537",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "MZ9NMTZT",
+    "year": 2026,
+    "authors_display": "Juanjuan Yao; Rui Zhang; Shu Wang; Zinuo Cai; Hongjian Shi; Ruhui Ma; Yuan Liu; Haibing Guan",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "picone2023",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1016/j.comnet.2025.111095",
+    "cluster": "benchmark",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "KTWIN sections 6.2–6.4/conclusion: private 20-machine Kubernetes cluster, container-based smart-city workload, fixed versus autoscaled pods; response-time quantiles and CPU/memory; allocated CPU savings estimate.",
+    "limitations": "Devices are simulated/container workloads; resource-based potential savings are not observed household currency TCO. Edge deployment is future work.",
+    "rq_mapping": "RQ1-endpoints,RQ2-inputs,RQ4",
+    "evidence_url": "https://arxiv.org/pdf/2408.01635",
+    "study_design": "physical compute cluster with accelerated simulated device workload",
+    "directness": "supporting/adjacent",
+    "title": "KTWIN: A serverless Kubernetes-based Digital Twin platform",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0002-5931-9492",
+        "authenticated-orcid": false,
+        "given": "Alexandre Gustavo",
+        "family": "Wermann",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-7686-8370",
+        "authenticated-orcid": false,
+        "given": "Juliano Araujo",
+        "family": "Wickboldt",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2025, 3],
+    "online_date": [],
+    "venue": "Computer Networks",
+    "type": "journal-article",
+    "volume": "259",
+    "issue": "",
+    "pages": "111095",
+    "article_number": "111095",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4407196290",
+    "verified_on": "2026-11-21",
+    "zotero_key": "A6GARBBU",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L084",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0477",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0615",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "A6GARBBU",
+    "year": 2025,
+    "authors_display": "Alexandre Gustavo Wermann; Juliano Araujo Wickboldt",
+    "priority": "1-core",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Allocated computing-resource savings estimate; not observed household currency charges",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "bellavista2024;picone2023",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/sysose.2019.8753845",
+    "cluster": "building-dt",
+    "evidence_depth": "abstract",
+    "evidence_note": "Real-life smart-office lighting DT captures operational behavior for anomaly detection and semi-automated root-cause analysis.",
+    "limitations": "Not household; no verified numerical physical/digital error, actuation latency or household TCO.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://resolver.tno.nl/uuid:d3bf0561-17e3-423f-b97e-0e51fc2c56ee",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "A Digital Twin Method for Automated Behavior Analysis of Large-Scale Distributed IoT Systems",
+    "authors": [
+      {
+        "given": "Jack",
+        "family": "Sleuters",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Yonghui",
+        "family": "Li",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Jacques",
+        "family": "Verriet",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Marina",
+        "family": "Velikova",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Richard",
+        "family": "Doornbos",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2019, 5],
+    "online_date": [],
+    "venue": "2019 14th Annual Conference System of Systems Engineering (SoSE)",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "7-12",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W2953395030",
+    "verified_on": "2026-11-21",
+    "zotero_key": "JGWC6Q8D",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L085",
+    "citation_provenance": [
+      {
+        "seed": "minerva2020",
+        "direction": "backward",
+        "edge_id": "E0232",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "picone2023",
+        "direction": "backward",
+        "edge_id": "E0433",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "JGWC6Q8D",
+    "year": 2019,
+    "authors_display": "Jack Sleuters; Yonghui Li; Jacques Verriet; Marina Velikova; Richard Doornbos",
+    "priority": "2-support",
+    "domain": "building/non-residential or mixed",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "minerva2020;picone2023",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1016/j.pmcj.2026.102175",
+    "cluster": "benchmark",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "EDGELESS sections 2.3, 2.4, 3.2 and conclusions: physical Orin/Redis state-access tests, migration stress and heterogeneous-node reallocation; local versus remote function-state latency and runtime behavior.",
+    "limitations": "Application-function state is not physical truth. Underloaded 10Gb/s LAN and extreme migration stress limit transfer; no household actuator or monetary TCO.",
+    "rq_mapping": "RQ1-endpoints,RQ3-boundary,RQ4",
+    "evidence_url": "https://www.repository.cam.ac.uk/bitstreams/31c367f9-a529-445a-8263-1eaf17181f2a/download",
+    "study_design": "physical distributed-computing testbed",
+    "directness": "supporting/adjacent",
+    "title": "Design and implementation of a platform for stateful agents at the edge",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0003-4503-4223",
+        "authenticated-orcid": false,
+        "given": "Claudio",
+        "family": "Cicconetti",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Emanuele",
+        "family": "Carlini",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Chen",
+        "family": "Chen",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Roman",
+        "family": "Kolcun",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Richard",
+        "family": "Mortier",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2026, 4],
+    "online_date": [],
+    "venue": "Pervasive and Mobile Computing",
+    "type": "journal-article",
+    "volume": "117",
+    "issue": "",
+    "pages": "102175",
+    "article_number": "102175",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W7125925275",
+    "verified_on": "2026-11-21",
+    "zotero_key": "WCAXGIKP",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L086",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0636",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "WCAXGIKP",
+    "year": 2026,
+    "authors_display": "Claudio Cicconetti; Emanuele Carlini; Chen Chen; Roman Kolcun; Richard Mortier",
+    "priority": "1-core",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "bellavista2024",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/dcoss-iot65416.2025.00075",
+    "cluster": "dt-placement",
+    "evidence_depth": "abstract",
+    "evidence_note": "Stateful DT migration compares replication, rebuilding and sharing with six implementation strategies; industrial experimental evaluation named in abstract.",
+    "limitations": "No verified numerical migration latency, availability or state-error result; application state must not be confused with physical truth.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/dcoss-iot65416.2025.00075",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "State Management Strategies for Stateful Digital Twin Migration in Industrial Scenarios",
+    "authors": [
+      {
+        "given": "Mattia",
+        "family": "Fogli",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "University of Ferrara,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Carlo",
+        "family": "Giannelli",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Ferrara,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Gaia",
+        "family": "Rossi",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Ferrara,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Cesare",
+        "family": "Stefanelli",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Ferrara,Italy"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2025, 6, 9],
+    "online_date": [],
+    "venue": "2025 21st International Conference on Distributed Computing in Smart Systems and the Internet of Things (DCOSS-IoT)",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "435-442",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4412986670",
+    "verified_on": "2026-11-21",
+    "zotero_key": "U725K8TB",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L087",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0622",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "U725K8TB",
+    "year": 2025,
+    "authors_display": "Mattia Fogli; Carlo Giannelli; Gaia Rossi; Cesare Stefanelli",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "bellavista2024",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/lcn67947.2026.11660795",
+    "cluster": "dt-freshness",
+    "evidence_depth": "abstract",
+    "evidence_note": "Distributed MQTT preserves sessions, coordinates publish/subscribe, redirects brokers and supports DT migration; emulated-edge synchronization/availability trade-offs.",
+    "limitations": "Emulated environment; messaging continuity is not physical actuation. Error formula, timing values and household monetary cost unverified.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/lcn67947.2026.11660795",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "A Distributed MQTT Platform for Digital Twin Service Continuity in the Cloud-Edge Continuum",
+    "authors": [
+      {
+        "given": "Nicola",
+        "family": "Riccardi",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "University of Pisa",
+            "place": ["Pisa, Italy"],
+            "department": ["Department of Information Engineering"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Laura",
+        "family": "Lemmi",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Pisa",
+            "place": ["Pisa, Italy"],
+            "department": ["Department of Information Engineering"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Carlo",
+        "family": "Puliafito",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Pisa",
+            "place": ["Pisa, Italy"],
+            "department": ["Department of Information Engineering"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Antonio",
+        "family": "Virdis",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Pisa",
+            "place": ["Pisa, Italy"],
+            "department": ["Department of Information Engineering"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Enzo",
+        "family": "Mingozzi",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "University of Pisa",
+            "place": ["Pisa, Italy"],
+            "department": ["Department of Information Engineering"]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2026, 10],
+    "online_date": [],
+    "venue": "2026 IEEE 51st Conference on Local Computer Networks (LCN)",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "1-9",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W7211905270",
+    "verified_on": "2026-11-21",
+    "zotero_key": "H4TWQFHF",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L088",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "forward",
+        "edge_id": "E0645",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "H4TWQFHF",
+    "year": 2026,
+    "authors_display": "Nicola Riccardi; Laura Lemmi; Carlo Puliafito; Antonio Virdis; Enzo Mingozzi",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "bellavista2024",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/tii.2021.3088135",
+    "cluster": "dt-placement",
+    "evidence_depth": "abstract",
+    "evidence_note": "Containerized dedicated DT agents for user-side smart meters can run cloud or edge and be upgraded instead of meter hardware; real-world testbeds reported.",
+    "limitations": "Household-adjacent grid device architecture; no inspected matched-placement, metric or monetary TCO figures.",
+    "rq_mapping": "RQ1,RQ2-boundary,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/tii.2021.3088135",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "A Container-Driven Service Architecture to Minimize the Upgrading Requirements of User-Side Smart Meters in Distribution Grids",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0001-7299-0371",
+        "authenticated-orcid": false,
+        "given": "Li",
+        "family": "Liu",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-7697-2197",
+        "authenticated-orcid": false,
+        "given": "Yuemin",
+        "family": "Ding",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-8001-8352",
+        "authenticated-orcid": false,
+        "given": "Xiaohui",
+        "family": "Li",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-4761-9973",
+        "authenticated-orcid": false,
+        "given": "Huaming",
+        "family": "Wu",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0003-2218-3955",
+        "authenticated-orcid": false,
+        "given": "Lantao",
+        "family": "Xing",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      }
+    ],
+    "date": [2022, 1],
+    "online_date": [],
+    "venue": "IEEE Transactions on Industrial Informatics",
+    "type": "journal-article",
+    "volume": "18",
+    "issue": "1",
+    "pages": "719-728",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W3168877712",
+    "verified_on": "2026-11-21",
+    "zotero_key": "N3E3SDTK",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L089",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0573",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "N3E3SDTK",
+    "year": 2022,
+    "authors_display": "Li Liu; Yuemin Ding; Xiaohui Li; Huaming Wu; Lantao Xing",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "bellavista2024",
+    "citation_directions": "backward",
+    "metadata_note": "OpenAlex indexed year2021 versus Crossref published year2022; exact DOI unchanged. Use the chosen publication version/date consistently."
+  },
+  {
+    "doi": "10.1109/edge.2019.00029",
+    "cluster": "benchmark",
+    "evidence_depth": "abstract",
+    "evidence_note": "Analytical model validated by representative hardware measurements compares cloud-only, edge-only and hybrid processing; application characteristics and bandwidth affect best placement.",
+    "limitations": "Not a DT or household experiment; no verified physical endpoint or currency cost.",
+    "rq_mapping": "RQ1,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/edge.2019.00029",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Towards Analyzing the Performance of Hybrid Edge-Cloud Processing",
+    "authors": [
+      {
+        "given": "Dumitrel",
+        "family": "Loghin",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "given": "Lavanya",
+        "family": "Ramapantulu",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      },
+      {
+        "given": "Yong Meng",
+        "family": "Teo",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "role": "author",
+            "vocabulary": "crossref"
+          }
+        ]
+      }
+    ],
+    "date": [2019, 7],
+    "online_date": [],
+    "venue": "2019 IEEE International Conference on Edge Computing (EDGE)",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "87-94",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W2970312762",
+    "verified_on": "2026-11-21",
+    "zotero_key": "GFXQ6I8G",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L090",
+    "citation_provenance": [
+      {
+        "seed": "bellavista2024",
+        "direction": "backward",
+        "edge_id": "E0556",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "GFXQ6I8G",
+    "year": 2019,
+    "authors_display": "Dumitrel Loghin; Lavanya Ramapantulu; Yong Meng Teo",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "bellavista2024",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.1109/jiot.2018.2803201",
+    "cluster": "smart-home-iot",
+    "evidence_depth": "abstract",
+    "evidence_note": "Home-health fog gateway uses event-triggered processing and temporal health indices; response time and classifier evaluation.",
+    "limitations": "Home IoT, not independently verified DT state error; classification accuracy is not physical/digital correctness and no household TCO established.",
+    "rq_mapping": "RQ1-endpoints,RQ3-boundary,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/jiot.2018.2803201",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "home IoT but not demonstrated DT",
+    "title": "Fog Assisted-IoT Enabled Patient Health Monitoring in Smart Homes",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0002-8003-7457",
+        "authenticated-orcid": false,
+        "given": "Prabal",
+        "family": "Verma",
+        "sequence": "first",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-8196-5503",
+        "authenticated-orcid": false,
+        "given": "Sandeep K.",
+        "family": "Sood",
+        "sequence": "additional",
+        "affiliation": [],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2018, 6],
+    "online_date": [],
+    "venue": "IEEE Internet of Things Journal",
+    "type": "journal-article",
+    "volume": "5",
+    "issue": "3",
+    "pages": "1789-1796",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "verified_on": "2026-11-21",
+    "zotero_key": "TUZW5FA6",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L091",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "backward",
+        "edge_id": "E0662",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "TUZW5FA6",
+    "year": 2018,
+    "authors_display": "Prabal Verma; Sandeep K. Sood",
+    "priority": "2-support",
+    "domain": "home IoT/health",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "knebel2020",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "10.3390/s18061961",
+    "cluster": "benchmark",
+    "evidence_depth": "abstract",
+    "evidence_note": "Shipyard pipe-related CPS experimentally compares fog/cloud responses under load.",
+    "limitations": "Industrial transferable latency comparator only; no household TCO or independent DT physical-state error.",
+    "rq_mapping": "RQ1,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.3390/s18061961",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "A Fog Computing Based Cyber-Physical System for the Automation of Pipe-Related Tasks in the Industry 4.0 Shipyard",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0003-2179-5917",
+        "authenticated-orcid": false,
+        "given": "Tiago M.",
+        "family": "Fernández-Caramés",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Unidade Mixta de Investigación Navantia-UDC, Universidade da Coruña, Edificio Talleres Tecnológicos, Mendizábal s/n, 15403 Ferrol, Spain"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-4991-6808",
+        "authenticated-orcid": false,
+        "given": "Paula",
+        "family": "Fraga-Lamas",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Unidade Mixta de Investigación Navantia-UDC, Universidade da Coruña, Edificio Talleres Tecnológicos, Mendizábal s/n, 15403 Ferrol, Spain"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-9891-4553",
+        "authenticated-orcid": false,
+        "given": "Manuel",
+        "family": "Suárez-Albela",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Unidade Mixta de Investigación Navantia-UDC, Universidade da Coruña, Edificio Talleres Tecnológicos, Mendizábal s/n, 15403 Ferrol, Spain"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Manuel A.",
+        "family": "Díaz-Bouza",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Navantia S. A., Astillero Ría de Ferrol, Taxonera, s/n, 15403 Ferrol, Spain"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2018, 6, 17],
+    "online_date": [2018, 6, 17],
+    "venue": "Sensors",
+    "type": "journal-article",
+    "volume": "18",
+    "issue": "6",
+    "pages": "1961",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "verified_on": "2026-11-21",
+    "zotero_key": "VTBNBTIU",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L092",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "backward",
+        "edge_id": "E0668",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "VTBNBTIU",
+    "year": 2018,
+    "authors_display": "Tiago M. Fernández-Caramés; Paula Fraga-Lamas; Manuel Suárez-Albela; Manuel A. Díaz-Bouza",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "knebel2020",
+    "citation_directions": "backward"
+  },
+  {
+    "doi": "",
+    "cluster": "dt-placement",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "Knebel 2024 thesis moves from seed VM experiments to physical Kubernetes cloud-edge MQTT/Kafka scaling; relevant pages 35,45,80,92 inspected for methods and publication relationships.",
+    "limitations": "Master thesis; related research programme, not the same work as seed or oil-and-gas survey. No household currency TCO or independent physical-state error established.",
+    "rq_mapping": "RQ1,RQ2-boundary,RQ4",
+    "evidence_url": "https://lume.ufrgs.br/handle/10183/276593",
+    "study_design": "physical cloud-edge cluster and publication-history audit",
+    "directness": "supporting/adjacent",
+    "title": "Projetando e implementando Gêmeos Digitais com computação em nuvem e de borda: desafios e oportunidades",
+    "authors": [
+      {
+        "given": "Francisco Paiva",
+        "family": "Knebel"
+      }
+    ],
+    "date": [2024],
+    "venue": "Universidade Federal do Rio Grande do Sul",
+    "type": "thesis",
+    "openalex_id": "W7119446497",
+    "zotero_key": "QSF626KX",
+    "intake": "new",
+    "verified_on": "2026-11-21",
+    "round_collection": "8RP48ITX",
+    "record_id": "L093",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "forward",
+        "edge_id": "E0699",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "QSF626KX",
+    "year": 2024,
+    "authors_display": "Francisco Paiva Knebel",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "metadata_status": "Primary thesis metadata and author verified",
+    "snowball_seeds": "knebel2020",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.3390/s24082663",
+    "cluster": "dt-placement",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "Centralized versus distributed wind-turbine DT architecture tested with historical SCADA replay; generator-bearing-temperature RMSE/MAE/R² prediction metrics.",
+    "limitations": "Paper explicitly does not discuss computational latency in detail; cloud savings envisioned only. Ten-minute readings replayed every second are not measured freshness; predictive error is not live state tracking.",
+    "rq_mapping": "RQ1-boundary,RQ2-boundary,RQ3,RQ4",
+    "evidence_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11054335/fullTextXML",
+    "study_design": "historical wind-turbine replay and prediction experiment",
+    "directness": "supporting/adjacent",
+    "title": "Towards a Distributed Digital Twin Framework for Predictive Maintenance in Industrial Internet of Things (IIoT)",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0000-0002-5508-6804",
+        "authenticated-orcid": false,
+        "given": "Ibrahim",
+        "family": "Abdullahi",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "School of Aerospace, Transport and Manufacturing (SATM), Cranfield University, Bedford MK43 0AL, UK"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Stefano",
+        "family": "Longo",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "School of Aerospace, Transport and Manufacturing (SATM), Cranfield University, Bedford MK43 0AL, UK"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Mohammad",
+        "family": "Samie",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "School of Aerospace, Transport and Manufacturing (SATM), Cranfield University, Bedford MK43 0AL, UK"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2024, 4, 22],
+    "online_date": [2024, 4, 22],
+    "venue": "Sensors",
+    "type": "journal-article",
+    "volume": "24",
+    "issue": "8",
+    "pages": "2663",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "openalex_id": "W4394996798",
+    "verified_on": "2026-11-21",
+    "zotero_key": "3HPZTVHS",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L094",
+    "citation_provenance": [
+      {
+        "seed": "picone2023",
+        "direction": "forward",
+        "edge_id": "E0465",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      },
+      {
+        "seed": "knebel2020",
+        "direction": "forward",
+        "edge_id": "E0682",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "3HPZTVHS",
+    "year": 2024,
+    "authors_display": "Ibrahim Abdullahi; Stefano Longo; Mohammad Samie",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "knebel2020;picone2023",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/access.2026.3663445",
+    "cluster": "dt-evaluation",
+    "evidence_depth": "abstract",
+    "evidence_note": "Operational water-motor DT uses ESP32, ThingSpeak/MongoDB, Simulink and Ditto; abstract reports end-to-end latency and actual-versus-simulated modelling/error assessment.",
+    "limitations": "Approx. 8s and 5% are abstract-reported only, not verified here. Minute sampling is not an AoI distribution; independence of reference error and household monetary TCO unverified.",
+    "rq_mapping": "RQ1-endpoints,RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/access.2026.3663445",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "Implementing an Operational Digital Twin for Optimizing Water Motor Operations in Resource-Constrained Environments",
+    "authors": [
+      {
+        "ORCID": "https://orcid.org/0009-0004-7990-9678",
+        "authenticated-orcid": false,
+        "given": "Ankit",
+        "family": "Kriti",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Signal Processing and Communication Research Centre, International Institute of Information Technology (IIIT-H), Hyderabad, Telangana, India"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Kratika",
+        "family": "Tomar",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Signal Processing and Communication Research Centre, International Institute of Information Technology (IIIT-H), Hyderabad, Telangana, India"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0009-0003-1301-978X",
+        "authenticated-orcid": false,
+        "given": "Vadla Nithin",
+        "family": "Narasimha",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Signal Processing and Communication Research Centre, International Institute of Information Technology (IIIT-H), Hyderabad, Telangana, India"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-6055-3198",
+        "authenticated-orcid": false,
+        "given": "Shailesh Singh",
+        "family": "Chouhan",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Computer Science, Electrical, and Space Engineering, Lule&#x00E5; University of Technology, Lule&#x00E5;, Sweden"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0003-1923-0925",
+        "authenticated-orcid": false,
+        "given": "Sachin",
+        "family": "Chaudhari",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Signal Processing and Communication Research Centre, International Institute of Information Technology (IIIT-H), Hyderabad, Telangana, India"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2026],
+    "online_date": [],
+    "venue": "IEEE Access",
+    "type": "journal-article",
+    "volume": "14",
+    "issue": "",
+    "pages": "24312-24329",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "verified_on": "2026-11-21",
+    "zotero_key": "ACCM7B52",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L095",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "forward",
+        "edge_id": "E0692",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "ACCM7B52",
+    "year": 2026,
+    "authors_display": "Ankit Kriti; Kratika Tomar; Vadla Nithin Narasimha; Shailesh Singh Chouhan; Sachin Chaudhari",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "knebel2020",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.1109/ecti-con68836.2026.11608559",
+    "cluster": "dt-evaluation",
+    "evidence_depth": "abstract",
+    "evidence_note": "FPGA HIL coupled-tank DT names explicit timing and actual-system/model NRMSE, NCC, IAE and MAE.",
+    "limitations": "Abstract-only method comparator; no household cloud/edge placement, AoI or TCO experiment.",
+    "rq_mapping": "RQ3,RQ4",
+    "evidence_url": "https://api.openalex.org/works/https://doi.org/10.1109/ecti-con68836.2026.11608559",
+    "study_design": "Substantive abstract only; study design as described in evidence note, not independently verified",
+    "directness": "supporting/adjacent",
+    "title": "A High-Fidelity Real-Time Digital Twin of a Coupled-Tank Process Using FPGA-Based HIL",
+    "authors": [
+      {
+        "given": "Satit",
+        "family": "Mangkalajan",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "King Mongkut’s University of Technology, North Bangkok",
+            "place": ["Bangkok, Thailand"],
+            "department": [
+              "Department of Instrumentation and Electrical Energy Engineering"
+            ]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Wittaya",
+        "family": "Koodtalang",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "King Mongkut’s University of Technology, North Bangkok",
+            "place": ["Bangkok, Thailand"],
+            "department": [
+              "Department of Instrumentation and Electrical Energy Engineering"
+            ]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Jirayut",
+        "family": "Hansot",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "King Mongkut’s University of Technology, North Bangkok",
+            "place": ["Bangkok, Thailand"],
+            "department": [
+              "Department of Instrumentation and Electrical Energy Engineering"
+            ]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Thaksin",
+        "family": "Sangsuwan",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "King Mongkut’s University of Technology, North Bangkok",
+            "place": ["Bangkok, Thailand"],
+            "department": [
+              "Department of Instrumentation and Electrical Energy Engineering"
+            ]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Wongsakorn",
+        "family": "Wongsaroj",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "King Mongkut’s University of Technology, North Bangkok",
+            "place": ["Bangkok, Thailand"],
+            "department": [
+              "Department of Instrumentation and Electrical Energy Engineering"
+            ]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Natee",
+        "family": "Thong-Un",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "King Mongkut’s University of Technology, North Bangkok",
+            "place": ["Bangkok, Thailand"],
+            "department": [
+              "Department of Instrumentation and Electrical Energy Engineering"
+            ]
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2026, 5],
+    "online_date": [],
+    "venue": "2026 23rd International Conference on Electrical Engineering/Electronics, Computer, Telecommunications and Information Technology (ECTI-CON)",
+    "type": "proceedings-article",
+    "volume": "",
+    "issue": "",
+    "pages": "37-42",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "verified_on": "2026-11-21",
+    "zotero_key": "WAJVPAFF",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L096",
+    "citation_provenance": [
+      {
+        "seed": "knebel2020",
+        "direction": "forward",
+        "edge_id": "E0709",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "index discovery edge; actual bibliography not individually checked"
+      }
+    ],
+    "source_id": "WAJVPAFF",
+    "year": 2026,
+    "authors_display": "Satit Mangkalajan; Wittaya Koodtalang; Jirayut Hansot; Thaksin Sangsuwan; Wongsakorn Wongsaroj; Natee Thong-Un",
+    "priority": "2-support",
+    "domain": "general IoT/network/industrial or method; see note",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "knebel2020",
+    "citation_directions": "forward"
+  },
+  {
+    "doi": "10.21203/rs.3.rs-10715002/v1",
+    "cluster": "smart-home-dt",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "Residential LoRaWAN–cloud–Unity DT: 3 sensor nodes, one building, 21 days, 9,997 filtered measurements. First-arrival latency=t_poll−t_device (median31–33s/p95≈60s) is separate from retrieved-record median age≈300s; 600s reporting and 60s polling shape both. Abstract and targeted full text §§2.4,4.3 inspected by delegated reviewer.",
+    "limitations": "2026 preprint; cloud-only and explicitly excludes closed-loop actuation, predictive simulation and bidirectional operational control. 24 latency outliers excluded (22 negative timestamp misalignments, 2 extreme positive); clock validity and no confidence intervals limit interpretation. No independent physical-state error or household TCO.",
+    "rq_mapping": "RQ1-endpoints,RQ3,RQ4",
+    "evidence_url": "https://www.researchsquare.com/article/rs-10715002/latest.pdf",
+    "study_design": "residential environmental sensing and temporal-fidelity experiment",
+    "directness": "direct home DT",
+    "title": "Temporal Fidelity and Synchronisation in LPWAN-Connected Digital Twins",
+    "authors": [
+      {
+        "given": "Tosin",
+        "family": "Famakinwa",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Western Sydney University"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Ali",
+        "family": "Hellany",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Western Sydney University"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Laura",
+        "family": "Lepore",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Western Sydney University"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Jahedul",
+        "family": "Anowar",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Western Sydney University"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "De-Graft Joe",
+        "family": "Opoku",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Western Sydney University"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2026, 9, 15],
+    "online_date": [],
+    "venue": "Research Square",
+    "type": "posted-content",
+    "volume": "",
+    "issue": "",
+    "pages": "",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "verified_on": "2026-11-21",
+    "zotero_key": "TKVA5GWI",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L097",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "forward",
+        "edge_id": "E0712",
+        "source": "OpenAlex",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "source_id": "TKVA5GWI",
+    "year": 2026,
+    "authors_display": "Tosin Famakinwa; Ali Hellany; Laura Lepore; Jahedul Anowar; De-Graft Joe Opoku",
+    "priority": "1-core",
+    "domain": "smart-home",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "Device timestamp to first polling retrieval; distinct from record age; not physical actuation",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "isiyaku2026",
+    "citation_directions": "forward",
+    "metadata_note": "Preprint repository, not a peer-reviewed journal; DOI identifies v1 while full-text URL was latest.pdf at retrieval."
+  },
+  {
+    "doi": "10.3390/app142411834",
+    "cluster": "smart-home-dt",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "Home-energy DT; full text §5.4/Tables4–5 pp23–25 inspected. Author estimates roughly EUR180 hardware/household plus small setup/model cost versus EUR300 hardware plus custom setup/modelling; 50-household deployment-time/memory comparisons are scenarios, not a 50-home randomized trial.",
+    "limitations": "Upfront/scaling estimates, not lifetime ICT TCO; cost-scenario arithmetic/model granularity is imperfect and not independently audited. No recurring cloud charges, maintenance horizon or tariffs established. Tables4–5 do not give numeric synchronization latency; setup time is not message latency. §5.5 requests larger diverse residential validation.",
+    "rq_mapping": "RQ2,RQ4",
+    "evidence_url": "https://mdpi-res.com/d_attachment/applsci/applsci-14-11834/article_deploy/applsci-14-11834.pdf",
+    "study_design": "home energy DT prototype and deployment/cost assessment",
+    "directness": "direct home DT",
+    "title": "A Scalable and User-Friendly Framework Integrating IoT and Digital Twins for Home Energy Management Systems",
+    "authors": [
+      {
+        "given": "Myrto",
+        "family": "Stogia",
+        "sequence": "first",
+        "affiliation": [
+          {
+            "name": "Intelligent Systems Lab, Department of Cultural Technology and Communication, University of the Aegean, 81100 Mytilene, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-3485-9329",
+        "authenticated-orcid": false,
+        "given": "Vasilis",
+        "family": "Naserentin",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Mathematical Sciences, Chalmers University of Technology, 412 96 Göteborg, Sweden"
+          },
+          {
+            "name": "Department of Electrical & Computer Engineering, Aristotle University of Thessaloniki, 54124 Thessaloniki, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0001-9372-7070",
+        "authenticated-orcid": false,
+        "given": "Asimina",
+        "family": "Dimara",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Intelligent Systems Lab, Department of Cultural Technology and Communication, University of the Aegean, 81100 Mytilene, Greece"
+          },
+          {
+            "name": "Management Science and Technology Department, Democritus University of Thrace, 65404 Kavala, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Orfeas",
+        "family": "Eleftheriou",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Mathematical Sciences, Chalmers University of Technology, 412 96 Göteborg, Sweden"
+          },
+          {
+            "name": "Code-Flow, 81100 Mytilene, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-7799-3835",
+        "authenticated-orcid": false,
+        "given": "Ioannis",
+        "family": "Tzitzios",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Management Science and Technology Department, Democritus University of Thrace, 65404 Kavala, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0003-0618-7569",
+        "authenticated-orcid": false,
+        "given": "Christoforos",
+        "family": "Papaioannou",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Management Science and Technology Department, International Hellenic University, 57400 Thessaloniki, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Mariya",
+        "family": "Pantusheva",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "“Big Data for Smart Society” (GATE) Institute, Sofia University “St. Kliment Ohridski”, 1164 Sofia, Bulgaria"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-9849-7187",
+        "authenticated-orcid": false,
+        "given": "Alexios",
+        "family": "Papaioannou",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Management Science and Technology Department, Democritus University of Thrace, 65404 Kavala, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "George",
+        "family": "Spaias",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Mathematical Sciences, Chalmers University of Technology, 412 96 Göteborg, Sweden"
+          },
+          {
+            "name": "Department of Electrical & Computer Engineering, Aristotle University of Thessaloniki, 54124 Thessaloniki, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-4496-275X",
+        "authenticated-orcid": false,
+        "given": "Christos-Nikolaos",
+        "family": "Anagnostopoulos",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Intelligent Systems Lab, Department of Cultural Technology and Communication, University of the Aegean, 81100 Mytilene, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "given": "Anders",
+        "family": "Logg",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Department of Mathematical Sciences, Chalmers University of Technology, 412 96 Göteborg, Sweden"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      },
+      {
+        "ORCID": "https://orcid.org/0000-0002-9666-7023",
+        "authenticated-orcid": false,
+        "given": "Stelios",
+        "family": "Krinidis",
+        "sequence": "additional",
+        "affiliation": [
+          {
+            "name": "Management Science and Technology Department, Democritus University of Thrace, 65404 Kavala, Greece"
+          },
+          {
+            "name": "Management Science and Technology Department, International Hellenic University, 57400 Thessaloniki, Greece"
+          }
+        ],
+        "role": [
+          {
+            "vocabulary": "crossref",
+            "role": "author"
+          }
+        ]
+      }
+    ],
+    "date": [2024, 12, 18],
+    "online_date": [2024, 12, 18],
+    "venue": "Applied Sciences",
+    "type": "journal-article",
+    "volume": "14",
+    "issue": "24",
+    "pages": "11834",
+    "article_number": "",
+    "metadata_status": "Crossref exact DOI rechecked 2026-11-21",
+    "verified_on": "2026-11-21",
+    "zotero_key": "67JF6X46",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L098",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0739",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "source_id": "67JF6X46",
+    "year": 2024,
+    "authors_display": "Myrto Stogia; Vasilis Naserentin; Asimina Dimara; Orfeas Eleftheriou; Ioannis Tzitzios; Christoforos Papaioannou; Mariya Pantusheva; Alexios Papaioannou; George Spaias; Christos-Nikolaos Anagnostopoulos; Anders Logg; Stelios Krinidis",
+    "priority": "1-core",
+    "domain": "smart-home",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Author household upfront/setup/model/scaling estimates; not audited lifetime ICT TCO",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "isiyaku2026",
+    "citation_directions": "backward_manuscript"
+  },
+  {
+    "doi": "10.48550/arxiv.2504.03798",
+    "cluster": "smart-home-dt",
+    "evidence_depth": "full-text-targeted",
+    "evidence_note": "Aging-in-place privacy DT: targeted preprint full text reports 2 homes over 2 months, ZigBee→Raspberry Pi redirector→cloud/MySQL, with packaged raw data sent every minute.",
+    "limitations": "Preprint; supports household architecture/feasibility, not a matched three-placement latency/TCO/freshness/state-error comparison.",
+    "rq_mapping": "RQ1,RQ2-boundary,RQ3,RQ4",
+    "evidence_url": "https://arxiv.org/html/2504.03798v1",
+    "study_design": "household DT architecture/prototype; targeted full text",
+    "directness": "direct home DT",
+    "title": "An Intelligent and Privacy-Preserving Digital Twin Model for Aging-in-Place",
+    "authors": [
+      {
+        "family": "Wang",
+        "given": "Yongjie"
+      },
+      {
+        "family": "Leung",
+        "given": "Jonathan Cyril"
+      },
+      {
+        "family": "Chen",
+        "given": "Ming"
+      },
+      {
+        "family": "Zeng",
+        "given": "Zhiwei"
+      },
+      {
+        "family": "Tan",
+        "given": "Benny Toh Hsiang"
+      },
+      {
+        "family": "Qiu",
+        "given": "Yang"
+      },
+      {
+        "family": "Shen",
+        "given": "Zhiqi"
+      }
+    ],
+    "date": [2025, 4, 4],
+    "venue": "arXiv",
+    "type": "posted-content",
+    "metadata_status": "arXiv primary citation metadata exact identifier rechecked2026-11-21",
+    "openalex_id": "W4413980313",
+    "verified_on": "2026-11-21",
+    "zotero_key": "SK94A8XJ",
+    "intake": "new",
+    "round_collection": "8RP48ITX",
+    "record_id": "L099",
+    "citation_provenance": [
+      {
+        "seed": "isiyaku2026",
+        "direction": "backward_manuscript",
+        "edge_id": "E0730",
+        "source": "publisher manuscript bibliography",
+        "retrieved_on": "2026-11-21",
+        "verification": "actual seed bibliography checked"
+      }
+    ],
+    "source_id": "SK94A8XJ",
+    "year": 2025,
+    "authors_display": "Yongjie Wang; Jonathan Cyril Leung; Ming Chen; Zhiwei Zeng; Benny Toh Hsiang Tan; Yang Qiu; Zhiqi Shen",
+    "priority": "2-support",
+    "domain": "smart-home",
+    "placement_alternatives": "See evidence note; do not infer matched three-placement household trial",
+    "latency_endpoint": "As described in evidence note; not automatically command-to-physical-action",
+    "cost_boundary": "Household lifetime ICT TCO not established in inspected evidence; see note",
+    "alignment_metric": "See evidence note; message age, prediction error and physical/digital truth error distinguished",
+    "screening_status": "included-in-evidence-map",
+    "review_round": "citation-round-1-2026-11-21",
+    "snowball_seeds": "isiyaku2026",
+    "citation_directions": "backward_manuscript"
   }
 ]

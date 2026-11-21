@@ -1,0 +1,396 @@
+[
+  {
+    "seed_metadata_url": "https://api.openalex.org/works/https://doi.org/10.1109/jproc.2020.2998530",
+    "forward_query": null,
+    "seed": "minerva2020",
+    "doi": "10.1109/jproc.2020.2998530",
+    "openalex_id": "W3036600965",
+    "retrieved_on": "2026-11-21",
+    "indexed_reference_ids": 270,
+    "backward_canonical_works": 268,
+    "cited_by_count": 998,
+    "forward_filter_count": null,
+    "forward_results": null,
+    "forward_pages": [],
+    "forward_boundary": "not searched this round",
+    "backward_queries": [
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W7127340|W124692224|W644562104|W646341065|W656205591|W874830204|W1509827371|W1529708367|W1540044737|W1557038847|W1576195516|W1581143468|W1593552554|W1620054078|W1624712119|W1624996764|W1636072027|W1675005336|W1867273832|W1884204076|W1914225607|W1927173322|W1965895579|W1972894079|W1975102597|W1978073092|W1989218206|W1991609163|W1996316243|W1999535464|W2007585365|W2014266841|W2014583667|W2022492235|W2023676598|W2024253339|W2024377736|W2024456547|W2030307969|W2032556556&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W2040340473|W2046074714|W2049000915|W2050671668|W2054856671|W2055350293|W2056708457|W2060898162|W2064405678|W2064471871|W2065926773|W2077099824|W2083827999|W2089194229|W2098411764|W2107589467|W2117465452|W2123352750|W2125579889|W2143291644|W2144232511|W2148376553|W2149891956|W2150454475|W2156838297|W2163567045|W2165159570|W2168714140|W2172048313|W2173412009|W2200491502|W2213201020|W2229297935|W2234437905|W2257534347|W2274965896|W2276530525|W2294511912|W2300753645|W2300997755&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W2317992223|W2343161864|W2346505350|W2363930778|W2396255914|W2413590361|W2444544129|W2464043789|W2480266222|W2482127302|W2484910796|W2501342564|W2503751514|W2509785985|W2510227756|W2514073499|W2517687623|W2517880162|W2518003110|W2521497315|W2524692979|W2531089563|W2538737679|W2540353962|W2556265720|W2563851806|W2564767638|W2570814811|W2572361735|W2578412880|W2581964379|W2583048208|W2583626040|W2588573619|W2597150627|W2601015672|W2604162602|W2604210020|W2605104160|W2605428484&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W2607234710|W2609109743|W2612074600|W2616100669|W2619577293|W2620960771|W2625935803|W2668510504|W2722925682|W2724847619|W2729370845|W2733262965|W2738102248|W2738337880|W2740370869|W2741757361|W2742232751|W2749621242|W2751045880|W2755214325|W2755707481|W2756479734|W2763846589|W2765598251|W2769314031|W2770244392|W2771835742|W2772563179|W2782842230|W2783043298|W2783111887|W2783918566|W2784195636|W2786518188|W2786689981|W2787688993|W2793142602|W2794202219|W2794478957|W2795146112&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W2795887825|W2796127131|W2800110289|W2800295554|W2800627515|W2801346558|W2803857222|W2804780212|W2805025749|W2806395007|W2806547533|W2806878106|W2807836313|W2809752678|W2809837923|W2810038631|W2810527906|W2810596115|W2815902023|W2848054032|W2885025159|W2886253469|W2888722887|W2889760461|W2890048853|W2890418156|W2890440186|W2890891056|W2890904471|W2890916696|W2891039375|W2891935134|W2892987124|W2894438639|W2895023296|W2895783928|W2897333915|W2897346117|W2897877131|W2899310256&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W2899504328|W2899664370|W2900108361|W2901477248|W2901708346|W2902048054|W2902153805|W2902978129|W2903998965|W2906817718|W2907260207|W2907504664|W2908752537|W2909770195|W2910258701|W2910597635|W2911702447|W2911988037|W2912589244|W2913207760|W2914435254|W2914446816|W2921964984|W2922263402|W2922341521|W2925024237|W2939947061|W2941876953|W2944378519|W2947536753|W2949317093|W2953395030|W2954520431|W2957196676|W2964244928|W2965048144|W2966522205|W2968982334|W2972466636|W2977510036&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W2979766002|W2979767929|W2980297837|W2980671025|W2980680742|W2994619798|W2999104741|W3000041440|W3000049879|W3003810708|W3005832844|W3103765213|W3124204492|W4229645678|W4231935244|W4248943119|W4250399327|W4254291495|W4404528195|W6726083188|W6887910743|W6893199149|W6931297118|W6991788779|W6997316429|W7011454768|W7037092014|W7065038217|W7073880381|W7097692891&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      }
+    ],
+    "alias_resolution": [
+      {
+        "requested": "https://openalex.org/W1927173322",
+        "error": "HTTP Error 404: Not Found"
+      },
+      {
+        "requested": "https://openalex.org/W6726083188",
+        "canonical": "https://openalex.org/W2514073499"
+      },
+      {
+        "requested": "https://openalex.org/W6887910743",
+        "canonical": "https://openalex.org/W6887910743"
+      },
+      {
+        "requested": "https://openalex.org/W6893199149",
+        "canonical": "https://openalex.org/W6893199149"
+      },
+      {
+        "requested": "https://openalex.org/W6931297118",
+        "canonical": "https://openalex.org/W6931297118"
+      },
+      {
+        "requested": "https://openalex.org/W6991788779",
+        "canonical": "https://openalex.org/W6991788779"
+      },
+      {
+        "requested": "https://openalex.org/W6997316429",
+        "canonical": "https://openalex.org/W6997316429"
+      },
+      {
+        "requested": "https://openalex.org/W7011454768",
+        "canonical": "https://openalex.org/W7011454768"
+      },
+      {
+        "requested": "https://openalex.org/W7037092014",
+        "canonical": "https://openalex.org/W7037092014"
+      },
+      {
+        "requested": "https://openalex.org/W7065038217",
+        "canonical": "https://openalex.org/W7065038217"
+      },
+      {
+        "requested": "https://openalex.org/W7073880381",
+        "canonical": "https://openalex.org/W7073880381"
+      },
+      {
+        "requested": "https://openalex.org/W7097692891",
+        "canonical": "https://openalex.org/W7097692891"
+      }
+    ],
+    "individual_resolution_queries": [
+      {
+        "url": "https://api.openalex.org/works/W1927173322",
+        "outcome": {
+          "requested": "https://openalex.org/W1927173322",
+          "error": "HTTP Error 404: Not Found"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W6726083188",
+        "outcome": {
+          "requested": "https://openalex.org/W6726083188",
+          "canonical": "https://openalex.org/W2514073499"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W6887910743",
+        "outcome": {
+          "requested": "https://openalex.org/W6887910743",
+          "canonical": "https://openalex.org/W6887910743"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W6893199149",
+        "outcome": {
+          "requested": "https://openalex.org/W6893199149",
+          "canonical": "https://openalex.org/W6893199149"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W6931297118",
+        "outcome": {
+          "requested": "https://openalex.org/W6931297118",
+          "canonical": "https://openalex.org/W6931297118"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W6991788779",
+        "outcome": {
+          "requested": "https://openalex.org/W6991788779",
+          "canonical": "https://openalex.org/W6991788779"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W6997316429",
+        "outcome": {
+          "requested": "https://openalex.org/W6997316429",
+          "canonical": "https://openalex.org/W6997316429"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W7011454768",
+        "outcome": {
+          "requested": "https://openalex.org/W7011454768",
+          "canonical": "https://openalex.org/W7011454768"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W7037092014",
+        "outcome": {
+          "requested": "https://openalex.org/W7037092014",
+          "canonical": "https://openalex.org/W7037092014"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W7065038217",
+        "outcome": {
+          "requested": "https://openalex.org/W7065038217",
+          "canonical": "https://openalex.org/W7065038217"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W7073880381",
+        "outcome": {
+          "requested": "https://openalex.org/W7073880381",
+          "canonical": "https://openalex.org/W7073880381"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W7097692891",
+        "outcome": {
+          "requested": "https://openalex.org/W7097692891",
+          "canonical": "https://openalex.org/W7097692891"
+        },
+        "retrieved_on": "2026-11-21"
+      }
+    ]
+  },
+  {
+    "seed_metadata_url": "https://api.openalex.org/works/https://doi.org/10.1109/access.2025.3591589",
+    "forward_query": "https://api.openalex.org/works?filter=cites:W4412567290&per-page=100&page=1",
+    "seed": "loubany2025",
+    "doi": "10.1109/access.2025.3591589",
+    "openalex_id": "W4412567290",
+    "retrieved_on": "2026-11-21",
+    "indexed_reference_ids": 115,
+    "backward_canonical_works": 115,
+    "cited_by_count": 21,
+    "forward_filter_count": 21,
+    "forward_results": 21,
+    "forward_pages": [1],
+    "forward_boundary": "all exact-filter matches",
+    "backward_queries": [
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W114148695|W1993918491|W2066786775|W2069689609|W2088311086|W2156535852|W2516167305|W2769731814|W2797442898|W2884231568|W2886359150|W2910597635|W2913740539|W2951699875|W2963270598|W2963696760|W2975394936|W2980680742|W2982689699|W2995358840|W3003667836|W3004828725|W3013873248|W3014048166|W3043659689|W3092022074|W3097471692|W3111189508|W3125403338|W3128201245|W3133786504|W3137503532|W3155336853|W3156315634|W3163356365|W3164531790|W3207740732|W3209045922|W3209681916|W4200414725&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W4220831070|W4220898978|W4280583770|W4283207785|W4285128558|W4285611708|W4285731275|W4285821412|W4285891733|W4288704129|W4289076261|W4292826080|W4292862193|W4295183103|W4295347215|W4308145644|W4308156195|W4313535466|W4315630314|W4317632579|W4319755975|W4361988464|W4364360961|W4365146172|W4365815564|W4367671282|W4378745639|W4386275873|W4386316965|W4387146080|W4387197045|W4387682238|W4387794318|W4387831770|W4387869769|W4387872663|W4389164421|W4389230688|W4389545025|W4389879716&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex:W4389961022|W4390533386|W4391064216|W4391074740|W4391929424|W4392157991|W4392251588|W4392904593|W4396667043|W4399039546|W4399498553|W4399970829|W4400191043|W4400447316|W4401069837|W4401508559|W4401675881|W4401878812|W4402273269|W4402592869|W4402638829|W4402675810|W4403017220|W4403125291|W4404114875|W4404480045|W4404693484|W4404788040|W4405105682|W4406245425|W4406457686|W4408223328|W6893199149|W6924608487|W7133316366&per-page=100",
+        "retrieved_on": "2026-11-21",
+        "note": "Exact batch parameters reconstructed from preserved seed ID array and executed script; not a newly recovered HTTP log"
+      }
+    ],
+    "alias_resolution": [
+      {
+        "requested": "https://openalex.org/W6893199149",
+        "canonical": "https://openalex.org/W6893199149"
+      },
+      {
+        "requested": "https://openalex.org/W6924608487",
+        "canonical": "https://openalex.org/W6924608487"
+      }
+    ],
+    "individual_resolution_queries": [
+      {
+        "url": "https://api.openalex.org/works/W6893199149",
+        "outcome": {
+          "requested": "https://openalex.org/W6893199149",
+          "canonical": "https://openalex.org/W6893199149"
+        },
+        "retrieved_on": "2026-11-21"
+      },
+      {
+        "url": "https://api.openalex.org/works/W6924608487",
+        "outcome": {
+          "requested": "https://openalex.org/W6924608487",
+          "canonical": "https://openalex.org/W6924608487"
+        },
+        "retrieved_on": "2026-11-21"
+      }
+    ]
+  },
+  {
+    "seed_metadata_url": "https://api.openalex.org/works/https://doi.org/10.1145/3573206",
+    "forward_query": "https://api.openalex.org/works?filter=cites:W4311644688&per-page=100&page=1",
+    "seed": "picone2023",
+    "doi": "10.1145/3573206",
+    "openalex_id": "W4311644688",
+    "retrieved_on": "2026-11-21",
+    "indexed_reference_ids": 58,
+    "backward_canonical_works": 58,
+    "cited_by_count": 86,
+    "forward_filter_count": 83,
+    "forward_results": 83,
+    "forward_pages": [1],
+    "forward_boundary": "all exact-filter matches",
+    "backward_queries": [
+      {
+        "url": "https://api.openalex.org/works?filter=openalex%3AW1984450112%7CW2051530878%7CW2057751865%7CW2114623221%7CW2154065339%7CW2234639732%7CW2294649124%7CW2494212044%7CW2497196245%7CW2509809689%7CW2531846165%7CW2564810971%7CW2573461380%7CW2605604951%7CW2800331183%7CW2803750062%7CW2810709036%7CW2890418156%7CW2906253005%7CW2911702447%7CW2912236723%7CW2912812882%7CW2915582690%7CW2922263402%7CW2939947061%7CW2944378519%7CW2953395030%7CW2967569340%7CW2976301483%7CW2982936646%7CW2988359971%7CW2991356914%7CW3009686347%7CW3036600965%7CW3047581883%7CW3048011930%7CW3048448986%7CW3089860399%7CW3092649065%7CW3095063702&per-page=100",
+        "count": 40,
+        "results": 40,
+        "retrieved_on": "2026-11-21",
+        "retriever": "lead repeat of worker query for structured integration"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex%3AW3097469963%7CW3124802826%7CW3127062752%7CW3128569956%7CW3132804543%7CW3138754730%7CW3179975380%7CW4210446628%7CW4225657853%7CW4251331297%7CW4281653039%7CW4283387464%7CW4283656236%7CW4289541724%7CW4292070791%7CW4292072409%7CW4292907343%7CW4301246296&per-page=100",
+        "count": 18,
+        "results": 18,
+        "retrieved_on": "2026-11-21",
+        "retriever": "lead repeat of worker query for structured integration"
+      }
+    ],
+    "alias_resolution": [],
+    "individual_resolution_queries": []
+  },
+  {
+    "seed_metadata_url": "https://api.openalex.org/works/https://doi.org/10.1016/j.future.2024.03.052",
+    "forward_query": "https://api.openalex.org/works?filter=cites:W4393385780&per-page=100&page=1",
+    "seed": "bellavista2024",
+    "doi": "10.1016/j.future.2024.03.052",
+    "openalex_id": "W4393385780",
+    "retrieved_on": "2026-11-21",
+    "indexed_reference_ids": 56,
+    "backward_canonical_works": 56,
+    "cited_by_count": 46,
+    "forward_filter_count": 45,
+    "forward_results": 45,
+    "forward_pages": [1],
+    "forward_boundary": "all exact-filter matches",
+    "backward_queries": [
+      {
+        "url": "https://api.openalex.org/works?filter=openalex%3AW2581964379%7CW2591324491%7CW2745034467%7CW2748896792%7CW2890418156%7CW2910597635%7CW2922263402%7CW2936666060%7CW2970312762%7CW2973496471%7CW2988359971%7CW2991356914%7CW2995992997%7CW3003667836%7CW3012011738%7CW3021718926%7CW3036600965%7CW3042633621%7CW3048448986%7CW3083585290%7CW3092647364%7CW3094762458%7CW3126767140%7CW3128569956%7CW3164356889%7CW3168877712%7CW3172890132%7CW3178064249%7CW3179975380%7CW3195255266%7CW3197169011%7CW3205330927%7CW3209901625%7CW3215748784%7CW4200271076%7CW4200519014%7CW4205480933%7CW4210446628%7CW4210530766%7CW4210698675&per-page=100",
+        "count": 40,
+        "results": 40,
+        "retrieved_on": "2026-11-21",
+        "retriever": "lead repeat of worker query for structured integration"
+      },
+      {
+        "url": "https://api.openalex.org/works?filter=openalex%3AW4225537087%7CW4229459722%7CW4243030609%7CW4281758854%7CW4283689410%7CW4289493420%7CW4292071031%7CW4292387177%7CW4311644688%7CW4362496270%7CW4366085638%7CW4376109658%7CW4386067048%7CW4387789950%7CW4387872663%7CW4387972406&per-page=100",
+        "count": 16,
+        "results": 16,
+        "retrieved_on": "2026-11-21",
+        "retriever": "lead repeat of worker query for structured integration"
+      }
+    ],
+    "alias_resolution": [],
+    "individual_resolution_queries": []
+  },
+  {
+    "seed_metadata_url": "https://api.openalex.org/works/https://doi.org/10.48550/arxiv.2012.06118",
+    "forward_query": "https://api.openalex.org/works?filter=cites:W3112425639&per-page=100&page=1",
+    "seed": "knebel2020",
+    "doi": "10.48550/arxiv.2012.06118",
+    "openalex_id": "W3112425639",
+    "retrieved_on": "2026-11-21",
+    "indexed_reference_ids": 32,
+    "backward_canonical_works": 32,
+    "cited_by_count": 31,
+    "forward_filter_count": 29,
+    "forward_results": 29,
+    "forward_pages": [1],
+    "forward_boundary": "all exact-filter matches",
+    "backward_queries": [
+      {
+        "url": "https://api.openalex.org/works?filter=openalex%3AW354363643%7CW1488202922%7CW2053882326%7CW2172064969%7CW2275530856%7CW2416799949%7CW2518003110%7CW2592212178%7CW2604442880%7CW2617557114%7CW2617739269%7CW2771367892%7CW2790265691%7CW2790895699%7CW2795655063%7CW2796447772%7CW2800102422%7CW2802528223%7CW2803371618%7CW2808794179%7CW2809455933%7CW2885657717%7CW2892987124%7CW2896339617%7CW2905032929%7CW2911491960%7CW2926247598%7CW2936666060%7CW2944604407%7CW2983515305%7CW2994336423%7CW6960439607&per-page=100",
+        "count": 31,
+        "results": 31,
+        "retrieved_on": "2026-11-21",
+        "retriever": "lead repeat of worker query for structured integration"
+      }
+    ],
+    "alias_resolution": [],
+    "individual_resolution_queries": [
+      {
+        "url": "https://api.openalex.org/works/W6960439607",
+        "outcome": "Origins of the Digital Twin Concept; batch omission resolved individually by worker and lead",
+        "retrieved_on": "2026-11-21"
+      }
+    ],
+    "manuscript_supplement": {
+      "url": "https://arxiv.org/html/2012.06118v3",
+      "numbered_references": 35,
+      "manuscript_only_reference_numbers": [28, 33, 35],
+      "known_linkage_error": "ref2 Kopetz2011 textbook indexed as1997bookreview"
+    }
+  },
+  {
+    "seed_metadata_url": "https://api.openalex.org/works/https://doi.org/10.37965/jdmd.2026.1133",
+    "forward_query": "https://api.openalex.org/works?filter=cites:W7135059697&per-page=100&page=1",
+    "seed": "isiyaku2026",
+    "doi": "10.37965/jdmd.2026.1133",
+    "openalex_id": "W7135059697",
+    "retrieved_on": "2026-11-21",
+    "indexed_reference_ids": 0,
+    "backward_canonical_works": 0,
+    "cited_by_count": 4,
+    "forward_filter_count": 4,
+    "forward_results": 4,
+    "forward_pages": [1, 2],
+    "forward_boundary": "all exact-filter matches",
+    "backward_queries": [],
+    "alias_resolution": [],
+    "individual_resolution_queries": [],
+    "manuscript_supplement": {
+      "url": "https://ojs.istp-press.com/dmd/article/download/1133/751",
+      "printed_reference_pages": [23, 24],
+      "entries": 39,
+      "unique_works": 37,
+      "duplicate_reference_pairs": [
+        [20, 37],
+        [30, 32]
+      ],
+      "crossref_reference_array_present": false,
+      "crossref_query": "https://api.crossref.org/works/10.37965/jdmd.2026.1133"
+    }
+  }
+]
