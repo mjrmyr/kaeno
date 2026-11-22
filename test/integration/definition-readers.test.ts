@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -188,48 +187,17 @@ it("permits a source-only GitHub installation without native runtime, bindings o
   expect(composed.work.tools).toEqual(baseline.work.tools);
 });
 
-it("keeps both public and installation-scoped readers inside the configured GitHub integration", async () => {
-  const { root, configFile } = await fixture();
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const fetch = vi.fn<typeof globalThis.fetch>();
-  const github = githubExtension({
-    appId: "123",
-    installationId: 42,
-    privateKey: privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
-    fetch,
-  });
+it("keeps the public reader inside the configured GitHub integration", async () => {
+  const { configFile } = await fixture();
+  const github = githubExtension({ endpoints: { get: () => undefined } });
   expect(github.definitionReaders?.map((reader) => reader.name)).toEqual([
     "github",
-    "github-app-42",
   ]);
   const composed = await loadEnvironment({ configFile, extensions: [github] });
   expect(composed.extensions.map((runtime) => runtime.durable.name)).toContain(
     GITHUB_EXTENSION,
   );
   expect(composed.assistant.tools).not.toContain("github_list_repositories");
-  expect(
-    composed.assistant.bindings?.some(
-      (binding) => binding.owner === GITHUB_EXTENSION,
-    ),
-  ).toBe(false);
-  expect(fetch).not.toHaveBeenCalled();
-
-  const appReader = github.definitionReaders?.find(
-    (reader) => reader.name === "github-app-42",
-  );
-  if (!appReader) {
-    throw new Error("Missing configured App reader");
-  }
-  const destination = join(root, "export");
-  await mkdir(destination);
-  fetch.mockResolvedValue(new Response(null, { status: 403 }));
-  await expect(
-    appReader.read({ repository: "owner/private", ref: "HEAD" }, destination),
-  ).rejects.toThrow("App credentials");
-  expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    "https://api.github.com/app/installations/42/access_tokens",
-    expect.objectContaining({ method: "POST", body: "{}" }),
-  );
 });
 
 it("rejects uninstalled source-only policy selectors instead of treating them as named selectors", async () => {

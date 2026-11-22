@@ -56,7 +56,7 @@ const WorkflowVersions = defineDoc<
 
 export function githubChannel(
   options: GitHubIdentityConfiguration & {
-    secret: string;
+    secret: () => string | undefined;
     transport: GitHubConversationTransport;
   },
 ): KaenoChannel & {
@@ -71,7 +71,6 @@ export function githubChannel(
     }
     return core;
   }
-  const allowed = new Set(options.repositoryIds);
   async function deliver(
     operationId: string,
     target: GitHubTarget,
@@ -149,11 +148,7 @@ export function githubChannel(
         if (verified.workflow) {
           const run = verified.workflow;
           const versions = await tx.doc(WorkflowVersions);
-          const key = JSON.stringify([
-            verified.installationId,
-            verified.repositoryId,
-            run.id,
-          ]);
+          const key = JSON.stringify([verified.repositoryId, run.id]);
           const prior = versions.runs[key];
           const updatedAt = Date.parse(run.updated_at);
           if (
@@ -196,9 +191,6 @@ export function githubChannel(
       channel: "github",
       send: async (route, text, _thread, operationId) => {
         const target = githubTargetSchema.parse(JSON.parse(route.address));
-        if (!allowed.has(target.repositoryId)) {
-          throw new Error("GitHub delivery repository is not allowed");
-        }
         const running = active.get(operationId);
         if (running) {
           return running;

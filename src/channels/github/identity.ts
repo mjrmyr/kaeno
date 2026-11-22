@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rejectWebhook, type WebhookAdapter } from "../webhooks/index.ts";
+import type { WebhookAdapter } from "../webhooks/index.ts";
 import { githubAdapter } from "./events.ts";
 import { githubTargetSchema, type GitHubTarget } from "./ports.ts";
 
@@ -37,7 +37,6 @@ const REQUESTS = new Set(["created", "opened", "submitted"]);
 export const githubContextSchema = z.object({
   repositoryId: id,
   repositoryName: z.string(),
-  installationId: id,
   sender: account,
   author: account.optional(),
   owner: z.boolean(),
@@ -48,18 +47,15 @@ export const githubContextSchema = z.object({
   workflow: workflow.optional(),
 });
 export interface GitHubIdentityConfiguration {
-  installationId: number;
-  repositoryIds: readonly number[];
   ownerId: number;
   botId: number;
   botLogin: string;
 }
 export function githubConversationAdapter(
-  secret: string,
+  secret: () => string | undefined,
   config: GitHubIdentityConfiguration,
 ): WebhookAdapter {
   const described = githubAdapter(secret);
-  const allowed = new Set(config.repositoryIds);
   const mention = new RegExp(
     `(^|[^A-Za-z0-9_-])@${config.botLogin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`,
     "i",
@@ -76,7 +72,6 @@ export function githubConversationAdapter(
           action: z.string(),
           sender: account,
           repository: z.object({ id, full_name: z.string() }),
-          installation: z.object({ id }),
           issue: z
             .object({
               number: id,
@@ -109,12 +104,6 @@ export function githubConversationAdapter(
             .optional(),
         })
         .parse(raw);
-      if (
-        payload.installation.id !== config.installationId ||
-        !allowed.has(payload.repository.id)
-      ) {
-        rejectWebhook("GitHub installation or repository is not allowed");
-      }
       const kind = String(headers["x-github-event"]);
       if (kind === "workflow_run") {
         const parsed = z.object({ workflow_run: workflow }).safeParse(raw);
@@ -140,7 +129,6 @@ export function githubConversationAdapter(
         event.context = githubContextSchema.parse({
           repositoryId: payload.repository.id,
           repositoryName: payload.repository.full_name,
-          installationId: payload.installation.id,
           sender: payload.sender,
           owner: false,
           addressed: false,
@@ -184,7 +172,6 @@ export function githubConversationAdapter(
       event.context = githubContextSchema.parse({
         repositoryId: payload.repository.id,
         repositoryName: payload.repository.full_name,
-        installationId: payload.installation.id,
         sender: payload.sender,
         author,
         owner:

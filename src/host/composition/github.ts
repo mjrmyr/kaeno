@@ -1,8 +1,13 @@
 import type { WebhookSource } from "../../channels/webhooks/index.ts";
 import type { KaenoChannel } from "../../core/application/index.ts";
 import type { InstalledExtension } from "../../extensions/contributions/index.ts";
+import type { GitHubEndpoints } from "../../extensions/github/index.ts";
 
-export async function loadGitHub(path?: string): Promise<{
+export async function loadGitHub(
+  path: string | undefined,
+  endpoints: GitHubEndpoints,
+  secret: () => string | undefined,
+): Promise<{
   extension: InstalledExtension;
   channel?: KaenoChannel;
   webhooks?: { port: number; source: WebhookSource };
@@ -12,9 +17,9 @@ export async function loadGitHub(path?: string): Promise<{
   if (!path) {
     return { extension: githubExtension() };
   }
-  const extension = await loadGitHubConfiguration(path);
+  const extension = await loadGitHubConfiguration(path, endpoints);
   const { githubChannel } = await import("../../channels/github/index.ts");
-  const channel = githubChannel(extension.conversation);
+  const channel = githubChannel({ ...extension.conversation, secret });
   return {
     extension,
     channel,

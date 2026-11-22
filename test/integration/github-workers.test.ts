@@ -1,5 +1,4 @@
 import { DatabaseSync } from "node:sqlite";
-import { generateKeyPairSync } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,16 +18,20 @@ import {
   type LoadEnvironmentOptions,
 } from "../../src/host/composition/index.ts";
 import {
-  githubBinding,
   githubExtension,
   GITHUB_TOOLS,
   loadGitHubConfiguration,
 } from "../../src/extensions/github/index.ts";
 
-const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
-  .privateKey.export({ format: "pem", type: "pkcs8" })
-  .toString();
-const installationId = 12;
+const endpoints = {
+  get: (name: string) =>
+    name === "github"
+      ? {
+          upstream: "https://api.github.com",
+          headers: { authorization: "Bearer secret-token" },
+        }
+      : undefined,
+};
 
 it("supports explicitly granted GitHub discovery for router, generic root and child workers", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-github-workers-"));
@@ -45,24 +48,14 @@ it("supports explicitly granted GitHub discovery for router, generic root and ch
       input: Parameters<typeof globalThis.fetch>[0],
     ): Promise<Response> {
       const path = new URL(String(input)).pathname;
-      if (path.endsWith("access_tokens")) {
-        return Response.json({ token: "secret-token" });
-      }
-      if (path === "/installation/repositories") {
-        return Response.json({
-          repositories: [
-            { id: 34, full_name: "owner/private", default_branch: "main" },
-          ],
-        });
+      if (path === "/user/repos") {
+        return Response.json([
+          { id: 34, full_name: "owner/private", default_branch: "main" },
+        ]);
       }
       throw new Error("Unexpected GitHub request");
     }
-    const extension = githubExtension({
-      appId: "123",
-      privateKey,
-      installationId,
-      fetch,
-    });
+    const extension = githubExtension({ endpoints, fetch });
     const configFile = join(directory, "config.json");
     await put(
       "config.json",
@@ -187,7 +180,7 @@ it("supports explicitly granted GitHub discovery for router, generic root and ch
       for (const role of ["chat", "coder", "reviewer"]) {
         expect(prompts.get(role)).toContain("Use github_list_repositories");
         expect(prompts.get(role)).toContain(
-          "GitHub installation access is assigned",
+          "GitHub tools act as the bot account",
         );
         expect(prompts.get(role)).not.toContain("secret-token");
       }
@@ -202,26 +195,17 @@ it("supports explicitly granted GitHub discovery for router, generic root and ch
 it("configures GitHub through role policy without agent profiles", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-github-config-"));
   try {
-    await writeFile(join(directory, "app.pem"), privateKey, { mode: 0o600 });
-    await writeFile(join(directory, "hook.secret"), "s".repeat(32));
     const path = join(directory, "github.json");
     await writeFile(
       path,
       JSON.stringify({
-        appId: "123",
-        privateKeyFile: "app.pem",
-        installationId,
-        conversation: {
-          ownerId: 7,
-          botId: 42,
-          botLogin: "kaeno[bot]",
-          repositoryIds: [34],
-          webhookSecretFile: "hook.secret",
-          port: 8080,
-        },
+        ownerId: 7,
+        botId: 42,
+        botLogin: "bot-kaeno",
+        port: 8080,
       }),
     );
-    const github = await loadGitHubConfiguration(path);
+    const github = await loadGitHubConfiguration(path, endpoints);
     const configFile = join(directory, "config.json");
     await writeFile(
       configFile,
@@ -242,15 +226,12 @@ it("configures GitHub through role policy without agent profiles", async () => {
       }),
     };
     const config = await loadEnvironment(options);
-    expect(config.work.setup.bindings).toEqual([githubBinding(installationId)]);
+    expect(config.work.setup.bindings).toEqual([]);
     expect(config.work.setup.tools).toEqual(
       expect.arrayContaining([...GITHUB_TOOLS]),
     );
     expect(config.assistant.tools).not.toContain("github_list_repositories");
     expect(config.assistant.bindings).toEqual([]);
-    expect(() => github.runtime.validateBinding?.(githubBinding(99))).toThrow(
-      "configured installation",
-    );
     const overridden = await loadEnvironment({
       ...options,
       policy: (base) => ({

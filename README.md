@@ -29,7 +29,7 @@ npm start
 
 Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: GitHub, MCP, browser and coding tools belong to workers, and role policy keeps execution tools out of its setup. A generic worker is always configured by the CLI, even with no skills or source definitions.
 
-Edit `kaeno.config.example.json` to choose skill repositories and a model. The example pins Myriad skills; update the pin intentionally. Copy the configuration locally and use a persistent source cache. Each repository declaration explicitly selects a skill reader `provider`: `github` for public repositories, or `github-app-<installationId>` for the host-only App reader configured by `KAENO_GITHUB_CONFIG`. Public skills require no App key or agent tools. See [definition readers](docs/extensions.md#definition-readers).
+Edit `kaeno.config.example.json` to choose skill repositories and a model. The example pins Myriad skills; update the pin intentionally. Copy the configuration locally and use a persistent source cache. Each repository declaration explicitly selects a skill reader `provider`; `github` reads public repositories and needs no credentials or agent tools. See [definition readers](docs/extensions.md#definition-readers).
 
 The CLI uses Docker for worker environments by default. Select Docker, [microsandbox microVMs](docs/microsandbox.md), or the optional [Kubernetes extension](docs/kubernetes.md) through `execution.provider` and `execution.configFile` in `KAENO_CONFIG`; see [execution backend configuration and safe switching](docs/execution.md). A generic worker can delegate independent tasks to another generic worker, subject to the configured `KAENO_WORK_MAX_DEPTH` and concurrent-work limit. WORK freezes the resolved worker settings when the root work is admitted; later file changes affect only newly admitted work after restart.
 
@@ -98,7 +98,7 @@ sig=$(printf %s "$body" | node -e 'const { readFileSync } = require("node:fs"); 
 curl -X POST localhost:8081/hooks/homelab -H "X-Kaeno-Signature-256: sha256=$sig" -d "$body"
 ```
 
-GitHub is not a webhook source but a channel of its own, configured in `KAENO_GITHUB_CONFIG` and served at `/hooks/github` on the same listener; see [Conversation on GitHub](docs/github.md#conversation-on-github).
+GitHub is not a webhook source but a channel of its own, configured in `KAENO_GITHUB_CONFIG` and served at `/hooks/github` on the same listener. Its secret is set through the owner API (`PUT /v1/webhooks/github`) and kept in `kaeno.sqlite`; see [Conversation on GitHub](docs/github.md#conversation-on-github).
 
 `trust` decides who counts as one of your systems: `"all"` for a source only you send to, or `{ "actors": [...] }` for a source that also relays other people's events. Your systems' events reach and wake the tickets following their thread (`homelab:backups`), labelled as data: they grant nothing and answer no question. Anyone else's never reach a worker. `id` deduplicates redeliveries; `"closes": true` ends every ticket's subscription to the thread after delivering the event. See [who can reach a worker](docs/routing.md#who-can-reach-a-worker).
 
@@ -112,7 +112,7 @@ Native extensions are trusted process code, fixed before the harness opens. Ther
 
 ## Private repository work
 
-The optional [GitHub App extension](docs/github.md) gives all agents installation-wide repository discovery, credential-free sandbox checkout with host-mediated fetch and push, and ready-for-review PRs, and makes GitHub a conversation channel: verified owner mentions request work, review comments steer it, and Kaeno replies in the exact issue or review discussion. Configure `KAENO_GITHUB_CONFIG` with an owner-controlled App/installation file; GitHub tools become worker defaults through host role policy; no GitHub credentials are needed when the extension is disabled. GitHub controls repository access and permissions, with no duplicated per-agent policies. Other platforms can supply independent extensions through the same tool/binding/prompt-section composition.
+The optional [GitHub extension](docs/github.md) acts as a bot user account and gives all agents repository discovery, credential-free sandbox checkout with host-mediated fetch and push, and ready-for-review PRs, and makes GitHub a conversation channel: verified owner mentions request work, review comments steer it, and Kaeno replies in the exact issue or review discussion. Configure `KAENO_GITHUB_CONFIG` with an owner-controlled conversation file and put the bot's token in the `github` and `github-git` [egress endpoints](#egress-endpoints); GitHub tools become worker defaults through host role policy. GitHub's collaborator permissions control repository access, with no duplicated per-agent policies. Other platforms can supply independent extensions through the same tool/binding/prompt-section composition.
 
 ## Data directory
 
@@ -158,7 +158,7 @@ curl -X PUT localhost:8080/v1/egress/zotero -H "authorization: Bearer $KAENO_TOK
 }'
 ```
 
-`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`.
+`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`. The host uses them too: the [GitHub integration](docs/github.md#owner-setup) authenticates through the `github` and `github-git` endpoints.
 
 Every sandbox command gets `KAENO_EGRESS_URL` with a token for its sandbox. A worker calls `$KAENO_EGRESS_URL/zotero/items/top` and the gateway forwards it to `https://api.zotero.org/users/1234567/items/top` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its sandbox. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
 

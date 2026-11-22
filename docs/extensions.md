@@ -83,7 +83,7 @@ There is no separate `tools` inventory. Native `runtime.durable.tools` is author
 
 A skills-only extension may return `{ runtime: { durable }, skills: catalog }` with no native tools or private binder. It does not construct another skill runtime. Selected packages from all sources aggregate into the single shared `kaeno-skills` snapshot binding.
 
-Private binding producers return only `{ version, value }`, or `undefined`. Composition stamps `runtime.durable.name` as owner, validates the payload and invokes that owner's validator. A producer runs once per effective assignment, only if at least one of its contributions was selected. Installing or approving GitHub without selecting a GitHub contribution creates no private installation binding. A binding can never add tools or skills.
+Private binding producers return only `{ version, value }`, or `undefined`. Composition stamps `runtime.durable.name` as owner, validates the payload and invokes that owner's validator. A producer runs once per effective assignment, only if at least one of its contributions was selected. An extension whose contributions are not selected gets no private binding. A binding can never add tools or skills.
 
 The runtime projection can contain native tasks, sections, hooks and wrappers needed to implement the feature. These retain their native durable identities; there is no second plugin framework. `start` runs only after recovery checks and before scheduling resumes. Close aborts services, waits for durable invocations to stop, then disposes resources in reverse order. Extensions must clean up partial initialization if their own start throws before returning cleanup.
 
@@ -99,17 +99,17 @@ Every repository declaration explicitly selects its reader:
 {
   "skillRepositories": [
     {
-      "provider": "github-app-123",
-      "repository": "owner/private",
+      "provider": "github",
+      "repository": "owner/definitions",
       "path": "skills"
     }
   ]
 }
 ```
 
-`ref` defaults to `HEAD`, `path` to the repository root. The CLI installs `githubExtension()` without an App for public definition access only. A configured GitHub integration includes both the anonymous `github` reader and the `github-app-<installationId>` reader, plus its native agent capabilities. All are wired through `extensions: [...githubExtensions, browser]`; there is no separate reader argument or implicit GitHub construction in `loadEnvironment`.
+`ref` defaults to `HEAD`, `path` to the repository root. The CLI installs `githubExtension()` without configuration for public definition access only. A configured GitHub integration includes the same anonymous `github` reader plus its native agent capabilities. All are wired through `extensions: [...githubExtensions, browser]`; there is no separate reader argument or implicit GitHub construction in `loadEnvironment`.
 
-Duplicate names (including unused readers) and unknown providers fail before acquisition, including offline loads. Selection is exact and case-sensitive; installation order and URL matching do not decide authority. Failures and cancellation never fall back to another reader. Public versus App access remains an explicit source choice even when an App is configured.
+Duplicate names (including unused readers) and unknown providers fail before acquisition, including offline loads. Selection is exact and case-sensitive; installation order and URL matching do not decide authority. Failures and cancellation never fall back to another reader.
 
 Repository/ref export keys, complete-load recipes and new provenance include the provider. Reader names identify stable, nonsecret source/authorization namespaces; use a different name when that namespace changes. Credential rotation within one namespace need not invalidate snapshots. Skill source aliases remain repository names; duplicate aliases fail rather than silently changing existing IDs. Provider identity is part of cache and provenance identity.
 
@@ -119,7 +119,7 @@ Repository/ref export keys, complete-load recipes and new provenance include the
 
 Core stores opaque owner/version/value bindings and validates them through installed owners. Saved skill documents, assets, hashes and provenance are immutable snapshots; recovery does not reload producer catalogs or source files. A skills-only producer can disappear while old knowledge remains readable through the installed catalog-free skills runtime. Tools, extensions and binding owners can be removed: saved conversations and work keep running without them, and a call to a removed tool fails with `tool_unavailable`. Saved tasks still need their task definitions, so settle them before removing code that defines tasks.
 
-New policies govern newly composed conversation setups. The router conversation is reconfigured when idle; frozen WORK retains its saved assignments; narrowing the worker-role ceiling can fail saved WORK recovery. This is not a new per-agent historical revocation system. Extension authorization, such as GitHub's installation access, is still checked by its operations.
+New policies govern newly composed conversation setups. The router conversation is reconfigured when idle; frozen WORK retains its saved assignments; narrowing the worker-role ceiling can fail saved WORK recovery. This is not a new per-agent historical revocation system. Extension authorization, such as the GitHub bot account's repository access, is still checked by its operations.
 
 Execution environments and delivery are separate runtime capabilities, not tool/skill bundles. Definition readers are startup capabilities of installed integrations, not agent tools. Explicit execution-provider installation and the Docker/`./docker.json` default are unchanged. See [execution](execution.md) and [GitHub](github.md).
 

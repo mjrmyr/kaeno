@@ -264,12 +264,9 @@ it("deduplicates a real Git export across skill roots and preserves commit, pack
   const { root, directory } = await fixture();
   const { repository, git } = await localGit(root);
   const firstCommit = await git(["rev-parse", "HEAD"]);
-  const fetch = vi.fn<typeof globalThis.fetch>(() =>
-    Promise.resolve(new Response()),
-  );
   const hostPath = vi.fn<() => string>(() => repository);
   const realReader = githubRepositoryReader({
-    host: { repositoryPath: hostPath, fetch },
+    host: { repositoryPath: hostPath },
   });
   const reader: DefinitionReader = {
     name: "github",
@@ -283,7 +280,6 @@ it("deduplicates a real Git export across skill roots and preserves commit, pack
   };
   const first = await withDefinitionSources(options, snapshot);
   expect(reader.read).toHaveBeenCalledTimes(1);
-  expect(fetch).not.toHaveBeenCalled();
   expect(first.primary).toHaveLength(1);
   expect(first.skills).toHaveLength(1);
   const agent = at(first.primary, 0);

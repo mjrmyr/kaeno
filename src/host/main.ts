@@ -20,6 +20,7 @@ import {
 } from "./composition/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
 import { EGRESS_PROMPT, EgressGateway, EndpointStore } from "./egress/index.ts";
+import { WebhookSecretStore } from "./webhooks/index.ts";
 import { parseModelRef } from "./composition/index.ts";
 import { ApiServer } from "../channels/api/index.ts";
 import { loadTelegram } from "../channels/telegram/index.ts";
@@ -56,7 +57,13 @@ const browser = await browserExtension();
 for (const diagnostic of browser.diagnostics) {
   console.error(`mcp: ${diagnostic}`);
 }
-const github = await loadGitHub(process.env.KAENO_GITHUB_CONFIG);
+const endpoints = new EndpointStore(data.kaeno);
+const webhookSecrets = new WebhookSecretStore(data.kaeno);
+const github = await loadGitHub(
+  process.env.KAENO_GITHUB_CONFIG,
+  endpoints,
+  () => webhookSecrets.get("github"),
+);
 const githubExtensions = [github.extension];
 const configuration = await loadEnvironment({
   extensions: [
@@ -117,7 +124,6 @@ const port = z.coerce
   .max(65535)
   .parse(process.env.PORT ?? 8080);
 
-const endpoints = new EndpointStore(data.kaeno);
 const egress = process.env.KAENO_EGRESS_URL
   ? {
       gateway: new EgressGateway(
@@ -281,6 +287,7 @@ try {
       memory: new Memory(memory),
       routines,
       egress: endpoints,
+      webhooks: webhookSecrets,
     }).server,
     port,
   );

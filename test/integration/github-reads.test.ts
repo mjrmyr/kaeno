@@ -1,5 +1,4 @@
 import { DatabaseSync } from "node:sqlite";
-import { generateKeyPairSync } from "node:crypto";
 import { MemoryStorage, type JsonObject } from "@earendil-works/pi-durable";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -11,15 +10,11 @@ import { openKaeno } from "../../src/core/application/index.ts";
 import { expect, it, vi } from "vitest";
 import { ask } from "../mocks/router.ts";
 import {
-  githubBinding,
   githubExtension,
   GITHUB_TOOLS,
   GITHUB_READ_TOOLS,
 } from "../../src/extensions/github/index.ts";
 
-const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
-  .privateKey.export({ format: "pem", type: "pkcs8" })
-  .toString();
 const repo = { id: 34, full_name: "owner/private", default_branch: "main" };
 const sha = "a".repeat(40);
 const ref = { ref: "feature", sha, repo };
@@ -109,15 +104,21 @@ const signedUrl =
 
 function setup(
   handler: (url: URL, init?: RequestInit) => Response | Promise<Response>,
-  assigned: number | null = 12,
+  configured = true,
 ) {
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) =>
     handler(new URL(String(input)), init),
   );
   const { runtime: extension } = githubExtension({
-    appId: "123",
-    installationId: 12,
-    privateKey,
+    endpoints: {
+      get: (name) =>
+        configured && name === "github"
+          ? {
+              upstream: "https://api.github.com",
+              headers: { authorization: "Bearer bot-kaeno-pat-token" },
+            }
+          : undefined,
+    },
     fetch,
   });
   async function call(name: string, args: JsonObject) {
@@ -161,7 +162,6 @@ function setup(
         model: { provider: "faux", modelId: "faux-1" },
         instructions: "Read diagnostics",
         tools: [name],
-        bindings: assigned === null ? [] : [githubBinding(assigned)],
       },
     });
     try {
@@ -180,11 +180,8 @@ function setup(
   return { fetch, extension, call };
 }
 function auth(url: URL, init?: RequestInit) {
-  if (url.pathname.endsWith("access_tokens")) {
-    return Response.json({ token: "installation-secret" });
-  }
   expect(new Headers(init?.headers).get("authorization")).toBe(
-    "Bearer installation-secret",
+    "Bearer bot-kaeno-pat-token",
   );
   expect(init?.redirect).toBe("error");
   if (url.pathname === "/repositories/34") {
@@ -264,15 +261,6 @@ it("reads PR head branch/SHA and paginated checks, annotations, statuses, runs a
   expect(
     await call("github_list_workflow_jobs", { ...args, run: 9 }),
   ).toMatchObject({ items: [job], nextPage: null });
-  expect(
-    fetch.mock.calls.filter(([url]) => String(url).endsWith("access_tokens")),
-  ).toHaveLength(6);
-  const mintCalls = fetch.mock.calls.filter(([url]) =>
-    String(url).endsWith("access_tokens"),
-  );
-  expect(mintCalls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual(
-    Array(6).fill({ repository_ids: [34] }),
-  );
   const runsCall = fetch.mock.calls.find(([url]) =>
     new URL(String(url)).pathname.endsWith("/actions/runs"),
   );
@@ -280,28 +268,23 @@ it("reads PR head branch/SHA and paginated checks, annotations, statuses, runs a
 });
 
 it.each([...GITHUB_READ_TOOLS])(
-  "denies unassigned and mismatched installations before network access: %s",
+  "refuses before network access when the github endpoint is missing: %s",
   async (name) => {
-    for (const assigned of [0, 99]) {
-      const { call, fetch } = setup(
-        () => {
-          throw new Error("must not fetch");
-        },
-        assigned === 0 ? null : assigned,
-      );
-      await expect(
-        call(name, {
-          repository: 34,
-          sha,
-          pullRequest: 23,
-          body: "Reply",
-          checkRun: 7,
-          run: 9,
-          job: 11,
-        }),
-      ).rejects.toThrow(assigned === 0 ? "not assigned" : "installation");
-      expect(fetch).not.toHaveBeenCalled();
-    }
+    const { call, fetch } = setup(() => {
+      throw new Error("must not fetch");
+    }, false);
+    await expect(
+      call(name, {
+        repository: 34,
+        sha,
+        pullRequest: 23,
+        body: "Reply",
+        checkRun: 7,
+        run: 9,
+        job: 11,
+      }),
+    ).rejects.toThrow("github egress endpoint");
+    expect(fetch).not.toHaveBeenCalled();
   },
 );
 
@@ -309,27 +292,23 @@ it.each([403, 404])(
   "does not return API error bodies for denied or absent repositories (%s)",
   async (code) => {
     const { call } = setup(
-      () => new Response("installation-secret private body", { status: code }),
+      () => new Response("bot-kaeno-pat-token private body", { status: code }),
     );
     await expect(
       call("github_get_pull_request", { repository: 34, pullRequest: 23 }),
     ).rejects.toThrow(`HTTP ${code}`);
     await expect(
       call("github_get_pull_request", { repository: 34, pullRequest: 23 }),
-    ).rejects.not.toThrow("installation-secret");
+    ).rejects.not.toThrow("bot-kaeno-pat-token");
   },
 );
 
 it("rejects a mismatched repository before reading its resources", async () => {
-  const { call, fetch } = setup((url) =>
-    url.pathname.endsWith("access_tokens")
-      ? Response.json({ token: "token" })
-      : Response.json({ ...repo, id: 35 }),
-  );
+  const { call, fetch } = setup(() => Response.json({ ...repo, id: 35 }));
   await expect(
     call("github_get_pull_request", { repository: 34, pullRequest: 23 }),
   ).rejects.toThrow("different repository");
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 it("downloads bounded logs without forwarding authorization or exposing signed URLs", async () => {
@@ -341,7 +320,7 @@ it("downloads bounded logs without forwarding authorization or exposing signed U
       });
     }
     if (url.hostname.endsWith(".blob.core.windows.net")) {
-      return new Response("installation-secret\n0123456789");
+      return new Response("bot-kaeno-pat-token\n0123456789");
     }
     return auth(url, init) ?? Response.json({});
   });
@@ -357,12 +336,12 @@ it("downloads bounded logs without forwarding authorization or exposing signed U
     untrusted: true,
   });
   expect(JSON.stringify(result)).not.toContain("sig=secret");
-  expect(fetch.mock.calls[2]?.[1]).toMatchObject({
+  expect(fetch.mock.calls[1]?.[1]).toMatchObject({
     redirect: "manual",
-    headers: { authorization: "Bearer installation-secret" },
+    headers: { authorization: "Bearer bot-kaeno-pat-token" },
   });
-  expect(fetch.mock.calls[3]?.[1]?.headers).toBeUndefined();
-  expect(fetch.mock.calls[3]?.[1]?.redirect).toBe("error");
+  expect(fetch.mock.calls[2]?.[1]?.headers).toBeUndefined();
+  expect(fetch.mock.calls[2]?.[1]?.redirect).toBe("error");
 });
 
 it.each([
@@ -383,7 +362,7 @@ it.each([
   await expect(
     call("github_get_job_logs", { repository: 34, job: 11 }),
   ).rejects.toThrow("unable to retrieve job logs");
-  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it.each([403, 404, 410, 500, 302])(
@@ -401,7 +380,7 @@ it.each([403, 404, 410, 500, 302])(
     await expect(
       call("github_get_job_logs", { repository: 34, job: 11 }),
     ).rejects.toThrow("unable to retrieve job logs");
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(2);
   },
 );
 
@@ -496,7 +475,7 @@ it.each(GITHUB_READ_TOOLS)(
         ? "unable to retrieve job logs"
         : "HTTP 403",
     );
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(2);
   },
 );
 
@@ -505,20 +484,20 @@ it.each(["network", "json"])(
   async (kind) => {
     const { call } = setup(() => {
       if (kind === "network") {
-        throw new Error("installation-secret private response");
+        throw new Error("bot-kaeno-pat-token private response");
       }
-      return new Response("installation-secret private response");
+      return new Response("bot-kaeno-pat-token private response");
     });
     await expect(
       call("github_get_pull_request", { repository: 34, pullRequest: 23 }),
-    ).rejects.not.toThrow("installation-secret");
+    ).rejects.not.toThrow("bot-kaeno-pat-token");
   },
 );
 
 it("does not follow log-storage redirects and sanitizes download failures", async () => {
   const { call, fetch } = setup((url, init) => {
     if (url.hostname.endsWith(".blob.core.windows.net")) {
-      throw new Error(`Redirect refused: ${signedUrl} installation-secret`);
+      throw new Error(`Redirect refused: ${signedUrl} bot-kaeno-pat-token`);
     }
     if (url.pathname.endsWith("/logs")) {
       return new Response(null, {
@@ -531,5 +510,5 @@ it("does not follow log-storage redirects and sanitizes download failures", asyn
   await expect(
     call("github_get_job_logs", { repository: 34, job: 11 }),
   ).rejects.toThrow("unable to retrieve job logs");
-  expect(fetch.mock.calls[3]?.[1]).toMatchObject({ redirect: "error" });
+  expect(fetch.mock.calls[2]?.[1]).toMatchObject({ redirect: "error" });
 });

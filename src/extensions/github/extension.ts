@@ -9,19 +9,19 @@ import {
 import { getOrThrow } from "@earendil-works/pi-durable/env";
 import type { Context } from "@earendil-works/chord";
 import { z } from "zod";
-import { readBinding, type Kaeno } from "../../core/application/index.ts";
+import type { Kaeno } from "../../core/application/index.ts";
 import type {
   AgentExtension,
   InstalledExtension,
 } from "../contributions/index.ts";
 import { githubRepositoryReader } from "./definitions.ts";
+import { GITHUB_EXTENSION, githubPrompt } from "./access.ts";
 import {
-  GITHUB_EXTENSION,
-  githubPrompt,
-  githubBinding,
-  readGitHubInstallation,
-} from "./access.ts";
-import { GitHubClient, type GitHubRepository } from "./client.ts";
+  GitHubClient,
+  githubEndpoint,
+  type GitHubEndpoints,
+  type GitHubRepository,
+} from "./client.ts";
 import { githubReadTools, GITHUB_READ_TOOLS } from "./read-tools.ts";
 import { HostGit, type RepositoryTransport } from "./git.ts";
 import {
@@ -64,9 +64,7 @@ const Branches = defineDoc<{ owners: Record<string, BranchOwner> }>({
 });
 
 export interface GitHubExtensionOptions {
-  appId: string;
-  privateKey: string;
-  installationId: number;
+  endpoints: GitHubEndpoints;
   fetch?: typeof globalThis.fetch;
   transport?: RepositoryTransport;
 }
@@ -86,12 +84,8 @@ export function githubExtension(
   if (!options) {
     return { definitionReaders: [publicReader] };
   }
-  const installationId = z
-    .number()
-    .int()
-    .positive()
-    .parse(options.installationId);
   const client = new GitHubClient(options);
+  const endpoints = options.endpoints;
   const transport = options.transport ?? new HostGit();
   let followThread: Kaeno["followThread"] | undefined;
   let ticketOf: Kaeno["ticketOf"] | undefined;
@@ -119,7 +113,6 @@ export function githubExtension(
     return (await router?.ticket(current.ticket, context))?.status === "ended";
   }
   async function adoptable(
-    token: string,
     repository: GitHubRepository,
     owner: BranchOwner,
     branch: string,
@@ -133,7 +126,6 @@ export function githubExtension(
         ? await router?.ticket(owner.ticket, context)
         : undefined;
     const pull = await client.lookupWorkPull(
-      token,
       repository,
       branch,
       context.abortSignal,
@@ -154,7 +146,6 @@ export function githubExtension(
   }
   async function claimBranch(
     api: ToolExecutionApi,
-    token: string,
     repository: GitHubRepository,
     branch: string,
     context: Context,
@@ -171,7 +162,7 @@ export function githubExtension(
     if (!(await claimable(current, context))) {
       throw new Error("GitHub: branch belongs to another ticket");
     }
-    const thread = await adoptable(token, repository, owner, branch, context);
+    const thread = await adoptable(repository, owner, branch, context);
     await api.commit(async (tx) => {
       const doc = await tx.doc(Branches);
       const stored = doc.owners[key];
@@ -184,20 +175,6 @@ export function githubExtension(
       }
     }, context);
   }
-  async function tokenFor(
-    api: ToolExecutionApi,
-    context: Context,
-    repositoryId?: number,
-  ): Promise<string> {
-    const assigned = readGitHubInstallation(
-      await readBinding(api, api.conversationId, GITHUB_EXTENSION, context),
-    );
-    if (assigned !== installationId) {
-      throw new Error("GitHub: this installation is not assigned");
-    }
-    return client.token(installationId, repositoryId, context.abortSignal);
-  }
-
   async function target(
     api: ToolExecutionApi,
     repositoryId: number,
@@ -207,18 +184,17 @@ export function githubExtension(
     if (!env) {
       throw new Error("GitHub tools require a worker execution environment");
     }
-    const token = await tokenFor(api, context, repositoryId);
     const repository = await client.repository(
-      token,
       repositoryId,
       context.abortSignal,
     );
+    const git = githubEndpoint(endpoints, "github-git");
     const root = getOrThrow(await env.absolutePath(".kaeno-github", context));
     return {
       env,
-      token,
+      git,
       repository,
-      remote: `https://github.com/${repository.full_name}.git`,
+      remote: `${git.upstream.replace(/\/+$/, "")}/${repository.full_name}.git`,
       path: `${root}/${repositoryId}`,
     };
   }
@@ -226,13 +202,12 @@ export function githubExtension(
   const list = defineTool({
     name: "github_list_repositories",
     description:
-      "Discover GitHub repositories currently accessible through your assigned GitHub App installation. Does not grant access.",
+      "Discover GitHub repositories the bot account can currently access. Does not grant access.",
     parameters: Type.Object({}),
     replay: "safe",
     executionMode: "sequential",
-    execute: async (_args, api, context) => {
-      const token = await tokenFor(api, context);
-      return text(await client.repositories(token, context.abortSignal));
+    execute: async (_args, _api, context) => {
+      return text(await client.repositories(context.abortSignal));
     },
   });
   const checkout = defineTool({
@@ -246,7 +221,7 @@ export function githubExtension(
     replay: "safe",
     executionMode: "sequential",
     execute: async (args, api, context) => {
-      const { env, token, repository, remote, path } = await target(
+      const { env, git, repository, remote, path } = await target(
         api,
         args.repository,
         context,
@@ -257,7 +232,7 @@ export function githubExtension(
       const fetched = await transport.fetch(
         remote,
         [branch],
-        token,
+        git,
         context.abortSignal,
       );
       const existing = getOrThrow(await env.exists(path, context));
@@ -301,7 +276,7 @@ export function githubExtension(
     replay: "safe",
     executionMode: "sequential",
     execute: async (args, api, context) => {
-      const { env, token, repository, remote, path } = await target(
+      const { env, git, repository, remote, path } = await target(
         api,
         args.repository,
         context,
@@ -315,7 +290,7 @@ export function githubExtension(
       const fetched = await transport.fetch(
         remote,
         branches,
-        token,
+        git,
         context.abortSignal,
       );
       await importBranches(env, path, fetched.bundle, context);
@@ -342,7 +317,7 @@ export function githubExtension(
     replay: "safe",
     executionMode: "sequential",
     execute: async (args, api, context) => {
-      const { env, token, repository, remote, path } = await target(
+      const { env, git, repository, remote, path } = await target(
         api,
         args.repository,
         context,
@@ -351,14 +326,14 @@ export function githubExtension(
         throw new Error("GitHub: check out this repository before pushing");
       }
       const branch = branchSchema.parse(args.branch);
-      await claimBranch(api, token, repository, branch, context);
+      await claimBranch(api, repository, branch, context);
       const { sha, bundle } = await exportBranch(env, path, branch, context);
       await transport.push(
         remote,
         branch,
         bundle,
         sha,
-        token,
+        git,
         context.abortSignal,
       );
       await workspaceGit(
@@ -388,9 +363,7 @@ export function githubExtension(
       if (!subscribe) {
         throw new Error("GitHub: integration has not started");
       }
-      const token = await tokenFor(api, context, args.repository);
       const repository = await client.repository(
-        token,
         args.repository,
         context.abortSignal,
       );
@@ -401,7 +374,6 @@ export function githubExtension(
         throw new Error("GitHub: push the branch before opening its PR");
       }
       const pull = await client.workPull(
-        token,
         repository,
         branch,
         branchSchema.parse(args.base ?? repository.default_branch),
@@ -426,20 +398,7 @@ export function githubExtension(
     },
   });
   return {
-    definitionReaders: [
-      publicReader,
-      {
-        name: `github-app-${installationId}`,
-        ...githubRepositoryReader({
-          app: {
-            appId: options.appId,
-            privateKey: options.privateKey,
-            installationId,
-          },
-          host: { fetch: options.fetch },
-        }),
-      },
-    ],
+    definitionReaders: [publicReader],
     runtime: {
       durable: defineExtension({
         name: GITHUB_EXTENSION,
@@ -449,23 +408,11 @@ export function githubExtension(
           fetchBranches,
           push,
           pullRequest,
-          ...githubReadTools(client, tokenFor),
+          ...githubReadTools(client),
         ],
         sections: [
-          section(
-            "github",
-            async ({ conversationId, read, agent }, context) => {
-              const tools = agent.tools.map((tool) => tool.name);
-              const assigned = readGitHubInstallation(
-                await readBinding(
-                  read,
-                  conversationId,
-                  GITHUB_EXTENSION,
-                  context,
-                ),
-              );
-              return githubPrompt(tools, assigned === installationId);
-            },
+          section("github", async ({ agent }) =>
+            githubPrompt(agent.tools.map((tool) => tool.name)),
           ),
         ],
       }),
@@ -480,17 +427,6 @@ export function githubExtension(
         };
       },
       readOnlyTools: ["github_list_repositories", ...GITHUB_READ_TOOLS],
-      validateBinding: (binding) => {
-        if (readGitHubInstallation(binding) !== installationId) {
-          throw new Error(
-            "GitHub: saved installation does not match the configured installation",
-          );
-        }
-      },
-    },
-    bind: () => {
-      const { version, value } = githubBinding(installationId);
-      return { version, value };
     },
   };
 }

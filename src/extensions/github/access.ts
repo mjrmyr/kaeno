@@ -1,6 +1,3 @@
-import { z } from "zod";
-import type { Binding } from "../../core/application/index.ts";
-
 import { GITHUB_READ_TOOLS } from "./read-tools.ts";
 
 export const GITHUB_EXTENSION = "kaeno-github";
@@ -13,43 +10,13 @@ export const GITHUB_TOOLS = [
   ...GITHUB_READ_TOOLS,
 ] as const;
 
-const installationSchema = z
-  .object({ installationId: z.number().int().positive() })
-  .strict();
-
-export function githubBinding(installationId: number): Binding {
-  return {
-    owner: GITHUB_EXTENSION,
-    version: 2,
-    value: installationSchema.parse({ installationId }),
-  };
-}
-
-export function readGitHubInstallation(
-  binding: Binding | undefined,
-): number | undefined {
-  if (!binding) {
-    return undefined;
-  }
-  if (binding.owner !== GITHUB_EXTENSION || binding.version !== 2) {
-    throw new Error("GitHub: unsupported binding");
-  }
-  return installationSchema.parse(binding.value).installationId;
-}
-
-export function githubPrompt(
-  tools: readonly string[],
-  assigned: boolean,
-): string | undefined {
+export function githubPrompt(tools: readonly string[]): string | undefined {
   const selected = GITHUB_TOOLS.filter((tool) => tools.includes(tool));
   if (selected.length === 0) {
     return undefined;
   }
-  if (!assigned) {
-    return "GitHub tools are selected, but no installation is assigned. Ask the owner to configure access.";
-  }
   const lines = [
-    "GitHub installation access is assigned. GitHub controls accessible repositories and permissions.",
+    "GitHub tools act as the bot account. GitHub controls which repositories it can reach and with which permissions.",
   ];
   if (selected.includes("github_list_repositories")) {
     lines.push(

@@ -1,10 +1,15 @@
-import { generateKeyPairSync } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { GitHubClient, githubConversationTransport } from "./index.ts";
 
-const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
-  .privateKey.export({ format: "pem", type: "pkcs8" })
-  .toString();
+const endpoints = {
+  get: (name: string) =>
+    name === "github"
+      ? {
+          upstream: "https://api.github.com/",
+          headers: { authorization: "Bearer host-token" },
+        }
+      : undefined,
+};
 const repository = {
   id: 34,
   full_name: "owner/private",
@@ -28,7 +33,7 @@ function setup(handler: (url: URL, init?: RequestInit) => Response) {
     return handler(new URL(String(input)), init);
   });
   return {
-    client: new GitHubClient({ appId: "123", privateKey, fetch }),
+    client: new GitHubClient({ endpoints, fetch }),
     fetch,
   };
 }
@@ -42,7 +47,6 @@ it("creates ready-for-review PRs, never drafts", async () => {
   });
   expect(
     await client.workPull(
-      "host-token",
       repository,
       "kaeno/work",
       "main",
@@ -64,7 +68,6 @@ it("reuses a ready PR without creating another or changing its review state", as
   const { client, fetch } = setup(() => Response.json([pull]));
   expect(
     await client.workPull(
-      "host-token",
       repository,
       "kaeno/work",
       "main",
@@ -94,18 +97,10 @@ it("converts an existing draft to ready and converges after a lost mutation resp
     return Response.json([{ ...pull, draft }]);
   });
   await expect(
-    client.workPull(
-      "host-token",
-      repository,
-      "kaeno/work",
-      "main",
-      "Changes",
-      "Tested",
-    ),
+    client.workPull(repository, "kaeno/work", "main", "Changes", "Tested"),
   ).rejects.toThrow("request failed");
   expect(
     await client.workPull(
-      "host-token",
       repository,
       "kaeno/work",
       "main",
@@ -131,7 +126,6 @@ it("marks an existing draft ready without creating another PR", async () => {
   );
   expect(
     await client.workPull(
-      "host-token",
       repository,
       "kaeno/work",
       "main",
@@ -153,14 +147,7 @@ it("checks conversion succeeded rather than claiming a failed mutation made the 
       : Response.json([{ ...pull, draft: true }]),
   );
   await expect(
-    client.workPull(
-      "host-token",
-      repository,
-      "kaeno/work",
-      "main",
-      "Changes",
-      "Tested",
-    ),
+    client.workPull(repository, "kaeno/work", "main", "Changes", "Tested"),
   ).rejects.toThrow();
 });
 
@@ -171,14 +158,7 @@ it.each([{ state: "closed" }, { base: { ref: "other" } }])(
       Response.json([{ ...pull, ...change }]),
     );
     await expect(
-      client.workPull(
-        "host-token",
-        repository,
-        "kaeno/work",
-        "main",
-        "Changes",
-        "Tested",
-      ),
+      client.workPull(repository, "kaeno/work", "main", "Changes", "Tested"),
     ).rejects.toThrow("closed or has a different base");
     expect(fetch).toHaveBeenCalledTimes(1);
   },
@@ -202,7 +182,6 @@ it("conversation reconciliation ignores outsider marker copies and never recreat
   });
   await expect(
     client.conversationComment(
-      "host-token",
       repository,
       { repositoryId: 34, kind: "issue-comment", issue: 12 },
       "hello",
@@ -249,7 +228,6 @@ it("reconciles a bot-authored inline reply only in the verified root discussion"
   });
   expect(
     await client.conversationComment(
-      "host-token",
       repository,
       {
         repositoryId: 34,
@@ -297,7 +275,6 @@ it("posts new inline replies through the root reply endpoint and refuses nested 
     rootCommentId: 5,
   } as const;
   await client.conversationComment(
-    "host-token",
     repository,
     target,
     "hello",
@@ -313,7 +290,6 @@ it("posts new inline replies through the root reply endpoint and refuses nested 
   nested = true;
   await expect(
     client.conversationComment(
-      "host-token",
       repository,
       target,
       "hello",
@@ -337,13 +313,13 @@ it("revalidates numeric repository access after rename and revocation, and recon
   }[] = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const url = new URL(String(input));
-    if (url.pathname === "/app/installations/10/access_tokens") {
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      "Bearer host-token",
+    );
+    if (url.pathname === "/repositories/34") {
       return revoked
         ? new Response("denied", { status: 403 })
-        : Response.json({ token: "host-token" });
-    }
-    if (url.pathname === "/repositories/34") {
-      return Response.json({ ...repository, full_name: name });
+        : Response.json({ ...repository, full_name: name });
     }
     expect(url.pathname.startsWith(`/repos/${name}/`)).toBe(true);
     if (url.pathname.endsWith("/comments")) {
@@ -361,9 +337,7 @@ it("revalidates numeric repository access after rename and revocation, and recon
     return Response.json({ number: 12 });
   });
   const transport = githubConversationTransport({
-    client: new GitHubClient({ appId: "123", privateKey, fetch }),
-    installationId: 10,
-    repositoryIds: [34],
+    client: new GitHubClient({ endpoints, fetch }),
     botId: 42,
   });
   const beforeCreate = vi.fn<() => Promise<void>>(async () => {});
@@ -394,9 +368,16 @@ it("revalidates numeric repository access after rename and revocation, and recon
   expect(fetch.mock.calls).toHaveLength(before + 1);
   expect(comments).toHaveLength(1);
   expect(beforeCreate).toHaveBeenCalledOnce();
-  expect(
-    fetch.mock.calls
-      .filter(([url]) => String(url).endsWith("/access_tokens"))
-      .map(([, init]) => JSON.parse(String(init?.body))),
-  ).toEqual(Array.from({ length: 4 }, () => ({ repository_ids: [34] })));
+});
+
+it("refuses to call GitHub until the owner configures the github endpoint", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const client = new GitHubClient({
+    endpoints: { get: () => undefined },
+    fetch,
+  });
+  await expect(client.repository(34)).rejects.toThrow(
+    "has not configured the github egress endpoint",
+  );
+  expect(fetch).not.toHaveBeenCalled();
 });

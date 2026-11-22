@@ -9,7 +9,6 @@ import {
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { RepositoryReader } from "../definitions/index.ts";
-import { GitHubClient } from "./client.ts";
 
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 64 * 1024 * 1024;
@@ -18,10 +17,8 @@ const MAX_FILES = 10_000;
 const COMMIT = /^[a-f0-9]{40}$/;
 
 export interface GitHubRepositoryReaderOptions {
-  app?: { appId: string; installationId: number; privateKey: string };
   host?: {
     repositoryPath?: (repository: string) => string;
-    fetch?: typeof globalThis.fetch;
   };
 }
 
@@ -61,11 +58,7 @@ function validate(repository: string, ref: string): void {
   }
 }
 
-function environment(
-  directory: string,
-  local: boolean,
-  token: string,
-): NodeJS.ProcessEnv {
+function environment(directory: string, local: boolean): NodeJS.ProcessEnv {
   const settings: [string, string][] = [
     ["core.hooksPath", "/dev/null"],
     ["core.attributesFile", "/dev/null"],
@@ -80,12 +73,6 @@ function environment(
     ["core.protectNTFS", "true"],
     ["core.protectHFS", "true"],
   ];
-  if (token) {
-    settings.push([
-      "http.https://github.com/.extraheader",
-      `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
-    ]);
-  }
   const result: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
     HOME: directory,
@@ -126,7 +113,6 @@ async function git(
   args: readonly string[],
   options: {
     local: boolean;
-    token?: string;
     signal?: AbortSignal;
     maxBytes?: number;
     monitor?: boolean;
@@ -139,7 +125,7 @@ async function git(
       "git",
       ["-C", directory, `--git-dir=${directory}`, ...args],
       {
-        env: environment(directory, options.local, options.token ?? ""),
+        env: environment(directory, options.local),
         stdio: [options.input ? "pipe" : "ignore", "pipe", "pipe"],
         detached: process.platform !== "win32",
       },
@@ -371,31 +357,9 @@ export function githubRepositoryReader(
           return git(directory ?? "", args, { local, signal, maxBytes });
         }
         await run(["init", "--bare", "--quiet", "--template="]);
-        let token = "";
-        if (options.app) {
-          if (
-            !Number.isSafeInteger(options.app.installationId) ||
-            options.app.installationId <= 0
-          ) {
-            throw new ReadFailure("Invalid GitHub App installation ID");
-          }
-          const client = new GitHubClient({
-            ...options.app,
-            fetch: options.host?.fetch,
-          });
-          token = await client.token(
-            options.app.installationId,
-            undefined,
-            signal,
-          );
-          if (token.length > 4096 || /\p{Cc}/u.test(token)) {
-            throw new ReadFailure("Invalid GitHub App credential response");
-          }
-        }
         function network(args: readonly string[]): Promise<Buffer> {
           return git(directory ?? "", args, {
             local,
-            token,
             signal,
             monitor: true,
           });
@@ -430,7 +394,6 @@ export function githubRepositoryReader(
           remote,
           ref,
         ]);
-        token = "";
         if ((await diskBytes(directory)) > MAX_GIT_BYTES) {
           throw new ReadFailure("GitHub Git staging exceeds the 256 MiB limit");
         }
@@ -490,7 +453,7 @@ export function githubRepositoryReader(
           throw error;
         }
         throw new ReadFailure(
-          "GitHub repository read failed; check host storage, App credentials, and repository access",
+          "GitHub repository read failed; check host storage and repository access",
         );
       } finally {
         if (directory) {
