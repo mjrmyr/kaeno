@@ -338,7 +338,6 @@ it("revalidates numeric repository access after rename and revocation, and recon
   });
   const transport = githubConversationTransport({
     client: new GitHubClient({ endpoints, fetch }),
-    repositoryIds: [34],
     botId: 42,
   });
   const beforeCreate = vi.fn<() => Promise<void>>(async () => {});

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rejectWebhook, type WebhookAdapter } from "../webhooks/index.ts";
+import type { WebhookAdapter } from "../webhooks/index.ts";
 import { githubAdapter } from "./events.ts";
 import { githubTargetSchema, type GitHubTarget } from "./ports.ts";
 
@@ -47,17 +47,15 @@ export const githubContextSchema = z.object({
   workflow: workflow.optional(),
 });
 export interface GitHubIdentityConfiguration {
-  repositoryIds: readonly number[];
   ownerId: number;
   botId: number;
   botLogin: string;
 }
 export function githubConversationAdapter(
-  secret: string,
+  secret: () => string | undefined,
   config: GitHubIdentityConfiguration,
 ): WebhookAdapter {
   const described = githubAdapter(secret);
-  const allowed = new Set(config.repositoryIds);
   const mention = new RegExp(
     `(^|[^A-Za-z0-9_-])@${config.botLogin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`,
     "i",
@@ -106,9 +104,6 @@ export function githubConversationAdapter(
             .optional(),
         })
         .parse(raw);
-      if (!allowed.has(payload.repository.id)) {
-        rejectWebhook("GitHub repository is not allowed");
-      }
       const kind = String(headers["x-github-event"]);
       if (kind === "workflow_run") {
         const parsed = z.object({ workflow_run: workflow }).safeParse(raw);

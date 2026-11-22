@@ -195,7 +195,6 @@ it("supports explicitly granted GitHub discovery for router, generic root and ch
 it("configures GitHub through role policy without agent profiles", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-github-config-"));
   try {
-    await writeFile(join(directory, "hook.secret"), "s".repeat(32));
     const path = join(directory, "github.json");
     await writeFile(
       path,
@@ -203,8 +202,6 @@ it("configures GitHub through role policy without agent profiles", async () => {
         ownerId: 7,
         botId: 42,
         botLogin: "bot-kaeno",
-        repositoryIds: [34],
-        webhookSecretFile: "hook.secret",
         port: 8080,
       }),
     );

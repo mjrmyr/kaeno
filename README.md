@@ -98,7 +98,7 @@ sig=$(printf %s "$body" | node -e 'const { readFileSync } = require("node:fs"); 
 curl -X POST localhost:8081/hooks/homelab -H "X-Kaeno-Signature-256: sha256=$sig" -d "$body"
 ```
 
-GitHub is not a webhook source but a channel of its own, configured in `KAENO_GITHUB_CONFIG` and served at `/hooks/github` on the same listener; see [Conversation on GitHub](docs/github.md#conversation-on-github).
+GitHub is not a webhook source but a channel of its own, configured in `KAENO_GITHUB_CONFIG` and served at `/hooks/github` on the same listener. Its secret is set through the owner API (`PUT /v1/webhooks/github`) and kept in `kaeno.sqlite`; see [Conversation on GitHub](docs/github.md#conversation-on-github).
 
 `trust` decides who counts as one of your systems: `"all"` for a source only you send to, or `{ "actors": [...] }` for a source that also relays other people's events. Your systems' events reach and wake the tickets following their thread (`homelab:backups`), labelled as data: they grant nothing and answer no question. Anyone else's never reach a worker. `id` deduplicates redeliveries; `"closes": true` ends every ticket's subscription to the thread after delivering the event. See [who can reach a worker](docs/routing.md#who-can-reach-a-worker).
 

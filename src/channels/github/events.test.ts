@@ -14,7 +14,7 @@ const pull = {
 
 function read(kind: string, payload: object) {
   const body = Buffer.from(JSON.stringify(payload));
-  return githubAdapter(SECRET).read(
+  return githubAdapter(() => SECRET).read(
     {
       "x-github-event": kind,
       "x-github-delivery": "d1",

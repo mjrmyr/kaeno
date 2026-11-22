@@ -29,13 +29,11 @@ The host's GitHub tools and the conversation channel authenticate through these 
   "ownerId": 123456,
   "botId": 987654,
   "botLogin": "bot-kaeno",
-  "repositoryIds": [1410825200],
-  "webhookSecretFile": "github-webhook.secret",
   "port": 8080
 }
 ```
 
-`webhookSecretFile` resolves relative to this configuration file. See [Conversation on GitHub](#conversation-on-github) for the fields.
+It holds no secrets. See [Conversation on GitHub](#conversation-on-github) for the fields.
 
 GitHub is the source of truth for accessible repositories and permissions. There are no local permission lists or per-agent repository policies. Root and nested generic workers act as the same bot account. GitHub tools are worker defaults when configured; Kaeno itself remains a router without execution tools. Embedders may narrow worker-role defaults and availability for discovery/checkout-only use.
 
@@ -179,9 +177,19 @@ Without GitHub configuration, install `githubExtension()` (no arguments) in the 
 
 GitHub is a channel like Telegram: the owner requests work in an issue or pull request, steers it in a review, and hears back in the exact discussion. Workers have no GitHub comment tool; they report to the router, which replies on GitHub.
 
-1. In each repository's **Settings → Webhooks**, add a webhook with payload URL `https://<public host>/hooks/github`, content type `application/json`, and a secret of at least 32 characters (`openssl rand -hex 32`) stored in `webhookSecretFile`. Use the same secret for every repository. The listener must be reachable from GitHub, for example through Tailscale Funnel.
+1. Generate a webhook secret of at least 32 characters and give it to Kaeno through the owner API. Kaeno keeps it in `kaeno.sqlite`; `GET /v1/webhooks` lists configured sources without their secrets, and `DELETE /v1/webhooks/github` removes it. Until it is set, GitHub deliveries are rejected.
+
+   ```sh
+   GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 32)
+   curl -sS -X PUT "$KAENO_URL/v1/webhooks/github" \
+     -H "authorization: Bearer $KAENO_TOKEN" \
+     -d "{\"secret\":\"$GITHUB_WEBHOOK_SECRET\"}"
+   ```
+
+   In each repository's **Settings → Webhooks**, add a webhook with payload URL `https://<public host>/hooks/github`, content type `application/json`, and that secret. Use the same secret for every repository. The listener must be reachable from GitHub, for example through Tailscale Funnel.
+
 2. Choose **Let me select individual events** and select **Issues**, **Issue comments**, **Pull requests**, **Pull request reviews**, **Pull request review comments** and **Workflow runs**.
-3. Fill in `KAENO_GITHUB_CONFIG` (see [owner setup](#owner-setup)). `ownerId` is the owner's numeric GitHub user ID and `botId` the bot account's numeric user ID (`https://api.github.com/users/<login>`); `botLogin` is the name the owner mentions. `repositoryIds` lists the repositories Kaeno converses in.
+3. Fill in `KAENO_GITHUB_CONFIG` (see [owner setup](#owner-setup)). `ownerId` is the owner's numeric GitHub user ID and `botId` the bot account's numeric user ID (`https://api.github.com/users/<login>`); `botLogin` is the name the owner mentions.
 
 GitHub delivers to `POST /hooks/github` on `port`. Kaeno serves it on the same listener as `KAENO_WEBHOOKS_CONFIG`, so when both are set their ports must match; the name `github` is reserved there.
 
@@ -196,7 +204,7 @@ Kaeno checks GitHub's `X-Hub-Signature-256` signature and uses `X-GitHub-Deliver
 
 Anything else, including GitHub's `ping`, is acknowledged and ignored.
 
-**Identity.** Authority comes from signed numeric IDs, never logins or prose. Events from repositories outside `repositoryIds` are rejected. The owner's sender and content author must both be the owner's user ID; for a push, the pusher is the author. An owner comment, review or new issue/PR that mentions `@<botLogin>` is an owner request; any owner comment, or owner push, on a thread a ticket follows steers that ticket without a mention. Other owner activity and every other account stay `authority: none` and reach the router as candidates, which it ignores unless a preference asks for them. Completed workflow runs associated with a followed PR wake its tickets as system events; CI for threads nobody follows is dropped. Events by `botId` are echoes and are ignored. Edits and deletions are ignored, so a late edit never replays as a new command.
+**Identity.** Authority comes from signed numeric IDs, never logins or prose. Only repositories with the webhook deliver events, and each delivery must carry the secret's signature. The owner's sender and content author must both be the owner's user ID; for a push, the pusher is the author. An owner comment, review or new issue/PR that mentions `@<botLogin>` is an owner request; any owner comment, or owner push, on a thread a ticket follows steers that ticket without a mention. Other owner activity and every other account stay `authority: none` and reach the router as candidates, which it ignores unless a preference asks for them. Completed workflow runs associated with a followed PR wake its tickets as system events; CI for threads nobody follows is dropped. Events by `botId` are echoes and are ignored. Edits and deletions are ignored, so a late edit never replays as a new command.
 
 **Following.** `github_pull_request` returns the pull request's `thread` and follows it for the worker's ticket. Remote writes and SQLite are not one transaction: an event arriving before that subscription commits can still reach the router instead. `follow_thread` is still available for other dependencies, and `unsubscribe_thread` opts out. After someone else pushes to the branch, the worker calls `github_fetch`, integrates `origin/<branch>` and pushes again. The webhook never mutates the worker's workspace.
 

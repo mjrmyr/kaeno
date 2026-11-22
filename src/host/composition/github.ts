@@ -6,6 +6,7 @@ import type { GitHubEndpoints } from "../../extensions/github/index.ts";
 export async function loadGitHub(
   path: string | undefined,
   endpoints: GitHubEndpoints,
+  secret: () => string | undefined,
 ): Promise<{
   extension: InstalledExtension;
   channel?: KaenoChannel;
@@ -18,7 +19,7 @@ export async function loadGitHub(
   }
   const extension = await loadGitHubConfiguration(path, endpoints);
   const { githubChannel } = await import("../../channels/github/index.ts");
-  const channel = githubChannel(extension.conversation);
+  const channel = githubChannel({ ...extension.conversation, secret });
   return {
     extension,
     channel,

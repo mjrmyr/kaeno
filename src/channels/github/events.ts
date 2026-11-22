@@ -244,10 +244,16 @@ const DESCRIBERS = new Map([
   ["workflow_run", describeWorkflow],
 ]);
 
-export function githubAdapter(secret: string): WebhookAdapter {
+export function githubAdapter(
+  secret: () => string | undefined,
+): WebhookAdapter {
   return {
     read(headers, body) {
-      if (!signed(headers["x-hub-signature-256"], secret, body)) {
+      const key = secret();
+      if (!key) {
+        rejectWebhook("GitHub webhook secret is not configured");
+      }
+      if (!signed(headers["x-hub-signature-256"], key, body)) {
         rejectWebhook("Invalid signature");
       }
       const id = z

@@ -3,7 +3,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { z } from "zod";
 import { recall, type Kaeno } from "../../core/application/index.ts";
-import type { EgressAccess, MemoryAccess, RoutineAccess } from "./ports.ts";
+import type {
+  EgressAccess,
+  MemoryAccess,
+  RoutineAccess,
+  WebhookSecretAccess,
+} from "./ports.ts";
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
@@ -30,9 +35,10 @@ export class ApiServer {
       memory?: MemoryAccess;
       routines?: RoutineAccess;
       egress?: EgressAccess;
+      webhooks?: WebhookSecretAccess;
     } = {},
   ) {
-    const { memory, routines, egress } = features;
+    const { memory, routines, egress, webhooks } = features;
     const expected = digest(`Bearer ${token}`);
     this.server = createServer(async (req, res) => {
       function json(status: number, value: unknown) {
@@ -158,6 +164,29 @@ export class ApiServer {
             return json(200, {
               name: endpoint[1],
               removed: egress.remove(endpoint[1]),
+            });
+          }
+          return json(404, { error: "Not found" });
+        }
+
+        if (
+          webhooks &&
+          req.method === "GET" &&
+          url.pathname === "/v1/webhooks"
+        ) {
+          return json(200, webhooks.describe());
+        }
+        const hook = webhooks
+          ? /^\/v1\/webhooks\/([a-z0-9-]{1,40})$/.exec(url.pathname)
+          : null;
+        if (webhooks && hook) {
+          if (req.method === "PUT") {
+            return json(200, webhooks.put(hook[1], await readJson(req)));
+          }
+          if (req.method === "DELETE") {
+            return json(200, {
+              source: hook[1],
+              removed: webhooks.remove(hook[1]),
             });
           }
           return json(404, { error: "Not found" });

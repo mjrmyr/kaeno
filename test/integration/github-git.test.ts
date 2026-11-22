@@ -139,11 +139,10 @@ async function fixture() {
   });
   const secret = "github-publication-test-secret-long-enough";
   const channel = githubChannel({
-    repositoryIds: [34],
     ownerId: 7,
     botId: 42,
     botLogin: "bot-kaeno",
-    secret,
+    secret: () => secret,
     transport: {
       send: async () => ({ externalId: "ack", url: "https://github.com/ack" }),
     },

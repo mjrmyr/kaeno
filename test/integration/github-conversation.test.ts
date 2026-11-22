@@ -30,7 +30,6 @@ import { WebhookServer } from "../../src/channels/webhooks/index.ts";
 
 const secret = "a-secret-with-at-least-thirty-two-characters";
 const config = {
-  repositoryIds: [34, 35],
   ownerId: 7,
   botId: 42,
   botLogin: "kaeno[bot]",
@@ -126,7 +125,7 @@ const noSend: GitHubConversationTransport = {
 };
 
 it("requires signed numeric sender/content author, repository scope and bot identity", () => {
-  const adapter = githubConversationAdapter(secret, config);
+  const adapter = githubConversationAdapter(() => secret, config);
   const spoof = payload("@kaeno[bot] please", { ...user, id: 99 }, user);
   expect(decode(adapter, spoof)?.context).toMatchObject({
     owner: false,
@@ -146,12 +145,6 @@ it("requires signed numeric sender/content author, repository scope and bot iden
       payload("echo", { id: 42, login: "renamed-bot", type: "Bot" }),
     ),
   ).toBeNull();
-  expect(() =>
-    decode(adapter, {
-      ...payload("hello"),
-      repository: { id: 999, full_name: "other/repo" },
-    }),
-  ).toThrow("not allowed");
   expect(() => adapter.read({}, Buffer.from("{}"))).toThrow("signature");
   for (const action of ["edited", "deleted"]) {
     expect(
@@ -203,7 +196,11 @@ it("requires signed numeric sender/content author, repository scope and bot iden
 });
 
 it("keeps unrelated owner activity observational; stores complete body for bounded exact recall and routes addressed input", async () => {
-  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const channel = githubChannel({
+    ...config,
+    secret: () => secret,
+    transport: noSend,
+  });
   const core = await open(channel);
   try {
     const observed = await ingest(
@@ -242,7 +239,11 @@ it("keeps unrelated owner activity observational; stores complete body for bound
 });
 
 it("keeps an overheard GitHub source's owner requests addressed and outsider activity overheard", async () => {
-  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const channel = githubChannel({
+    ...config,
+    secret: () => secret,
+    transport: noSend,
+  });
   const core = await open(channel, new MemoryStorage(), {
     github: "overheard",
   });
@@ -274,7 +275,11 @@ it("keeps an overheard GitHub source's owner requests addressed and outsider act
 });
 
 it("resolves nested inline review comments to their signed root and pins repository aliases through rename/reuse", async () => {
-  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const channel = githubChannel({
+    ...config,
+    secret: () => secret,
+    transport: noSend,
+  });
   const core = await open(channel);
   try {
     const original = payload("@kaeno[bot] change here");
@@ -356,7 +361,11 @@ it("retries a failure before creation, then durably reconciles response loss aft
     }),
   };
   try {
-    let channel = githubChannel({ ...config, secret, transport: { send } });
+    let channel = githubChannel({
+      ...config,
+      secret: () => secret,
+      transport: { send },
+    });
     let core = await open(channel, await openNodeSqliteStorage(path));
     await expect(
       channel.delivery.send(route, "Reply", "thread", "stable-id"),
@@ -365,7 +374,11 @@ it("retries a failure before creation, then durably reconciles response loss aft
       channel.delivery.send(route, "Reply", "thread", "stable-id"),
     ).rejects.toThrow("response lost");
     await core.close();
-    channel = githubChannel({ ...config, secret, transport: { send } });
+    channel = githubChannel({
+      ...config,
+      secret: () => secret,
+      transport: { send },
+    });
     core = await open(channel, await openNodeSqliteStorage(path));
     try {
       await channel.delivery.send(route, "Reply", "thread", "stable-id");
@@ -386,10 +399,9 @@ it("host loadGitHub requires the conversation fields and returns the real inject
   const directory = await mkdtemp(join(tmpdir(), "kaeno-github-composition-"));
   const endpoints = { get: () => undefined };
   try {
-    await writeFile(join(directory, "hook.secret"), secret);
     await writeFile(join(directory, "config.json"), JSON.stringify({}));
     await expect(
-      loadGitHub(join(directory, "config.json"), endpoints),
+      loadGitHub(join(directory, "config.json"), endpoints, () => secret),
     ).rejects.toThrow();
     await writeFile(
       join(directory, "config.json"),
@@ -397,14 +409,13 @@ it("host loadGitHub requires the conversation fields and returns the real inject
         ownerId: 7,
         botId: 42,
         botLogin: "bot-kaeno",
-        repositoryIds: [34],
-        webhookSecretFile: "hook.secret",
         port: 8080,
       }),
     );
     const composed = await loadGitHub(
       join(directory, "config.json"),
       endpoints,
+      () => secret,
     );
     expect(composed.channel?.delivery?.channel).toBe("github");
     expect(composed.webhooks?.source.name).toBe("github");
@@ -421,7 +432,11 @@ it("delivers router replies through the durable outbox to the exact issue/review
     externalId: "91",
     url: "https://github.com/receipt/91",
   }));
-  const channel = githubChannel({ ...config, secret, transport: { send } });
+  const channel = githubChannel({
+    ...config,
+    secret: () => secret,
+    transport: { send },
+  });
   const core = await open(channel);
   try {
     const result = await ingest(
@@ -472,7 +487,11 @@ it("routes signed issue admission and unmentioned inline human steering through 
     externalId: "91",
     url: "https://github.com/receipt/91",
   }));
-  const channel = githubChannel({ ...config, secret, transport: { send } });
+  const channel = githubChannel({
+    ...config,
+    secret: () => secret,
+    transport: { send },
+  });
   const core = await open(channel);
   try {
     const issue = payload("unused");
@@ -647,7 +666,11 @@ it.each(["success", "failure"])(
       externalId: "91",
       url: "https://github.com/receipt/91",
     }));
-    const channel = githubChannel({ ...config, secret, transport: { send } });
+    const channel = githubChannel({
+      ...config,
+      secret: () => secret,
+      transport: { send },
+    });
     const core = await open(channel);
     const server = new WebhookServer(core, [channel.source]).server;
     await new Promise<void>((resolve) =>
@@ -748,14 +771,6 @@ it.each(["success", "failure"])(
       ).toMatchObject({ kind: "passed", tickets: [ticket] });
       expect((await post(run)).value).toEqual({ ignored: true });
       expect((await post(run, "workflow_run", false)).status).toBe(401);
-      expect(
-        (
-          await post({
-            ...run,
-            repository: { id: 999, full_name: "owner/private" },
-          })
-        ).status,
-      ).toBe(401);
       const botRun = workflowPayload(conclusion);
       botRun.workflow_run.id = 802;
       const botResult = await post({
@@ -838,7 +853,11 @@ it.each(["success", "failure"])(
 );
 
 it("retains a signed PR-opening request body in admission and exact recall, without promoting non-owner bodies", async () => {
-  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const channel = githubChannel({
+    ...config,
+    secret: () => secret,
+    transport: noSend,
+  });
   const core = await open(channel);
   try {
     const body = `@kaeno[bot] implement these instructions: ${"context ".repeat(1000)} UNIQUE-PR-BODY-INSTRUCTION`;
@@ -901,7 +920,11 @@ it("retains a signed PR-opening request body in admission and exact recall, with
 });
 
 it("fans verified workflow associations out only to the exact live native PR subscribers", async () => {
-  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const channel = githubChannel({
+    ...config,
+    secret: () => secret,
+    transport: noSend,
+  });
   const core = await open(channel);
   try {
     const tickets = [];
@@ -948,7 +971,11 @@ it("fans verified workflow associations out only to the exact live native PR sub
 });
 
 it("ends the following tickets when a signed pull request closes", async () => {
-  const channel = githubChannel({ ...config, secret, transport: noSend });
+  const channel = githubChannel({
+    ...config,
+    secret: () => secret,
+    transport: noSend,
+  });
   const core = await open(channel);
   const server = new WebhookServer(core, [channel.source]).server;
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
