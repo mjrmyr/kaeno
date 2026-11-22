@@ -70,28 +70,3 @@ it("terminates self and multi-conversation ancestry cycles", async () => {
   fixtureState.work(2, { kind: "work", conversationId: 1 });
   expect(await fixtureState.resolve(1)).toBeUndefined();
 });
-
-it("follows threads through the same transactional ancestry", async () => {
-  const fixtureState = fixture();
-  fixtureState.work(2, { kind: "work", conversationId: 1 });
-  fixtureState.work(1, { kind: "ticket", ticket: "k7" });
-  const follow = vi
-    .spyOn(fixtureState.engine, "follow")
-    .mockResolvedValue(undefined);
-  expect(
-    await fixtureState.engine.followConversation(
-      fixtureState.tx,
-      parseConversationId(2),
-      "pr:7",
-    ),
-  ).toBe(true);
-  expect(follow).toHaveBeenCalledExactlyOnceWith(fixtureState.tx, "k7", "pr:7");
-  expect(
-    await fixtureState.engine.followConversation(
-      fixtureState.tx,
-      parseConversationId(3),
-      "pr:8",
-    ),
-  ).toBe(false);
-  expect(follow).toHaveBeenCalledTimes(1);
-});

@@ -420,8 +420,8 @@ it("host loadGitHub requires the conversation fields and returns the real inject
     expect(composed.channel?.delivery?.channel).toBe("github");
     expect(composed.webhooks?.source.name).toBe("github");
     expect(
-      composed.extension.runtime?.durable.tools?.map((tool) => tool.name),
-    ).toContain("github_push");
+      composed.extension.definitionReaders?.map((reader) => reader.name),
+    ).toEqual(["github"]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

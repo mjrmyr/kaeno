@@ -13,16 +13,6 @@ const endpoints = {
 const repository = {
   id: 34,
   full_name: "owner/private",
-  default_branch: "main",
-};
-const pull = {
-  number: 12,
-  html_url: "https://github.com/owner/private/pull/12",
-  state: "open",
-  draft: false,
-  node_id: "PR_node",
-  head: { ref: "kaeno/work", repo: { id: 34 } },
-  base: { ref: "main" },
 };
 function setup(handler: (url: URL, init?: RequestInit) => Response) {
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
@@ -37,132 +27,6 @@ function setup(handler: (url: URL, init?: RequestInit) => Response) {
     fetch,
   };
 }
-
-it("creates ready-for-review PRs, never drafts", async () => {
-  const { client, fetch } = setup((_url, init) => {
-    if (init?.method === "POST") {
-      return Response.json(pull);
-    }
-    return Response.json([]);
-  });
-  expect(
-    await client.workPull(
-      repository,
-      "kaeno/work",
-      "main",
-      "Changes",
-      "Tested",
-    ),
-  ).toMatchObject({ draft: false, number: 12 });
-  expect(fetch).toHaveBeenCalledTimes(2);
-  expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
-    head: "kaeno/work",
-    base: "main",
-    title: "Changes",
-    body: "Tested",
-    draft: false,
-  });
-});
-
-it("reuses a ready PR without creating another or changing its review state", async () => {
-  const { client, fetch } = setup(() => Response.json([pull]));
-  expect(
-    await client.workPull(
-      repository,
-      "kaeno/work",
-      "main",
-      "Changes",
-      "Tested",
-    ),
-  ).toMatchObject({ draft: false });
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
-
-it("converts an existing draft to ready and converges after a lost mutation response", async () => {
-  let draft = true;
-  let loseResponse = true;
-  const { client, fetch } = setup((url) => {
-    if (url.pathname === "/graphql") {
-      draft = false;
-      if (loseResponse) {
-        loseResponse = false;
-        throw new Error("lost response");
-      }
-      return Response.json({
-        data: {
-          markPullRequestReadyForReview: { pullRequest: { isDraft: false } },
-        },
-      });
-    }
-    return Response.json([{ ...pull, draft }]);
-  });
-  await expect(
-    client.workPull(repository, "kaeno/work", "main", "Changes", "Tested"),
-  ).rejects.toThrow("request failed");
-  expect(
-    await client.workPull(
-      repository,
-      "kaeno/work",
-      "main",
-      "Changes",
-      "Tested",
-    ),
-  ).toMatchObject({ draft: false });
-  expect(fetch).toHaveBeenCalledTimes(3);
-  expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body)).variables).toEqual({
-    id: "PR_node",
-  });
-});
-
-it("marks an existing draft ready without creating another PR", async () => {
-  const { client, fetch } = setup((url) =>
-    url.pathname === "/graphql"
-      ? Response.json({
-          data: {
-            markPullRequestReadyForReview: { pullRequest: { isDraft: false } },
-          },
-        })
-      : Response.json([{ ...pull, draft: true }]),
-  );
-  expect(
-    await client.workPull(
-      repository,
-      "kaeno/work",
-      "main",
-      "Changes",
-      "Tested",
-    ),
-  ).toMatchObject({ draft: false, number: 12 });
-  expect(fetch).toHaveBeenCalledTimes(2);
-});
-
-it("checks conversion succeeded rather than claiming a failed mutation made the PR ready", async () => {
-  const { client } = setup((url) =>
-    url.pathname === "/graphql"
-      ? Response.json({
-          data: {
-            markPullRequestReadyForReview: { pullRequest: { isDraft: true } },
-          },
-        })
-      : Response.json([{ ...pull, draft: true }]),
-  );
-  await expect(
-    client.workPull(repository, "kaeno/work", "main", "Changes", "Tested"),
-  ).rejects.toThrow();
-});
-
-it.each([{ state: "closed" }, { base: { ref: "other" } }])(
-  "still rejects unsafe existing work PRs: %j",
-  async (change) => {
-    const { client, fetch } = setup(() =>
-      Response.json([{ ...pull, ...change }]),
-    );
-    await expect(
-      client.workPull(repository, "kaeno/work", "main", "Changes", "Tested"),
-    ).rejects.toThrow("closed or has a different base");
-    expect(fetch).toHaveBeenCalledTimes(1);
-  },
-);
 
 it("conversation reconciliation ignores outsider marker copies and never recreates an uncertain send", async () => {
   const marker = "<!-- test-operation -->";
@@ -201,7 +65,7 @@ it("reconciles a bot-authored inline reply only in the verified root discussion"
   const marker = "<!-- test-operation -->";
   const { client, fetch } = setup((url) => {
     if (url.pathname.endsWith("/pulls/12")) {
-      return Response.json(pull);
+      return Response.json({ number: 12, state: "open" });
     }
     if (url.pathname.endsWith("/comments/5")) {
       return Response.json({
@@ -250,7 +114,7 @@ it("posts new inline replies through the root reply endpoint and refuses nested 
   const beforeCreate = vi.fn<() => Promise<void>>(async () => {});
   const { client, fetch } = setup((url, init) => {
     if (url.pathname.endsWith("/pulls/12")) {
-      return Response.json(pull);
+      return Response.json({ number: 12, state: "open" });
     }
     if (url.pathname.endsWith("/comments/5")) {
       return Response.json({

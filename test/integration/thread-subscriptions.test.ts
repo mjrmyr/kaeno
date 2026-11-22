@@ -8,10 +8,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { MemoryStorage } from "@earendil-works/pi-durable";
 import { expect, it } from "vitest";
-import {
-  openKaeno,
-  parseConversationId,
-} from "../../src/core/application/index.ts";
+import { openKaeno } from "../../src/core/application/index.ts";
 import { settle, startTicket, until } from "../mocks/router.ts";
 
 it("joins thread subscriptions to the caller's transaction without granting external events owner authority", async () => {
@@ -41,31 +38,22 @@ it("joins thread subscriptions to the caller's transaction without granting exte
       async () => (await core.router.ticket(ticket, context)).status === "idle",
       "worker to finish",
     );
-    const saved = await core.router.ticket(ticket, context);
-    const conversation = parseConversationId(saved.conversation);
     const thread = "external:review";
     await expect(
       core.harness.commit(async (tx) => {
-        await core.followThread(tx, conversation, thread);
+        await core.router.follow(tx, ticket, thread);
         throw new Error("publish completion rolled back");
       }, context),
     ).rejects.toThrow("rolled back");
     expect((await core.router.ticket(ticket, context)).followed).toEqual([]);
     expect(await core.router.thread(thread, context)).toBeUndefined();
     await core.harness.commit(async (tx) => {
-      expect(await core.followThread(tx, conversation, thread)).toBe(true);
-      expect(await core.followThread(tx, conversation, thread)).toBe(true);
+      await core.router.follow(tx, ticket, thread);
+      await core.router.follow(tx, ticket, thread);
     }, context);
     expect((await core.router.ticket(ticket, context)).followed).toEqual([
       thread,
     ]);
-    const router = await core.router.routerConversation(context);
-    expect(
-      await core.harness.commit(
-        (tx) => core.followThread(tx, router, thread),
-        context,
-      ),
-    ).toBe(false);
     const filtered = await core.harness.commit(
       (tx) =>
         core.router.receive(tx, {

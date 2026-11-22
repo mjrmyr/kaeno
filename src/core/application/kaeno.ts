@@ -61,12 +61,6 @@ export interface Kaeno {
   router: Engine;
   history: History;
   work: Work;
-  ticketOf(tx: Tx, conversation: ConversationId): Promise<string | undefined>;
-  followThread(
-    tx: Tx,
-    conversation: ConversationId,
-    thread: string,
-  ): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -412,10 +406,6 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     router: engine,
     history,
     work,
-    ticketOf: (tx, conversation) =>
-      engine.ticketOfConversation(tx, conversation),
-    followThread: (tx, conversation, thread) =>
-      engine.followConversation(tx, conversation, thread),
     close() {
       closing ??= (async () => {
         stopping.abort();

@@ -194,7 +194,7 @@ For ticket persistence, retaining idle execution pods was compared with conversa
 The sandbox lifecycle, quota sizing, admission deadlock prevention, retry bounds, readiness checks, and orphan cleanup are retained. The new implementation uses the current extension/WORK interfaces rather than restoring the old application, agent factory, or sandbox-manager dependencies.
 
 - Skills remain available through the current saved-binding skill tools. The removed skill-cache PVC/init-container materialization is not restored.
-- GitHub authentication remains on the host, through the `github` and `github-git` egress endpoints. Old SSH/API secrets are not mounted into worker pods.
+- GitHub credentials stay on the host in the `github` and `github-git` egress endpoints. Worker pods reach GitHub through the gateway and never hold a token.
 - The removed artifact archive and `/collect` protocol are not restored by this backend. Worker tools still read/write files through the existing execution protocol; pod/workspace evidence must be collected before deletion if an independent evidence extension is added.
 - Workspace files now live on a PVC rather than pod `emptyDir`. They survive normal ticket Assignment completion, host restart and replacement pods, subject to the storage provider. Home-directory files persist under `/workspace`; `/tmp` and running processes remain ephemeral. There is no migration of already-deleted workspace files or the old database.
 
