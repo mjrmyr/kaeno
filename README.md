@@ -158,7 +158,22 @@ curl -X PUT localhost:8080/v1/egress/zotero -H "authorization: Bearer $KAENO_TOK
 }'
 ```
 
-`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`.
+For OAuth services, add `"oauth": { "tokenUrl", "clientId", "clientSecret", "refreshToken" }`: the gateway exchanges the refresh token for an access token, sends it as `Authorization: Bearer`, reuses it until a minute before it expires or until the upstream answers `401`, and redacts the client secret, refresh token and access token like other credentials.
+
+```sh
+curl -X PUT localhost:8080/v1/egress/gmail -H "authorization: Bearer $KAENO_TOKEN" -d '{
+  "upstream": "https://gmail.googleapis.com/gmail/v1/users/me",
+  "headers": {},
+  "oauth": {
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "clientId": "...apps.googleusercontent.com",
+    "clientSecret": "...",
+    "refreshToken": "..."
+  }
+}'
+```
+
+`GET /v1/egress` lists endpoints with their header names (`authorization` for OAuth endpoints), never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`.
 
 Every sandbox command gets `KAENO_EGRESS_URL` with a token for its sandbox. A worker calls `$KAENO_EGRESS_URL/zotero/items/top` and the gateway forwards it to `https://api.zotero.org/users/1234567/items/top` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its sandbox. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
 
@@ -171,6 +186,8 @@ Skills that depend on Kaeno itself, such as its egress endpoints, live in this r
 `kaeno:egress` is for the router only: it explains egress endpoints to the owner and turns a worker's report of a missing service into the exact `PUT /v1/egress/<name>` request, with the blanks marked. Workers learn how to call endpoints from their prompt.
 
 `kaeno:zotero` reads the owner's Zotero library (search, items, notes, PDF annotations, full text) through an egress endpoint named `zotero`, configured as in the [egress example](#egress-endpoints). Its upstream is the library itself, so the key can only be used there. The ID is the numeric userID shown at <https://www.zotero.org/settings/keys>, or use `/groups/<id>` for a group library. Give the key only the access workers should have; read-only is enough for the skill.
+
+`kaeno:gmail` searches and reads mail and threads through an endpoint named `gmail` (upstream `https://gmail.googleapis.com/gmail/v1/users/me`, scope `gmail.readonly`), and `kaeno:google-calendar` reads calendars, expanded events and busy times through `google-calendar` (upstream `https://www.googleapis.com/calendar/v3`, scope `calendar.readonly`). Both are OAuth endpoints as in the example above, and one refresh token with both scopes can serve both. Create a Desktop OAuth client in a Google Cloud project with the Gmail and Calendar APIs enabled, and publish its consent screen, since refresh tokens of apps in testing expire after seven days. The read-only scopes make Google refuse every change.
 
 ## Owner-configured MCP tools
 

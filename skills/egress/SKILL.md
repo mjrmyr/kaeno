@@ -26,6 +26,18 @@ curl -X PUT <kaeno-api>/v1/egress/<name> \
 
 `<kaeno-api>` is the address the owner reaches Kaeno's API at, and `KAENO_TOKEN` is their API token. The owner fills in the credential; never fill it in yourself.
 
+## OAuth services
+
+Services such as Google issue short-lived access tokens. For them, the endpoint holds an OAuth client and a refresh token instead of a static header, and the host fetches and renews the access token itself:
+
+```sh
+curl -X PUT <kaeno-api>/v1/egress/<name> \
+  -H "authorization: Bearer $KAENO_TOKEN" \
+  -d '{"upstream":"<upstream>","headers":{},"oauth":{"tokenUrl":"<token-url>","clientId":"<client-id>","clientSecret":"<client-secret>","refreshToken":"<refresh-token>"}}'
+```
+
+Name the scopes the task needs, read-only when possible. The owner creates the client and runs the consent flow once to get the refresh token. For Google: the token URL is `https://oauth2.googleapis.com/token`; one refresh token covering several scopes can serve several endpoints; and the OAuth app must be published ("In production"), because refresh tokens of apps in testing expire after seven days. When a worker reports that the host could not refresh an endpoint's token, the owner must authorize again and `PUT` the new refresh token.
+
 ## Managing endpoints
 
 - `PUT <kaeno-api>/v1/egress/<name>` creates or replaces one. Rotating a key is the same request with the new value.

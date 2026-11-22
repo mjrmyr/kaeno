@@ -252,3 +252,124 @@ it("lets the owner manage endpoints through the API without reading secrets back
     await core.close();
   }
 });
+
+async function oauthGateway(upstreamUrl: string, tokenUrl: string) {
+  const store = new EndpointStore(new DatabaseSync(":memory:"));
+  store.put("gmail", {
+    upstream: `${upstreamUrl}/gmail/v1/users/me`,
+    headers: {},
+    oauth: {
+      tokenUrl,
+      clientId: "client-id",
+      clientSecret: "client-secret-0123456789",
+      refreshToken: "refresh-token-0123456789",
+    },
+  });
+  const gateway = new EgressGateway(store, "http://placeholder");
+  const base = await listen(gateway.server);
+  const token = gateway.urlFor("work-7").slice("http://placeholder".length);
+  return { store, sandbox: `${base}${token}` };
+}
+
+it("authorizes OAuth endpoints with a cached access token and refreshes it after upstream rejects it", async () => {
+  let issued = 0;
+  const tokens = await upstream((_req, res) => {
+    issued += 1;
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({
+        access_token: `access-token-${issued}-0123456789`,
+        expires_in: 3599,
+      }),
+    );
+  });
+  let accepted = 1;
+  const target = await upstream((req, res) => {
+    const expected = `access-token-${accepted}-0123456789`;
+    if (req.headers.authorization !== `Bearer ${expected}`) {
+      res.statusCode = 401;
+      res.end();
+      return;
+    }
+    res.end(`echo ${expected}`);
+  });
+  const { sandbox } = await oauthGateway(target.url, `${tokens.url}/token`);
+
+  const first = await fetch(`${sandbox}/gmail/messages?q=from%3Abob`, {
+    headers: { authorization: "Bearer forged" },
+  });
+  const cached = await fetch(`${sandbox}/gmail/labels`);
+  accepted = 2;
+  const rejected = await fetch(`${sandbox}/gmail/labels`);
+  const refreshed = await fetch(`${sandbox}/gmail/labels`);
+
+  expect(await first.text()).toBe("echo [redacted]");
+  expect(cached.status).toBe(200);
+  expect(rejected.status).toBe(401);
+  expect(await refreshed.text()).toBe("echo [redacted]");
+  expect(tokens.received).toHaveLength(2);
+  expect(
+    Object.fromEntries(new URLSearchParams(tokens.received[0]?.body)),
+  ).toEqual({
+    grant_type: "refresh_token",
+    refresh_token: "refresh-token-0123456789",
+    client_id: "client-id",
+    client_secret: "client-secret-0123456789",
+  });
+  expect(target.received.map((request) => request.url)).toEqual([
+    "/gmail/v1/users/me/messages?q=from%3Abob",
+    "/gmail/v1/users/me/labels",
+    "/gmail/v1/users/me/labels",
+    "/gmail/v1/users/me/labels",
+  ]);
+});
+
+it("reports a failed refresh without calling upstream and retries it next time", async () => {
+  let fail = true;
+  const tokens = await upstream((_req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (fail) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: "invalid_grant" }));
+      return;
+    }
+    res.end(JSON.stringify({ access_token: "access-token-0123456789" }));
+  });
+  const target = await upstream();
+  const { sandbox } = await oauthGateway(target.url, `${tokens.url}/token`);
+
+  const failed = await fetch(`${sandbox}/gmail/labels`);
+  fail = false;
+  const recovered = await fetch(`${sandbox}/gmail/labels`);
+
+  expect(failed.status).toBe(502);
+  expect(JSON.stringify(await failed.json())).not.toContain("refresh-token");
+  expect(recovered.status).toBe(200);
+  expect(target.received).toHaveLength(1);
+});
+
+it("stores OAuth credentials with the endpoint and lists only that it authorizes", async () => {
+  const target = await upstream();
+  const { store, sandbox } = await oauthGateway(
+    target.url,
+    "https://oauth2.googleapis.com/token",
+  );
+
+  const listing = await (await fetch(`${sandbox}/`)).text();
+  expect(listing).not.toContain("client-secret");
+  expect(JSON.parse(listing)).toEqual([
+    {
+      name: "gmail",
+      upstream: `${target.url}/gmail/v1/users/me`,
+      headers: ["authorization"],
+    },
+  ]);
+  store.put("gmail", { upstream: target.url, headers: { "x-key": "k" } });
+  expect(store.get("gmail")).toEqual({
+    name: "gmail",
+    upstream: target.url,
+    headers: { "x-key": "k" },
+  });
+  expect(store.remove("gmail")).toBe(true);
+  expect(store.describe()).toEqual([]);
+});

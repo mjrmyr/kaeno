@@ -10,7 +10,8 @@ import {
 } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { Transform, type TransformCallback } from "node:stream";
-import type { Endpoint, EndpointStore } from "./store.ts";
+import { z } from "zod";
+import type { Endpoint, EndpointStore, OAuthRefresh } from "./store.ts";
 
 const HOP_BY_HOP = new Set([
   "connection",
@@ -25,6 +26,17 @@ const HOP_BY_HOP = new Set([
 ]);
 const MIN_REDACTED_LENGTH = 12;
 const REDACTED = Buffer.from("[redacted]");
+const TOKEN_MARGIN_MS = 60_000;
+
+const tokenResponseSchema = z.object({
+  access_token: z.string().min(1),
+  expires_in: z.number().positive().default(3600),
+});
+
+interface AccessToken {
+  readonly value: string;
+  readonly expiresAt: number;
+}
 
 export class EgressGateway {
   readonly server: Server;
@@ -32,6 +44,7 @@ export class EgressGateway {
   private readonly store: EndpointStore;
   private readonly base: string;
   private readonly log: (line: string) => void;
+  private readonly tokens = new Map<string, Promise<AccessToken>>();
 
   constructor(
     store: EndpointStore,
@@ -41,7 +54,12 @@ export class EgressGateway {
     this.store = store;
     this.base = base.replace(/\/+$/, "");
     this.log = log;
-    this.server = createServer((req, res) => this.handle(req, res));
+    this.server = createServer((req, res) => {
+      this.handle(req, res).catch((error: unknown) => {
+        this.log(`handler failed: ${String(error)}`);
+        res.destroy();
+      });
+    });
   }
 
   urlFor(sandbox: string): string {
@@ -66,7 +84,34 @@ export class EgressGateway {
       : undefined;
   }
 
-  private handle(req: IncomingMessage, res: ServerResponse): void {
+  private accessToken(oauth: OAuthRefresh): Promise<AccessToken> {
+    const cached = this.tokens.get(oauth.refreshToken);
+    if (cached) {
+      return cached;
+    }
+    const pending = refresh(oauth);
+    this.tokens.set(oauth.refreshToken, pending);
+    pending.then(
+      (token) =>
+        setTimeout(
+          () => this.expire(oauth, pending),
+          Math.max(0, token.expiresAt - Date.now() - TOKEN_MARGIN_MS),
+        ).unref(),
+      () => this.expire(oauth, pending),
+    );
+    return pending;
+  }
+
+  private expire(oauth: OAuthRefresh, token: Promise<AccessToken>): void {
+    if (this.tokens.get(oauth.refreshToken) === token) {
+      this.tokens.delete(oauth.refreshToken);
+    }
+  }
+
+  private async handle(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
     function reply(status: number, value: unknown): void {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(value));
@@ -102,7 +147,20 @@ export class EgressGateway {
     Object.assign(headers, endpoint.headers, {
       "accept-encoding": "identity",
     });
-    const secrets = secretsOf(endpoint);
+    const access = endpoint.oauth && this.accessToken(endpoint.oauth);
+    let granted: AccessToken | undefined;
+    if (access) {
+      try {
+        granted = await access;
+      } catch (error) {
+        this.log(`${sandbox} ${name} token refresh failed: ${String(error)}`);
+        return reply(502, {
+          error: `Could not refresh the access token for "${name}"; ask the owner to reauthorize it`,
+        });
+      }
+      headers.authorization = `Bearer ${granted.value}`;
+    }
+    const secrets = secretsOf(endpoint, granted);
     const send = target.protocol === "https:" ? httpsRequest : httpRequest;
     const upstream = send(
       target,
@@ -111,6 +169,9 @@ export class EgressGateway {
         this.log(
           `${sandbox} ${req.method} ${name}${target.pathname} -> ${response.statusCode}`,
         );
+        if (endpoint.oauth && access && response.statusCode === 401) {
+          this.expire(endpoint.oauth, access);
+        }
         res.writeHead(
           response.statusCode ?? 502,
           responseHeaders(response.headers, secrets),
@@ -165,11 +226,44 @@ function targetOf(
   return inside ? target : undefined;
 }
 
-function secretsOf(endpoint: Endpoint): Buffer[] {
+async function refresh(oauth: OAuthRefresh): Promise<AccessToken> {
+  const response = await fetch(oauth.tokenUrl, {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: oauth.refreshToken,
+      client_id: oauth.clientId,
+      client_secret: oauth.clientSecret,
+    }),
+  });
+  const body: unknown = await response.json().catch(() => undefined);
+  const granted = tokenResponseSchema.safeParse(body);
+  if (!response.ok || !granted.success) {
+    const reason = z.object({ error: z.string() }).safeParse(body);
+    throw new Error(
+      `HTTP ${response.status}${reason.success ? ` ${reason.data.error}` : ""}`,
+    );
+  }
+  return {
+    value: granted.data.access_token,
+    expiresAt: Date.now() + granted.data.expires_in * 1000,
+  };
+}
+
+function secretsOf(endpoint: Endpoint, token?: AccessToken): Buffer[] {
   const values = Object.values(endpoint.headers).flatMap((value) => {
     const scheme = /^[A-Za-z]+ (.+)$/.exec(value);
     return scheme ? [value, scheme[1]] : [value];
   });
+  if (endpoint.oauth) {
+    values.push(endpoint.oauth.clientSecret, endpoint.oauth.refreshToken);
+  }
+  if (token) {
+    values.push(token.value);
+  }
   return values
     .filter((value) => value.length >= MIN_REDACTED_LENGTH)
     .sort((left, right) => right.length - left.length)
