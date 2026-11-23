@@ -1,9 +1,6 @@
 import type { Tx } from "@earendil-works/pi-durable";
 import { expect, it, vi } from "vitest";
-import {
-  parseConversationId,
-  parseTaskId,
-} from "../../src/core/durable/index.ts";
+import { parseConversationId } from "../../src/core/durable/index.ts";
 import { WorkScope } from "../../src/core/work/index.ts";
 import { Engine, TicketRef } from "../../src/core/router/index.ts";
 
@@ -72,14 +69,4 @@ it("terminates self and multi-conversation ancestry cycles", async () => {
   fixtureState.work(1, { kind: "work", conversationId: 2 });
   fixtureState.work(2, { kind: "work", conversationId: 1 });
   expect(await fixtureState.resolve(1)).toBeUndefined();
-});
-
-it("resolves a work's ticket from the work itself", async () => {
-  const fixtureState = fixture();
-  fixtureState.work(2, { kind: "work", conversationId: 1 });
-  fixtureState.work(1, { kind: "ticket", ticket: "k4" });
-  const { engine, tx } = fixtureState;
-  expect(await engine.ticketOfWork(tx, parseTaskId(1))).toBe("k4");
-  expect(await engine.ticketOfWork(tx, parseTaskId(2))).toBe("k4");
-  expect(await engine.ticketOfWork(tx, parseTaskId(9))).toBeUndefined();
 });

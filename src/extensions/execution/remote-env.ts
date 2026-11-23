@@ -35,21 +35,18 @@ export class RemoteExecutionEnv {
   private readonly url: string;
   private readonly token: string;
   private readonly fetch: typeof globalThis.fetch;
-  private readonly env: Readonly<Record<string, string>>;
   constructor(
     url: string,
     token: string,
     id: string,
     cwd: string,
     fetch: typeof globalThis.fetch,
-    env: Readonly<Record<string, string>> = {},
   ) {
     this.url = url;
     this.token = token;
     this.id = id;
     this.cwd = cwd;
     this.fetch = fetch;
-    this.env = env;
   }
   private post(
     path: string,
@@ -420,12 +417,7 @@ export class RemoteExecutionEnv {
     ctx: Context,
   ): Promise<Result<ShellExecResult, ExecutionError>> {
     return parseExecutionResult(
-      await this.request(
-        "/call",
-        { method: "exec" },
-        [command, { ...options, env: { ...this.env, ...options?.env } }],
-        ctx,
-      ),
+      await this.request("/call", { method: "exec" }, [command, options], ctx),
       (value) => shellResultSchema.parse(value),
     );
   }

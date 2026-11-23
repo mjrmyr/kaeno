@@ -5,16 +5,14 @@ import {
   type ConversationId,
   type Cursor,
   type EnvTarget,
-  type TaskId,
   type JsonObject,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { randomBytes } from "node:crypto";
-import {
-  parseTaskId,
-  type WorkEnvironment,
-  type WorkEnvironmentRuntime,
-  type WorkInstance,
+import type {
+  WorkEnvironment,
+  WorkEnvironmentRuntime,
+  WorkInstance,
 } from "../../core/application/index.ts";
 import type {
   SandboxIdentity,
@@ -39,11 +37,6 @@ const WorkSandbox = defineDoc<SandboxState>({
   fork: "initial",
   initial: () => ({ identity: null, holder: null }),
 });
-
-export function sandboxWork(sandbox: string): TaskId | undefined {
-  const id = /^work-(\d+)$/.exec(sandbox)?.[1];
-  return id === undefined ? undefined : parseTaskId(Number(id));
-}
 
 export class SandboxWorkEnvironment implements WorkEnvironment {
   readonly cwd = "/workspace";
