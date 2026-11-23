@@ -23,24 +23,22 @@ These are separate decisions:
 
 ```ts
 import { loadEnvironment } from "../src/host/composition/index.ts";
-import { loadGitHubConfiguration } from "../src/extensions/github/index.ts";
+import { githubExtension } from "../src/extensions/github/index.ts";
 import { browserExtension } from "../src/extensions/browser/index.ts";
+import { memoryTools } from "../src/extensions/memory/index.ts";
 
-const githubExtensions = [
-  await loadGitHubConfiguration("./.kaeno/github.json"),
-];
 const browser = await browserExtension();
 const configuration = await loadEnvironment({
   configFile: "./.kaeno/config.json",
-  extensions: [...githubExtensions, browser],
+  extensions: [githubExtension(), browser.extension, memoryTools],
   policy: (base) => ({
     assistant: {
-      available: [...base.assistant.available, ...githubExtensions],
-      defaults: [...base.assistant.defaults, ...githubExtensions],
+      available: [...base.assistant.available, memoryTools],
+      defaults: [...base.assistant.defaults, memoryTools],
     },
     worker: {
-      available: [...base.worker.available, ...githubExtensions, browser],
-      defaults: [...base.worker.defaults, ...githubExtensions, browser],
+      available: [...base.worker.available, browser.extension],
+      defaults: [...base.worker.defaults, browser.live],
     },
   }),
 });
@@ -51,7 +49,7 @@ Without policy additions, these extensions are installed but contribute nothing 
 `available` and `defaults` accept:
 
 - An installed extension object: all of its native tools and catalog skills. A reader-only entry contributes neither.
-- `{ tools: ["github_list_repositories"] }`: exact native tool names.
+- `{ tools: ["memory_search"] }`: exact native tool names.
 - `{ skills: ["guides:review", "local:*"] }`: catalog references, with existing qualified-name/wildcard rules.
 
 Named selectors can combine `tools` and `skills` in one object. Policy resolution reads IDs, not package snapshots: the 8 MiB limit applies to an actual assigned skill binding, not the full available catalog.
@@ -107,7 +105,7 @@ Every repository declaration explicitly selects its reader:
 }
 ```
 
-`ref` defaults to `HEAD`, `path` to the repository root. The CLI installs `githubExtension()` without configuration for public definition access only. A configured GitHub integration includes the same anonymous `github` reader plus its native agent capabilities. All are wired through `extensions: [...githubExtensions, browser]`; there is no separate reader argument or implicit GitHub construction in `loadEnvironment`.
+`ref` defaults to `HEAD`, `path` to the repository root. The CLI installs `githubExtension()`, which provides only the anonymous `github` reader for public repositories, through `extensions`; there is no separate reader argument or implicit GitHub construction in `loadEnvironment`. Workers reach private repositories through the [`kaeno:github` skill](github.md), not through this reader.
 
 Duplicate names (including unused readers) and unknown providers fail before acquisition, including offline loads. Selection is exact and case-sensitive; installation order and URL matching do not decide authority. Failures and cancellation never fall back to another reader.
 

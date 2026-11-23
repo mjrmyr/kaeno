@@ -64,10 +64,9 @@ const github = await loadGitHub(
   endpoints,
   () => webhookSecrets.get("github"),
 );
-const githubExtensions = [github.extension];
 const configuration = await loadEnvironment({
   extensions: [
-    ...githubExtensions,
+    github.extension,
     browser.extension,
     memoryTools,
     routineTools,
@@ -81,13 +80,11 @@ const configuration = await loadEnvironment({
     worker: {
       available: [
         ...base.worker.available,
-        ...githubExtensions,
         browser.extension,
         ...(mcp?.policy.worker.available ?? []),
       ],
       defaults: [
         ...base.worker.defaults,
-        ...githubExtensions,
         browser.live,
         ...(mcp?.policy.worker.defaults ?? []),
       ],

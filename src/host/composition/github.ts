@@ -17,12 +17,12 @@ export async function loadGitHub(
   if (!path) {
     return { extension: githubExtension() };
   }
-  const extension = await loadGitHubConfiguration(path, endpoints);
+  const conversation = await loadGitHubConfiguration(path, endpoints);
   const { githubChannel } = await import("../../channels/github/index.ts");
-  const channel = githubChannel({ ...extension.conversation, secret });
+  const channel = githubChannel({ ...conversation, secret });
   return {
-    extension,
+    extension: githubExtension(),
     channel,
-    webhooks: { port: extension.conversation.port, source: channel.source },
+    webhooks: { port: conversation.port, source: channel.source },
   };
 }

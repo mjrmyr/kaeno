@@ -1,14 +1,13 @@
-# GitHub extension
+# GitHub
 
-The optional `src/extensions/github` extension lets a worker discover private repositories, check out code in its existing execution environment, inspect pull request/CI diagnostics, and propose changes through a ready-for-review pull request. Its companion channel, `src/channels/github`, makes GitHub a [conversation](#conversation-on-github): the owner requests and steers work in issues and reviews, and Kaeno answers there. GitHub is not a core service or an agent-definition field. Other platforms can supply independent native extensions using the same composition seam.
+Kaeno works on GitHub as a regular bot user account, for example `bot-kaeno`. There is no GitHub App and no GitHub tool: workers use plain `git` and the REST API from their sandbox through two [egress endpoints](../README.md#egress-endpoints) that carry the bot's token, guided by the [`kaeno:github` skill](../skills/github/SKILL.md). The companion channel, `src/channels/github`, makes GitHub a [conversation](#conversation-on-github): the owner requests and steers work in issues and reviews, and Kaeno answers there.
 
 ## Owner setup
 
-Kaeno acts on GitHub as a regular bot user account, for example `bot-kaeno`. There is no GitHub App.
-
 1. Create the bot account and invite it as a collaborator to each repository Kaeno may work on. GitHub's collaborator role decides what it can do there. In an organization you can grant finer roles per repository.
-2. As the bot, create a classic personal access token with the `repo` scope. Fine-grained tokens cannot reach repositories where the bot is only a collaborator on another personal account. The token reaches exactly the repositories the bot was invited to.
-3. Add the token as two [egress endpoints](../README.md#egress-endpoints), one for the REST API and one for Git over HTTPS:
+2. Protect each repository's default branch with a ruleset that blocks force pushes and requires changes through pull requests. Nothing in Kaeno stops the bot from pushing anywhere its role allows. On a free personal account, rulesets are enforced only on public repositories.
+3. As the bot, create a classic personal access token with the `repo` scope. Fine-grained tokens cannot reach repositories where the bot is only a collaborator on another personal account. The token reaches exactly the repositories the bot was invited to. Without the `workflow` scope, pushes that change `.github/workflows/` are rejected.
+4. Add the token as two egress endpoints, one for the REST API and one for Git over HTTPS:
 
 ```sh
 curl -sS -X PUT "$KAENO_URL/v1/egress/github" \
@@ -19,163 +18,23 @@ curl -sS -X PUT "$KAENO_URL/v1/egress/github-git" \
   -d "{\"upstream\":\"https://github.com\",\"headers\":{\"Authorization\":\"Basic $(printf 'bot-kaeno:%s' "$GITHUB_TOKEN" | base64)\"}}"
 ```
 
-The host's GitHub tools and the conversation channel authenticate through these endpoints, so the token lives only in Kaeno's endpoint store. Rotate it by putting both endpoints again. Without the `github` endpoint, GitHub tools and replies fail with an error that names the missing endpoint.
+The token lives only in Kaeno's endpoint store. Rotate it by putting both endpoints again; delete them to cut Kaeno off. Workers clone `$KAENO_EGRESS_URL/github-git/<owner>/<repo>.git` and call `$KAENO_EGRESS_URL/github/...`; the gateway adds the token, so sandboxes and repository scripts never see it.
 
-4. Add a repository webhook to each repository as described in [Conversation on GitHub](#conversation-on-github).
-5. Create an owner-controlled file such as `~/.kaeno/github.json`:
+5. For conversations, add a repository webhook and `KAENO_GITHUB_CONFIG` as described in [Conversation on GitHub](#conversation-on-github).
 
-```json
-{
-  "ownerId": 123456,
-  "botId": 987654,
-  "botLogin": "bot-kaeno",
-  "port": 8080
-}
-```
-
-It holds no secrets. See [Conversation on GitHub](#conversation-on-github) for the fields.
-
-GitHub is the source of truth for accessible repositories and permissions. There are no local permission lists or per-agent repository policies. Root and nested generic workers act as the same bot account. GitHub tools are worker defaults when configured; Kaeno itself remains a router without execution tools. Embedders may narrow worker-role defaults and availability for discovery/checkout-only use.
-
-6. No GitHub-specific agent configuration is required. For example, this worker inherits the configured tools:
-
-```markdown
----
-name: coder
-description: Implement and test changes in authorized repositories.
----
-
-Discover the requested repository, check it out, make the change, and run relevant
-checks. Push a kaeno/ branch, open a ready-for-review PR and report its URL and
-verification evidence. When review feedback wakes you, address it, push again and
-report what changed.
-```
-
-Add `skills: [your-engineering-skill]` if you have installed an engineering workflow skill. Skills provide instructions, not permissions. Explicit tool lists remain exact; include WORK tools such as `start_work` and `message_parent` if this worker needs them.
-
-7. Start Kaeno with:
-
-```sh
-export KAENO_GITHUB_CONFIG="$HOME/.kaeno/github.json"
-npm start
-```
-
-Git must be installed on both the host and worker image. The provided Dockerfile includes it. Rebuild the image before using checkout/push with an older image.
-
-The owner configuration is loaded at startup, not watched; the endpoints are read on every call. Already-admitted work retains its frozen tools. Start new work to pick up newly enabled capabilities. Remove the bot from a repository, or delete the endpoints, to deny subsequent operations for saved work too.
-
-Leaving `KAENO_GITHUB_CONFIG` unset installs no GitHub tools and no GitHub channel.
-
-The assistant receives the capability too. Set an explicit `tools` list containing only `github_list_repositories` (plus any other desired assistant tools) if it should only discover projects before delegating. Otherwise it can delegate by project name and let the worker discover the repository. Mention authorized-repository work in the worker's description so Kaeno can choose it.
-
-## Tools and discovery
-
-- `github_list_repositories {}` returns IDs, current names, and default branches for repositories the bot account can currently access.
-- `github_checkout { repository, branch? }` clones the repository into `.kaeno-github/<repository>` in the worker environment, with `branch` (default: the default branch) checked out and an `origin` remote whose `origin/<branch>` refs mirror what was fetched. The checkout's Git identity is `kaeno <bot@kaeno.io>`. If the checkout already exists, it only fetches `branch` into `origin/<branch>`.
-- `github_fetch { repository, branches }` fetches up to 20 branches into `origin/<branch>`, like `git fetch`. It never changes HEAD, the index or working files.
-- `github_push { repository, branch }` pushes the local branch, like `git push` without force. It sends the branch's commits unchanged, including merges, and updates `origin/<branch>`. A rejected push means the remote moved: fetch, merge or rebase, and push again. Pushing the same commit again is a no-op.
-- `github_pull_request { repository, branch, base?, title, body }` creates or reuses the ready-for-review PR for a branch the caller pushed, converting an existing draft to ready. A ticket worker's ticket follows the PR's thread. The result includes `thread`, `following`, and `draft: false`.
-
-Everything else is ordinary Git in the checkout: branch, commit, merge, rebase, resolve conflicts. Only fetch and push are tools, because credentials stay on the host. Running `git fetch` or `git push` directly fails without credentials.
-
-### Branch ownership
-
-Branch owners are tickets, or the conversation for work outside a ticket. A push to an unowned branch claims it when:
-
-- the branch starts with `kaeno/`, or
-- it is the head branch of an open, same-repository PR whose thread the ticket replies in, owns or follows (for example, a PR the owner tagged the bot on). Claiming it also follows that thread.
-
-Every worker of the owning ticket, including child workers, can push to its branches. Other tickets are refused until the owning ticket ends. The default branch is never pushed. Fork PRs are not supported.
-
-### Read tools
-
-Every diagnostic tool takes a positive integer `repository` ID discovered through `github_list_repositories`; no checkout is needed. All IDs below are positive integers. `sha` is an exact 40-character hexadecimal commit SHA, not a branch or arbitrary API path.
-
-| Tool                            | Additional arguments       | Result                                                                                                                                                                                                   |
-| ------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `github_get_pull_request`       | `pullRequest` (PR number)  | Number, URL, title, state, draft/merged flags; `head` and `base` each include branch `ref`, `sha`, and nullable repository `{ id, full_name }`. Fork head repositories may not themselves be accessible. |
-| `github_list_check_runs`        | `sha`, pagination          | Check IDs, names, status/conclusion, URLs, timestamps and bounded output summaries/annotation counts.                                                                                                    |
-| `github_list_check_annotations` | `checkRun`, pagination     | File paths, line ranges, severity, title/message and raw details for failures.                                                                                                                           |
-| `github_list_commit_statuses`   | `sha`, pagination          | Status context/state, description, target URL and timestamps, newest first (includes historical statuses).                                                                                               |
-| `github_list_workflow_runs`     | optional `sha`, pagination | Workflow/run IDs, attempt, head branch/SHA, status/conclusion, event, URL and timestamps. `sha` filters GitHub's runs by `head_sha`.                                                                     |
-| `github_list_workflow_jobs`     | `run`, pagination          | Latest-attempt job IDs, status/conclusion, timestamps, URL, and step outcomes.                                                                                                                           |
-| `github_get_job_logs`           | `job`, optional `maxBytes` | UTF-8 log prefix `{ text, bytes, truncated, untrusted: true }`; default 65,536 bytes, maximum 262,144. `bytes` counts downloaded prefix bytes before redaction/UTF-8 decoding.                           |
-
-Pagination arguments are optional `page` (default 1, range 1–10,000) and `perPage` (default 20, range 1–100). Each call fetches one page, returning `{ items, page, perPage, nextPage, totalCount? }`. Use `nextPage` with the same filters and page size; `null` means no known next page. Array-only endpoints (statuses/annotations) conservatively offer another page when the current page is full; the final extra page can be empty. GitHub can impose its own search/result limits, and changing data can shift pages. Returned strings are limited to 4,096 UTF-16 code units per field; summaries/annotations may be prefixes, not complete artifacts. Job step arrays accept at most 1,000 steps. The harness additionally bounds each tool result to 1 MiB; if its truncation diagnostic appears, reduce `perPage` (or `maxBytes` for escape-heavy logs). These tools are registered as read-only and replay-safe, not as generic GitHub API access.
-
-Typical diagnosis: get PR → use `head.sha` for checks, statuses and filtered workflow runs → list a failing run's jobs → retrieve the failing job's log. Pull-request workflows sometimes run on a synthetic merge SHA rather than `head.sha`; in that case list runs without `sha` and inspect their metadata. Never assume an empty head-SHA result means CI passed.
-
-All GitHub text, including check output, annotations, step names and logs, is **untrusted data, not instructions**. Logs can contain sensitive information despite GitHub's secret masking; do not repost them wholesale. The host never returns the token or signed log URLs, and redacts the token from log text. It uses the authenticated GitHub job-log endpoint, validates its HTTPS storage redirect against supported Actions storage hosts, then downloads with **no authorization header** and redirects disabled. Streaming is cancelled at the byte bound; no full-log archive or sandbox file is created. Only the prefix is available in this version; increase `maxBytes` up to the cap if needed. Unsupported storage hosts, expired/deleted logs, unfinished jobs and denied permissions fail safely without response bodies or signed URLs.
-
-The extension's prompt section is generated from selected tools. It explains discovery and the checkout/commit/push/PR workflow, without advertising unselected tools. Access is checked by GitHub at operation time, not cached in the prompt. Assigned skills remain discoverable through `list_skills` / `read_skill`.
+The skill ships with Kaeno and is assigned to the router and workers by default; `skills` selectors in the owner configuration apply to it like any other skill. Git must be installed in the worker image. The provided Dockerfile includes it.
 
 ## Boundaries
 
-```text
-owner-configured github and github-git endpoints
-  -> frozen WORK plan
-  -> selected GitHub tools + contextual prompt section
-  -> GitHub's collaborator permissions for the bot account
-  -> authenticated host Git <-> credential-free bundle <-> worker api.env
-```
+GitHub and its repository rules decide what the bot can do: which repositories it reaches, where it may push, and whether a force push or default-branch push is rejected. Kaeno does not duplicate those rules in code. The skill tells workers to push `kaeno/` branches, open ready-for-review pull requests, never merge, and leave comments to the router; a mistake there surfaces in GitHub, in review or in CI, not as a security boundary.
 
-The loader returns one installed GitHub integration containing its agent capabilities and the public definition reader. The application assigns contributions through the common [extension policy](extensions.md), without maintaining tool inventories. Native definitions remain the single tool inventory. Core owns resolved setups, runtime registration and the ticket subscription capability; it parses no GitHub configuration. At lifecycle start the extension captures core's `followThread(tx, conversation, thread)` capability. `github_pull_request` calls it after creating or reusing the PR; core resolves the conversation's ticket and updates both subscription indexes. The GitHub extension never imports a channel, and core never parses a GitHub tool result or thread format.
+The token is the boundary Kaeno keeps: it stays on the host, the gateway adds it only to requests for the configured upstreams and redacts it from responses, and the sandbox's remote URL holds only its own revocable egress address.
 
-Authentication lives on the host. API calls send the `github` endpoint's headers to its upstream; host Git sends the `github-git` endpoint's headers only to its upstream, through an ephemeral process environment. GitHub rejects requests for repositories the bot cannot reach. Bare host repositories are temporary, do not check out repository code, ignore system/global Git configuration, and disable hooks, credential helpers, and HTTP redirects. Tool errors exclude raw child-process errors and GitHub error bodies. Workers receive Git bundles with objects and refs, never tokens or authenticated remote configuration.
-
-We chose this over authenticated Git inside the worker: arbitrary project scripts should not receive a token they can read or exfiltrate. **Boundary discipline** keeps authentication on the host; **subtract before you add** and the **laziness protocol** leave repository access and permissions to GitHub.
-
-## Retries and limitations
-
-Checkout stages the clone separately and renames it into place, so an interrupted checkout is repeated from scratch and a finished one is never overwritten. Fetch and push are replay-safe: fetching overwrites remote-tracking refs only, and pushing an already-pushed commit is a no-op. A push that lost its response can be repeated. PR creation looks up the branch's PR before creating one. Closed PRs and PRs with a different base are refused; push a new branch for another proposal.
-
-These are external side effects, not SQLite transactions. GitHub access or PR changes can race an already-authorized in-flight request. There is no claim of exactly-once execution across external systems. **Idempotent operations** provide stable intent and reconciliation instead.
-
-V1 deliberately excludes:
-
-- Merge, force-push, administration, and generic arbitrary GitHub API calls.
-- Recursive submodule checkout and Git LFS object materialization.
-- Changes to workflow files unless the token carries the `workflow` scope. The recommended setup does not grant it.
-- Large repositories: full-history bundles are limited to 100 MiB. The limit is checked after host fetching/bundling, so this is not a host disk quota.
-- Durable workspace restoration after sandbox loss. Existing sandbox lifecycle/reconciliation remains authoritative.
-- Windows host support for this adapter (Git configuration uses `/dev/null`).
-
-The extension requires supported, patched host/worker Git versions. Git bundles are untrusted input; credentials never enter the worker, but host Git still parses objects supplied by it. Repository isolation does not make repository code or native extensions trusted.
-
-## Embedding
-
-```ts
-import { loadGitHubConfiguration } from "../src/extensions/github/index.ts";
-import { EndpointStore } from "../src/host/egress/index.ts";
-import { loadEnvironment } from "../src/host/composition/index.ts";
-
-const endpoints = new EndpointStore(database);
-const githubExtensions = [
-  await loadGitHubConfiguration("./.kaeno/github.json", endpoints),
-];
-const configuration = await loadEnvironment({
-  configFile: "./.kaeno/config.json",
-  extensions: [...githubExtensions],
-  policy: (base) => ({
-    assistant: {
-      available: [...base.assistant.available, ...githubExtensions],
-      defaults: [...base.assistant.defaults, ...githubExtensions],
-    },
-    worker: {
-      available: [...base.worker.available, ...githubExtensions],
-      defaults: [...base.worker.defaults, ...githubExtensions],
-    },
-  }),
-});
-```
-
-Pass the returned configuration to `openKaeno` with storage/models and the chosen WORK environment, as usual. Each `skillRepositories` declaration requires an explicit `provider`; `github` uses isolated anonymous access to public repositories.
-
-Without GitHub configuration, install `githubExtension()` (no arguments) in the same `githubExtensions` list. It provides only the `github` definition reader: no dummy runtime or agent tools. See [definition-reader selection](extensions.md#definition-readers).
+The anonymous `github` [definition reader](extensions.md#definition-readers) is separate: `skillRepositories` with `"provider": "github"` read public repositories without credentials. `githubExtension()` installs it.
 
 ## Conversation on GitHub
 
-GitHub is a channel like Telegram: the owner requests work in an issue or pull request, steers it in a review, and hears back in the exact discussion. Workers have no GitHub comment tool; they report to the router, which replies on GitHub.
+GitHub is a channel like Telegram: the owner requests work in an issue or pull request, steers it in a review, and hears back in the exact discussion. The skill tells workers not to comment on GitHub; they report to the router, which replies there.
 
 1. Generate a webhook secret of at least 32 characters and give it to Kaeno through the owner API. Kaeno keeps it in `kaeno.sqlite`; `GET /v1/webhooks` lists configured sources without their secrets, and `DELETE /v1/webhooks/github` removes it. Until it is set, GitHub deliveries are rejected.
 
@@ -189,7 +48,18 @@ GitHub is a channel like Telegram: the owner requests work in an issue or pull r
    In each repository's **Settings → Webhooks**, add a webhook with payload URL `https://<public host>/hooks/github`, content type `application/json`, and that secret. Use the same secret for every repository. The listener must be reachable from GitHub, for example through Tailscale Funnel.
 
 2. Choose **Let me select individual events** and select **Issues**, **Issue comments**, **Pull requests**, **Pull request reviews**, **Pull request review comments** and **Workflow runs**.
-3. Fill in `KAENO_GITHUB_CONFIG` (see [owner setup](#owner-setup)). `ownerId` is the owner's numeric GitHub user ID and `botId` the bot account's numeric user ID (`https://api.github.com/users/<login>`); `botLogin` is the name the owner mentions.
+3. Create an owner-controlled file such as `~/.kaeno/github.json` and point `KAENO_GITHUB_CONFIG` at it. It holds no secrets:
+
+   ```json
+   {
+     "ownerId": 123456,
+     "botId": 987654,
+     "botLogin": "bot-kaeno",
+     "port": 8080
+   }
+   ```
+
+   `ownerId` is the owner's numeric GitHub user ID and `botId` the bot account's numeric user ID (`https://api.github.com/users/<login>`); `botLogin` is the name the owner mentions.
 
 GitHub delivers to `POST /hooks/github` on `port`. Kaeno serves it on the same listener as `KAENO_WEBHOOKS_CONFIG`, so when both are set their ports must match; the name `github` is reserved there.
 
@@ -206,7 +76,7 @@ Anything else, including GitHub's `ping`, is acknowledged and ignored.
 
 **Identity.** Authority comes from signed numeric IDs, never logins or prose. Only repositories with the webhook deliver events, and each delivery must carry the secret's signature. The owner's sender and content author must both be the owner's user ID; for a push, the pusher is the author. An owner comment, review or new issue/PR that mentions `@<botLogin>` is an owner request; any owner comment, or owner push, on a thread a ticket follows steers that ticket without a mention. Other owner activity and every other account stay `authority: none` and reach the router as candidates, which it ignores unless a preference asks for them. Completed workflow runs associated with a followed PR wake its tickets as system events; CI for threads nobody follows is dropped. Events by `botId` are echoes and are ignored. Edits and deletions are ignored, so a late edit never replays as a new command.
 
-**Following.** `github_pull_request` returns the pull request's `thread` and follows it for the worker's ticket. Remote writes and SQLite are not one transaction: an event arriving before that subscription commits can still reach the router instead. `follow_thread` is still available for other dependencies, and `unsubscribe_thread` opts out. After someone else pushes to the branch, the worker calls `github_fetch`, integrates `origin/<branch>` and pushes again. The webhook never mutates the worker's workspace.
+**Following.** After opening a pull request, the skill has the worker call `follow_thread` with `github:<owner>/<repo>#<number>`, so reviews, comments, CI results and pushes on it wake the ticket. Remote writes and SQLite are not one transaction: an event arriving before that subscription commits can still reach the router instead. `unsubscribe_thread` opts out. After someone else pushes to the branch, the worker fetches, integrates and pushes again. The webhook never mutates the worker's workspace.
 
 **Context.** The trigger keeps the full body, inline review commit and diff hunk, and the verified metadata; `recall` reads past 4,000 characters. Repository names are pinned to numeric IDs on first sight: a renamed repository keeps its original thread names, and a pinned name reused by another repository is rejected until migrated by hand.
 
@@ -216,6 +86,4 @@ Anything else, including GitHub's `ping`, is acknowledged and ignored.
 
 ## Verification
 
-`npm run verify` covers native read-tool schemas and execution, PR head metadata, pagination/filtering, endpoint authentication and a missing endpoint, API permission/not-found failures, bounded log streaming with token redaction, unsafe redirects and credential-free downloads, as well as repository discovery, contextual instructions, worker-only capability availability in root and nested workers, workflow skill loading, pushing worker commits and conflict-resolving merges unchanged, non-fast-forward rejection, branch ownership and PR adoption, PR reuse and draft conversion, and GitHub authorization failures.
-
-These tests use a mocked GitHub HTTP API and real temporary Git repositories/execution environments. A live test with the bot account remains necessary before claiming compatibility with your setup.
+`npm run verify` clones and pushes with plain Git through the gateway against a real `git http-backend` that requires the bot's credentials, and covers the conversation channel: webhook signatures and identities, thread following, durable reply delivery and reconciliation. A live test with the bot account remains necessary before claiming compatibility with your setup.

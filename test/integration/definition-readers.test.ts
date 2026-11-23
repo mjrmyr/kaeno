@@ -10,10 +10,7 @@ import {
   type DefinitionReader,
   type DefinitionSource,
 } from "../../src/extensions/definitions/index.ts";
-import {
-  githubExtension,
-  GITHUB_EXTENSION,
-} from "../../src/extensions/github/index.ts";
+import { githubExtension } from "../../src/extensions/github/index.ts";
 import {
   loadEnvironment,
   type LoadEnvironmentOptions,
@@ -185,19 +182,6 @@ it("permits a source-only GitHub installation without native runtime, bindings o
   );
   expect(composed.assistant).toEqual(baseline.assistant);
   expect(composed.work.tools).toEqual(baseline.work.tools);
-});
-
-it("keeps the public reader inside the configured GitHub integration", async () => {
-  const { configFile } = await fixture();
-  const github = githubExtension({ endpoints: { get: () => undefined } });
-  expect(github.definitionReaders?.map((reader) => reader.name)).toEqual([
-    "github",
-  ]);
-  const composed = await loadEnvironment({ configFile, extensions: [github] });
-  expect(composed.extensions.map((runtime) => runtime.durable.name)).toContain(
-    GITHUB_EXTENSION,
-  );
-  expect(composed.assistant.tools).not.toContain("github_list_repositories");
 });
 
 it("rejects uninstalled source-only policy selectors instead of treating them as named selectors", async () => {
