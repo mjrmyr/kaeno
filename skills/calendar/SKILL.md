@@ -11,7 +11,7 @@ CalDAV is plain HTTP: requests carry small XML bodies, responses are XML (`multi
 
 If `curl -s "$KAENO_EGRESS_URL/"` does not list `calendar`, report that the endpoint is missing: upstream the provider's CalDAV origin, header `Authorization: Basic <base64 of user:app-password>`, methods `PROPFIND`, `REPORT`, `GET`, and an app-specific password rather than the account password.
 
-Both scripts use only the Python standard library. Load each with `read_skill` (`file: scripts/events.py`) and save it under that name before running it.
+The scripts below are in `$KAENO_SKILLS_DIR/kaeno/calendar/scripts/` and use only the Python standard library.
 
 ## Finding the calendars
 
@@ -49,7 +49,7 @@ XML
 Query each calendar separately. Convert the result to JSON in the owner's time zone with `scripts/events.py`, passing the owner's addresses so invitations they declined count as free:
 
 ```sh
-python3 scripts/events.py Europe/Berlin owner@example.com < events.xml > events.json
+python3 "$KAENO_SKILLS_DIR/kaeno/calendar/scripts/events.py" Europe/Berlin owner@example.com < events.xml > events.json
 # repeat for each calendar and merge the JSON arrays
 ```
 
@@ -60,7 +60,7 @@ Expanded occurrences keep their series `uid`. All-day events have dates, and the
 Find gaps of at least N minutes between 09:00 and 18:00 on weekdays, unless the owner asked for other hours, from the events of every calendar combined, with `scripts/free.py`:
 
 ```sh
-python3 scripts/free.py Europe/Berlin 2026-11-16 2026-11-20 30 < events.json
+python3 "$KAENO_SKILLS_DIR/kaeno/calendar/scripts/free.py" Europe/Berlin 2026-11-16 2026-11-20 30 < events.json
 ```
 
 Only the owner's own calendars are checked, not other attendees'. A calendar that failed to load, or a series that was not expanded, means its time is unknown, never free: say so next to the slots.
