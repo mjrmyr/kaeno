@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import { boundSkillFiles } from "../../extensions/skills/index.ts";
 import {
   RemoteExecutionEnv,
+  SANDBOX_SKILLS_DIR,
   SandboxWorkEnvironment,
   type ConfiguredExecution,
   type ExecutionProvider,
@@ -32,8 +34,15 @@ export async function loadExecution(
       .update(resolve(databaseFile))
       .digest("hex")
       .slice(0, 16),
-    createSandboxEnvironment: (options) => new SandboxWorkEnvironment(options),
+    createSandboxEnvironment: (options) =>
+      new SandboxWorkEnvironment({
+        ...options,
+        skillFiles: { directory: SANDBOX_SKILLS_DIR, list: boundSkillFiles },
+      }),
     createEnvironment: ({ url, token, id, cwd }) =>
-      new RemoteExecutionEnv(url, token, id, cwd, fetch, sandboxEnv(id)),
+      new RemoteExecutionEnv(url, token, id, cwd, fetch, {
+        KAENO_SKILLS_DIR: SANDBOX_SKILLS_DIR,
+        ...sandboxEnv(id),
+      }),
   });
 }

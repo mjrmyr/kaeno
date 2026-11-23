@@ -4,7 +4,15 @@ export type {
   ExecutionConfigurationLoader,
   ExecutionProvider,
 } from "./configuration.ts";
-export { SandboxWorkEnvironment } from "./sandbox-work-environment.ts";
+export {
+  SANDBOX_SKILLS_DIR,
+  SandboxWorkEnvironment,
+  SKILL_FILES_PROMPT,
+} from "./sandbox-work-environment.ts";
+export type {
+  SandboxFile,
+  SandboxSkillFiles,
+} from "./sandbox-work-environment.ts";
 export type {
   SandboxIdentity,
   SandboxLimits,

@@ -17,4 +17,10 @@ export type {
   SkillMetadata,
   SkillSummary,
 } from "./skills.ts";
-export { SKILLS_EXTENSION, skillBinder, skillsExtension } from "./extension.ts";
+export {
+  boundSkillFiles,
+  SKILLS_EXTENSION,
+  skillBinder,
+  skillsExtension,
+} from "./extension.ts";
+export type { SkillFile } from "./extension.ts";

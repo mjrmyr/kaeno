@@ -1,8 +1,11 @@
+import type { Context } from "@earendil-works/chord";
 import { Type } from "@earendil-works/pi-ai";
 import {
   defineExtension,
   defineTool,
   section,
+  type ConversationId,
+  type DocumentReader,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import {
@@ -52,6 +55,40 @@ function boundSkills(binding: Binding | undefined): BoundSkill[] {
     throw new Error(`Skills: unsupported binding version ${binding.version}`);
   }
   return bindingValueSchema.parse(binding.value).skills;
+}
+
+export interface SkillFile {
+  path: string;
+  content: string | Uint8Array;
+  executable: boolean;
+}
+
+export async function boundSkillFiles(
+  read: Pick<DocumentReader, "snapshot">,
+  conversationId: ConversationId,
+  context: Context,
+): Promise<SkillFile[]> {
+  const skills = boundSkills(
+    await readBinding(read, conversationId, SKILLS_EXTENSION, context),
+  );
+  return skills.flatMap((skill) => {
+    const directory = skill.id.replace(":", "/");
+    const assets = skill.assets ?? {};
+    return [
+      ...Object.entries(assets).map(([file, asset]) => ({
+        path: `${directory}/${file}`,
+        content: Buffer.from(asset.base64, "base64"),
+        executable: asset.executable,
+      })),
+      ...Object.entries(skill.documents)
+        .filter(([file]) => !Object.hasOwn(assets, file))
+        .map(([file, text]) => ({
+          path: `${directory}/${file}`,
+          content: text,
+          executable: false,
+        })),
+    ];
+  });
 }
 
 export function skillBinder(

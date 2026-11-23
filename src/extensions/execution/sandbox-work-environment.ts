@@ -7,8 +7,9 @@ import {
   type EnvTarget,
   type JsonObject,
 } from "@earendil-works/pi-durable";
-import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+import { getOrThrow, type ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { randomBytes } from "node:crypto";
+import { dirname } from "node:path/posix";
 import type {
   WorkEnvironment,
   WorkEnvironmentRuntime,
@@ -29,6 +30,25 @@ interface SandboxState extends JsonObject {
   identity: SandboxIdentityData | null;
   holder: number | null;
 }
+export const SANDBOX_SKILLS_DIR = "/tmp/kaeno/skills";
+export const SKILL_FILES_PROMPT =
+  "Every file of your assigned skills is also in your sandbox under `$KAENO_SKILLS_DIR/<source>/<name>/`, e.g. `$KAENO_SKILLS_DIR/kaeno/calendar/scripts/` for kaeno:calendar. Run a skill's scripts from there rather than copying them out of read_skill.";
+
+export interface SandboxFile {
+  path: string;
+  content: string | Uint8Array;
+  executable: boolean;
+}
+
+export interface SandboxSkillFiles {
+  directory: string;
+  list(
+    read: WorkEnvironmentRuntime,
+    conversationId: ConversationId,
+    context: Context,
+  ): Promise<readonly SandboxFile[]>;
+}
+
 const WorkSandbox = defineDoc<SandboxState>({
   kind: "kaeno.work-sandbox",
   version: 1,
@@ -45,12 +65,14 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
     sandbox: SandboxProvider;
     image: string;
     limits: SandboxLimits;
+    skillFiles?: SandboxSkillFiles;
   };
   private readonly transitions = new Map<ConversationId, Promise<unknown>>();
   constructor(options: {
     sandbox: SandboxProvider;
     image: string;
     limits: SandboxLimits;
+    skillFiles?: SandboxSkillFiles;
   }) {
     this.options = options;
     this.identity = options.sandbox.identity;
@@ -96,6 +118,15 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
         },
         context.abortSignal,
       );
+      if (this.options.skillFiles) {
+        const { directory, list } = this.options.skillFiles;
+        await installSkillFiles(
+          await this.options.sandbox.executionEnvironment(identity, this.cwd),
+          directory,
+          await list(runtime, work.conversationId, context),
+          context,
+        );
+      }
     });
   }
 
@@ -170,6 +201,38 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
     );
   }
 }
+async function installSkillFiles(
+  env: ExecutionEnv,
+  directory: string,
+  files: readonly SandboxFile[],
+  context: Context,
+): Promise<void> {
+  getOrThrow(
+    await env.remove(directory, { recursive: true, force: true }, context),
+  );
+  getOrThrow(await env.createDir(directory, { recursive: true }, context));
+  for (const file of files) {
+    const path = `${directory}/${file.path}`;
+    getOrThrow(
+      await env.createDir(dirname(path), { recursive: true }, context),
+    );
+    getOrThrow(await env.writeFile(path, file.content, context));
+  }
+  const executables = files
+    .filter((file) => file.executable)
+    .map((file) => `${directory}/${file.path}`);
+  if (executables.length > 0) {
+    const chmod = getOrThrow(
+      await env.exec(["chmod", "+x", "--", ...executables], undefined, context),
+    );
+    if (chmod.exitCode !== 0) {
+      throw new Error(
+        `Could not mark skill scripts executable (${chmod.exitCode})`,
+      );
+    }
+  }
+}
+
 async function everOwnedSandbox(
   runtime: WorkEnvironmentRuntime,
 ): Promise<boolean> {

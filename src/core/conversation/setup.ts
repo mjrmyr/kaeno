@@ -156,7 +156,7 @@ export async function applySetup(
 }
 
 export async function readBinding(
-  read: DocumentReader,
+  read: Pick<DocumentReader, "snapshot">,
   id: ConversationId,
   owner: string,
   context: Context,

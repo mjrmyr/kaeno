@@ -26,6 +26,7 @@ import { ApiServer } from "../channels/api/index.ts";
 import { loadTelegram } from "../channels/telegram/index.ts";
 import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 
+import { SKILL_FILES_PROMPT } from "../extensions/execution/index.ts";
 import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
 import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
@@ -186,14 +187,16 @@ const core = await openKaeno({
   extensions: [...configuration.extensions, ...execution.extensions],
   work: {
     ...configuration.work,
-    setup: egress
-      ? {
-          ...workSetup,
-          instructions: [workSetup.instructions, EGRESS_PROMPT]
-            .filter(Boolean)
-            .join("\n\n"),
-        }
-      : workSetup,
+    setup: {
+      ...workSetup,
+      instructions: [
+        workSetup.instructions,
+        SKILL_FILES_PROMPT,
+        egress && EGRESS_PROMPT,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    },
     environment: execution.environment,
   },
   onReport: (error) =>
