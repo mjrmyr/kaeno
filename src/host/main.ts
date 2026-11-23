@@ -19,7 +19,13 @@ import {
   loadGitHub,
 } from "./composition/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
-import { EGRESS_PROMPT, EgressGateway, EndpointStore } from "./egress/index.ts";
+import {
+  EGRESS_PROMPT,
+  EgressGateway,
+  EndpointStore,
+  egressCaller,
+  followForCaller,
+} from "./egress/index.ts";
 import { WebhookSecretStore } from "./webhooks/index.ts";
 import { parseModelRef } from "./composition/index.ts";
 import { ApiServer } from "../channels/api/index.ts";
@@ -31,6 +37,7 @@ import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
 import { browserExtension } from "../extensions/browser/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
+import { withCommandEnv } from "../extensions/execution/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
 import { microsandboxExecutionProvider } from "../extensions/microsandbox/index.ts";
 
@@ -126,7 +133,11 @@ const egress = process.env.KAENO_EGRESS_URL
       gateway: new EgressGateway(
         endpoints,
         z.url().parse(process.env.KAENO_EGRESS_URL),
-        (line) => console.log(`egress: ${line}`),
+        {
+          log: (line) => console.log(`egress: ${line}`),
+          created: github.created,
+          follow: (caller, thread) => followForCaller(core, caller, thread),
+        },
       ),
       port: z.coerce
         .number()
@@ -144,7 +155,6 @@ const execution = await loadExecution(
     kubernetesExecutionProvider,
     microsandboxExecutionProvider,
   ],
-  egress && ((id) => ({ KAENO_EGRESS_URL: egress.gateway.urlFor(id) })),
 );
 const workSetup = configuration.work.setup;
 const credentials = new FileCredentialStore(
@@ -191,7 +201,11 @@ const core = await openKaeno({
             .join("\n\n"),
         }
       : workSetup,
-    environment: execution.environment,
+    environment: egress
+      ? withCommandEnv(execution.environment, (conversation) => ({
+          KAENO_EGRESS_URL: egress.gateway.urlFor(egressCaller(conversation)),
+        }))
+      : execution.environment,
   },
   onReport: (error) =>
     console.error("harness:", inspect(error, { depth: null })),

@@ -52,7 +52,7 @@ The remote URL holds your sandbox's egress address, not a GitHub token. Keep it 
 
 1. Push the branch, then look up its pull request. Reuse an open one. If it is a draft, mark it ready (GraphQL `markPullRequestReadyForReview` via `POST /graphql`).
 2. Otherwise open one with `"draft": false`. Kaeno's pull requests are always ready for review.
-3. Follow it with `follow_thread` and `github:<base.repo.full_name>#<number>`, using the name exactly as the response spells it. Reviews, comments, CI results and pushes on it then wake your ticket. Follow a pull request or issue you were asked to work on the same way.
+3. A pull request you open through `github` is followed for your ticket before the response reaches you: reviews, comments, CI results and pushes on it wake your ticket. A pull request you reuse or were asked to work on, and any issue, you follow yourself with `follow_thread` and `github:<base.repo.full_name>#<number>`, spelling the name exactly as the API does.
 4. Report the pull request URL and how you verified the change.
 
 Never merge, comment, review, or change repository settings, webhooks or rules. Kaeno answers on GitHub itself: report to it, and it replies in the right discussion.

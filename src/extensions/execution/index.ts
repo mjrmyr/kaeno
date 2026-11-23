@@ -5,6 +5,7 @@ export type {
   ExecutionProvider,
 } from "./configuration.ts";
 export { SandboxWorkEnvironment } from "./sandbox-work-environment.ts";
+export { withCommandEnv } from "./command-env.ts";
 export type {
   SandboxIdentity,
   SandboxLimits,

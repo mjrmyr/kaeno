@@ -13,5 +13,6 @@ export type {
   GitHubEndpoints,
   GitHubRepository,
 } from "./client.ts";
+export { GITHUB_CREATED_THREADS } from "./threads.ts";
 export { githubRepositoryReader } from "./definitions.ts";
 export type { GitHubRepositoryReaderOptions } from "./definitions.ts";
