@@ -27,6 +27,7 @@ import {
   readParent,
   WorkScope,
   WORKER_ID,
+  type WorkParent,
 } from "../work/index.ts";
 import {
   admitDelivery,
@@ -702,29 +703,25 @@ export class Engine {
         return ticket;
       }
       const { workId } = await tx.doc(WorkScope, conversation);
-      if (workId === null) {
+      const parent = workId === null ? undefined : await parentOf(tx, workId);
+      if (!parent) {
         return undefined;
       }
-      const record = await tx.task(workId);
-      if (!record) {
-        return undefined;
-      }
-      const input = record.input;
-      if (
-        input === null ||
-        typeof input !== "object" ||
-        Array.isArray(input) ||
-        input.parent === undefined
-      ) {
-        return undefined;
-      }
-      const parent = readParent(input.parent);
       if (parent.kind === "ticket") {
         return parent.ticket;
       }
       conversation = parent.conversationId;
     }
     return undefined;
+  }
+  async ticketOfWork(tx: Tx, workId: TaskId): Promise<string | undefined> {
+    const parent = await parentOf(tx, workId);
+    if (!parent) {
+      return undefined;
+    }
+    return parent.kind === "ticket"
+      ? parent.ticket
+      : this.ticketOfConversation(tx, parent.conversationId);
   }
   async report(tx: Tx, reported: Reported): Promise<void> {
     const ticket = await tx.doc(TicketDoc, reported.ticket, null);
@@ -1729,6 +1726,22 @@ export class Engine {
   }
 }
 
+async function parentOf(
+  tx: Tx,
+  workId: TaskId,
+): Promise<WorkParent | undefined> {
+  const input = (await tx.task(workId))?.input;
+  if (
+    input === undefined ||
+    input === null ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    input.parent === undefined
+  ) {
+    return undefined;
+  }
+  return readParent(input.parent);
+}
 function pathOf(trigger: Readonly<Trigger>): "router" | "tickets" | "filtered" {
   if (trigger.disposition?.kind === "filtered") {
     return "filtered";

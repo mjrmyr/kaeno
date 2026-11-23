@@ -31,6 +31,7 @@ import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
 import { browserExtension } from "../extensions/browser/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
+import { sandboxWork } from "../extensions/execution/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
 import { microsandboxExecutionProvider } from "../extensions/microsandbox/index.ts";
 
@@ -121,12 +122,32 @@ const port = z.coerce
   .max(65535)
   .parse(process.env.PORT ?? 8080);
 
+async function followFromSandbox(
+  sandbox: string,
+  thread: string,
+): Promise<void> {
+  const work = sandboxWork(sandbox);
+  if (work === undefined) {
+    throw new Error(`${sandbox} is not a work sandbox`);
+  }
+  await core.harness.commit(async (tx) => {
+    const ticket = await core.router.ticketOfWork(tx, work);
+    if (!ticket) {
+      throw new Error(`work ${work} belongs to no ticket`);
+    }
+    await core.router.follow(tx, ticket, thread);
+  }, BACKGROUND_CONTEXT);
+}
 const egress = process.env.KAENO_EGRESS_URL
   ? {
       gateway: new EgressGateway(
         endpoints,
         z.url().parse(process.env.KAENO_EGRESS_URL),
-        (line) => console.log(`egress: ${line}`),
+        {
+          log: (line) => console.log(`egress: ${line}`),
+          created: github.created,
+          follow: followFromSandbox,
+        },
       ),
       port: z.coerce
         .number()
