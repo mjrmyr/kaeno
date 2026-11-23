@@ -27,6 +27,7 @@ import { loadTelegram } from "../channels/telegram/index.ts";
 import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 
 import { SKILL_FILES_PROMPT } from "../extensions/execution/index.ts";
+import { loadMailConfiguration } from "../extensions/mail/index.ts";
 import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
 import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
@@ -66,18 +67,32 @@ const github = await loadGitHub(
   () => webhookSecrets.get("github"),
 );
 const githubExtensions = [github.extension];
+const mailTools = process.env.KAENO_MAIL_CONFIG
+  ? [{ runtime: await loadMailConfiguration(process.env.KAENO_MAIL_CONFIG) }]
+  : [];
 const configuration = await loadEnvironment({
   extensions: [
     ...githubExtensions,
     browser.extension,
     memoryTools,
     routineTools,
+    ...mailTools,
     ...(mcp?.extensions ?? []),
   ],
   policy: (base) => ({
     assistant: {
-      available: [...base.assistant.available, memoryTools, routineTools],
-      defaults: [...base.assistant.defaults, memoryTools, routineTools],
+      available: [
+        ...base.assistant.available,
+        memoryTools,
+        routineTools,
+        ...mailTools,
+      ],
+      defaults: [
+        ...base.assistant.defaults,
+        memoryTools,
+        routineTools,
+        ...mailTools,
+      ],
     },
     worker: {
       available: [

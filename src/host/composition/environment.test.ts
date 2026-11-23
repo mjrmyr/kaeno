@@ -142,12 +142,16 @@ it.each([undefined, ["kaeno:*"]])(
     });
     expect(assigned(config.assistant)).toEqual({
       skills: [
+        expect.objectContaining({ id: "kaeno:calendar" }),
         expect.objectContaining({ id: "kaeno:egress" }),
         expect.objectContaining({ id: "kaeno:zotero" }),
       ],
     });
     expect(assigned(config.work.setup)).toEqual({
-      skills: [expect.objectContaining({ id: "kaeno:zotero" })],
+      skills: [
+        expect.objectContaining({ id: "kaeno:calendar" }),
+        expect.objectContaining({ id: "kaeno:zotero" }),
+      ],
     });
   },
 );

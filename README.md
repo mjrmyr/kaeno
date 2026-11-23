@@ -49,6 +49,20 @@ To provision a login from a read-only source such as a Kubernetes Secret, set `K
 
 Kaeno keeps a durable memory of its owner in the router, kept across compaction. There is no limit on how much it keeps. **Preferences** (how you want things done) marked always-active are in its prompt in full; other preferences and **memories** (facts) appear as excerpts when they match your current request, and Kaeno finds the rest with `memory_search` and reads exact text with `memory_read`. Only your own messages can change memory: every change cites the message asking for it, and work reports are untrusted and cannot. Workers never see memory; the router puts the facts a task needs into its note. Browse, search and edit it with `GET /v1/memory`, `GET`/`PUT`/`DELETE /v1/memory/:id`.
 
+## Owner mail
+
+The optional mail extension gives the router (not workers) read-only access to the owner's mailbox over IMAP: `mail_mailboxes`, `mail_search`, `mail_read` and `mail_thread` (a Message-ID's conversation across Inbox and Sent). Mailboxes open with `EXAMINE` and bodies are fetched with `BODY.PEEK`, so nothing is marked read; attachments are listed, never downloaded. It works with any IMAP provider over TLS. Set `KAENO_MAIL_CONFIG` to an owner-controlled file:
+
+```json
+{
+  "host": "imap.mail.me.com",
+  "user": "you@icloud.com",
+  "passwordFile": "mail.password"
+}
+```
+
+`port` defaults to `993`. `passwordFile` resolves next to the config and holds an app-specific password (iCloud, mailbox.org, Posteo and Fastmail all offer them), never the account password. Such a password can usually also write; read-only access is enforced by these tools, not by the provider. Mail needs a host extension because IMAP is not HTTP and cannot go through [egress endpoints](#egress-endpoints); calendars can, see `kaeno:calendar`.
+
 ## Routines
 
 A routine is work that runs on its own schedule: each run is a ticket for the generic worker with its instructions, started without a router decision because you approved the routine. Its report reaches the router, which relays it to the routine's thread.
@@ -158,7 +172,7 @@ curl -X PUT localhost:8080/v1/egress/zotero -H "authorization: Bearer $KAENO_TOK
 }'
 ```
 
-`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`. The host uses them too: the [GitHub integration](docs/github.md#owner-setup) authenticates through the `github` and `github-git` endpoints.
+An optional `"methods"` list, such as `["PROPFIND", "REPORT", "GET"]`, refuses every other HTTP method with `405` before it reaches the upstream, for credentials that cannot be scoped down themselves. `GET /v1/egress` lists endpoints with their header names and methods, never header values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`. The host uses them too: the [GitHub integration](docs/github.md#owner-setup) authenticates through the `github` and `github-git` endpoints.
 
 Every sandbox command gets `KAENO_EGRESS_URL` with a token for its sandbox. A worker calls `$KAENO_EGRESS_URL/zotero/items/top` and the gateway forwards it to `https://api.zotero.org/users/1234567/items/top` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its sandbox. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
 
@@ -171,6 +185,18 @@ Skills that depend on Kaeno itself, such as its egress endpoints, live in this r
 `kaeno:egress` is for the router only: it explains egress endpoints to the owner and turns a worker's report of a missing service into the exact `PUT /v1/egress/<name>` request, with the blanks marked. Workers learn how to call endpoints from their prompt.
 
 `kaeno:zotero` reads the owner's Zotero library (search, items, notes, PDF annotations, full text) through an egress endpoint named `zotero`, configured as in the [egress example](#egress-endpoints). Its upstream is the library itself, so the key can only be used there. The ID is the numeric userID shown at <https://www.zotero.org/settings/keys>, or use `/groups/<id>` for a group library. Give the key only the access workers should have; read-only is enough for the skill.
+
+`kaeno:calendar` reads the owner's calendars over CalDAV through an egress endpoint named `calendar`, with recurring events expanded by the server and free time computed in the sandbox. Point its upstream at the provider's CalDAV origin, put an app-specific password in a Basic `Authorization` header and allow only reading methods:
+
+```sh
+curl -X PUT localhost:8080/v1/egress/calendar -H "authorization: Bearer $KAENO_TOKEN" -d '{
+  "upstream": "https://caldav.icloud.com",
+  "headers": { "Authorization": "Basic <base64 of you@icloud.com:app-password>" },
+  "methods": ["PROPFIND", "REPORT", "GET"]
+}'
+```
+
+iCloud serves each account from its own `pNN-caldav.icloud.com` host; the skill discovers it on first use and reports the upstream to switch to. Switching providers means replacing this endpoint and `KAENO_MAIL_CONFIG`, nothing else.
 
 ## Owner-configured MCP tools
 

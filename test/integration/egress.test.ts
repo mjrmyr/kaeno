@@ -183,6 +183,38 @@ it("redacts a secret split across response chunks", async () => {
   expect(await response.text()).toBe("before [redacted] after");
 });
 
+it("refuses methods outside an endpoint's allowlist before reaching upstream", async () => {
+  const target = await upstream();
+  const { store, sandbox } = await gatewayFor(target.url);
+  store.put("zotero", {
+    upstream: `${target.url}/api`,
+    headers: { "Zotero-API-Key": SECRET },
+    methods: ["get", "PROPFIND", "report"],
+  });
+
+  const refused = await fetch(`${sandbox}/zotero/items`, { method: "DELETE" });
+  const allowed = await fetch(`${sandbox}/zotero/items`, {
+    method: "PROPFIND",
+  });
+
+  expect(refused.status).toBe(405);
+  expect(refused.headers.get("allow")).toBe("GET, PROPFIND, REPORT");
+  expect(allowed.status).toBe(200);
+  expect(target.received.map((received) => received.method)).toEqual([
+    "PROPFIND",
+  ]);
+  expect(store.describe()).toEqual([
+    {
+      name: "zotero",
+      upstream: `${target.url}/api`,
+      headers: ["zotero-api-key"],
+      methods: ["GET", "PROPFIND", "REPORT"],
+    },
+  ]);
+  store.put("zotero", { upstream: `${target.url}/api`, headers: {} });
+  expect(store.get("zotero")?.methods).toBeUndefined();
+});
+
 it("rejects upstreams with credentials, queries or other protocols", () => {
   const store = new EndpointStore(new DatabaseSync(":memory:"));
   for (const upstreamUrl of [

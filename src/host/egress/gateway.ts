@@ -89,6 +89,12 @@ export class EgressGateway {
         error: `No egress endpoint "${name}"; ask the owner to configure it`,
       });
     }
+    if (endpoint.methods && !endpoint.methods.includes(req.method ?? "")) {
+      res.setHeader("allow", endpoint.methods.join(", "));
+      return reply(405, {
+        error: `${req.method} is not allowed on "${name}"; it accepts ${endpoint.methods.join(", ")}`,
+      });
+    }
     const target = targetOf(endpoint, rest, query);
     if (!target) {
       return reply(400, { error: "Path escapes the endpoint's upstream" });
@@ -244,4 +250,4 @@ class Redactor extends Transform {
 }
 
 export const EGRESS_PROMPT =
-  'Owner-configured egress endpoints call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them: name, upstream and the header names the host adds. Call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. You cannot add or change endpoints and never ask for credentials; when a task needs a new one, report which service it is, the narrowest upstream URL, which header carries the credential and in what format, and the least access the task needs.';
+  'Owner-configured egress endpoints call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them: name, upstream, the header names the host adds and, when restricted, the allowed methods. Call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. You cannot add or change endpoints and never ask for credentials; when a task needs a new one, report which service it is, the narrowest upstream URL, which header carries the credential and in what format, and the least access the task needs.';
