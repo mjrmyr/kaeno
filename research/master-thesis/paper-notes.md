@@ -260,10 +260,12 @@ Francisco Paiva Knebel; Juliano Araujo Wickboldt; Edison Pignaton de Freitas (20
 
 - Cluster: dt-placement; relevance: RQ1,RQ3,RQ4; priority: 1-core.
 - Evidence: **full-text-targeted**; supporting/adjacent.
-- Extraction: VM/emulated network cloud/fog+cloud/fog-only mean messaging182.45/84.43/66.08ms;not physical actuation;preprint,check later version.
-- Evidence access: https://arxiv.org/pdf/2012.06118
+- Extraction: Nov24 primary recheck of arXivv3(7May2021): threeKVMVMs/samehost; cloud2vCPU4GB versusfog/client1vCPU1GB; netemscenario1client100±10ms, scenarios2/3client40±10ms+fog20±5ms. Means182.45/84.43/66.08ms are one1000message64B80msinterval case; broader source/rate/payload sweeps exist. Not physical actuation or a matched-resource placement-only effect.
+- Evidence access: https://arxiv.org/pdf/2012.06118v3
 - Zotero: `D3RN5D49` (new).
 - Bibliographic caution: Initial submission date; later revision exists. Preprint/version relationship needs publication check before final thesis citation.
+
+- Additional primary recheck: 2026-11-24, arXiv v3 §§5.2–6 pp5–7; broader workload factors and resource/network assumptions in [critical notes](notes/seed-critical-reading.md#additional-owner-requested-source-audit).
 
 ## L027 — Optimal Placement of Social Digital Twins in Edge IoT Networks
 

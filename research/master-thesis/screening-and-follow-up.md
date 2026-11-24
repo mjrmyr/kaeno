@@ -1,9 +1,11 @@
 # Screening decisions, uncertainty and follow-up
 
-## Counts that can be stated
+## Historical initial snapshot — 2026-11-20
+
+**Current corpus is 99 (40 targeted-full-text / 58 abstract / one metadata-only); see the dated extension below.** The following 67-source figures are the preserved initial-delivery snapshot, not current totals.
 
 - Initial Zotero inventory: **105 top-level records**, most unrelated to this thesis; inventory is not substantive screening.
-- Curated project corpus: **67 distinct sources** with stable Zotero keys and no duplicate DOI in the project root.
+- Initial curated project corpus: **67 distinct sources** with stable Zotero keys and no duplicate DOI in the project root.
 - Intake: **47 new records**, **20 existing records** organized without changing their bibliographic fields.
 - Evidence depth: **31 targeted-full-text**, **35 substantive-abstract**, **1 metadata-only background**. Thus 66 sources received substantive screening, not 67 fully read papers.
 - The 67 include surveys, methods, a technical report, preprints and primary studies. They are not 67 controlled household experiments.

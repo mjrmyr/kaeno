@@ -2,7 +2,7 @@
 
 ## Conclusion
 
-The approved topic is worth pursuing, but its strongest justification is **not** that edge/cloud DTs or hybrid smart-home DTs have never been evaluated. Close prior work exists. The contribution should be a **controlled, functionally matched, three-deployment household experiment** that jointly evaluates action latency, private-user ICT cost and digital/physical state alignment, with explicit network and workload conditions.
+The approved topic is worth pursuing, but its strongest justification is **not** that edge/cloud DTs or hybrid smart-home DTs have never been evaluated. Close prior work exists. The contribution should be a **functionally matched three-deployment comparison in a bounded physical smart-home testbed** that jointly evaluates action latency, private-user ICT cost and digital/physical state alignment, with explicit network and workload conditions.
 
 The current corpus contains **99 references**: 79 newly added Zotero records and 20 existing records organized into the project collection. **40 received targeted full-text inspection, 58 substantive abstract screening, and one remains metadata-only background.** These are access depths, not quality scores. The 99 include surveys, definitions, methods, preprints and a thesis, not 99 direct empirical DT comparisons. The initial 67-source map was extended on 2026-11-21 by one backward/forward citation-search round; see the [procedure](snowballing-process.md) and [round report](snowballing-round-1.md). No result here proves the complete absence of an earlier study matching the proposed bundle.
 
@@ -16,7 +16,7 @@ The new sources further narrow, rather than simply confirm, novelty:
 - **Trace-alignment fidelity (L073), state replication (L070), ODTE (L076) and synchronization/bias-cost optimization (L074)** provide existing state-correspondence methods. **Age of Processing (L077)** and semantic **Age of Staleness (L078)** show why computation endpoints and source dynamics matter. Do not relabel them as one interchangeable state-error measure.
 - **KTWIN (L084)** and **EDGELESS (L086)** add resource/scaling and function-state baselines, not household monetary TCO or independent physical-device state truth. **Wang et al. (L099)** add a two-home, two-month DT deployment precedent.
 
-The working contribution remains a controlled physical household experiment, but the closest inaccessible comparison papers must be checked before this is presented as a verified literature gap. Detailed support, limits, non-inclusions and unresolved leads are in the round report and paper notes.
+The working contribution is a bounded physical-testbed extension/replication of specified complete deployment configurations, but the closest inaccessible comparison papers must be checked before this is presented as a verified literature gap. Detailed support, limits, non-inclusions and unresolved leads are in the round report and paper notes.
 
 ## Clustering: use several axes, not one folder hierarchy
 
@@ -41,11 +41,12 @@ The current matrix is a screening-level evidence map. Several detailed fields in
 
 [DOI: 10.1145/3573206](https://doi.org/10.1145/3573206).
 
-This is not just an abstract edge proposal. The lead inspected the owner-library full text, especially §§6.2–6.3 and the discussion:
+This is not just an abstract edge proposal. The lead inspected the owner-library full text, including the later §§4.3–7 recheck:
 
 - modular implemented Edge Digital Twins;
 - a **local** Ditto baseline, which is a framework comparison rather than a cloud-placement comparison;
-- comparison with Azure cloud twins;
+- real Hue/IKEA sensing and actuation-response tests in §§4.3/5.4;
+- comparison with Azure cloud twins, with the consumer in the cloud versus an edge consumer and changed integration details;
 - an integrated **Smart Home** room scenario with three **emulated** temperature/humidity/energy devices, local EDTs, a composed room twin and synchronized Azure replicas.
 
 Its reported roughly 153-ms cloud versus 5-ms edge observability delays describe its chosen platform/protocol/network setup. They are not independent physical-actuation measurements and not universal architecture constants. Its integrated scenario already motivates local/cloud cooperation. The remaining opportunity is a more controlled comparison, physical actuation/state-reference instrumentation, household cost and impairment/recovery behavior.
@@ -60,15 +61,15 @@ The lead independently inspected §§4–6/Table 1. The three configurations pla
 2. broker in fog, twin in cloud;
 3. broker and twin in fog.
 
-Three KVM machines run on one physical server; source devices are emulated. `tc-netem` imposes different delay distributions. Cloud receives more virtual CPU/RAM than fog/client. The paper explicitly does **not** experiment with the reverse twin-to-device direction. Its own terminology distinguishes fog from edge; do not silently rename its fog nodes as physical home gateways.
+Three KVM machines run on one physical server; source devices are emulated. `tc-netem` imposes different delay distributions. Cloud receives 2 vCPUs/4 GB versus 1 vCPU/1 GB each for fog/client. Scenario 1 imposes client100±10 ms; scenarios 2–3 impose client40±10 ms and fog20±5 ms. The v3 numerical extraction (7 May 2021) therefore changes resources and transport profiles alongside placement. The paper explicitly does **not** experiment with the reverse twin-to-device direction. Its own terminology distinguishes fog from edge; do not silently rename its fog nodes as physical home gateways.
 
-Table 1 reports client-publish-to-twin-receive mean delays 182.45/84.43/66.08 ms for 1,000 messages, 64-byte payloads and **80-ms publication intervals**. The 80 ms is not the WAN impairment setting. These results establish a quantitative three-placement precedent, not the proposed full action/cost/physical-state experiment. The imposed network profiles and broker queue settings are part of the result, not nuisance details to omit.
+Table 1 reports client-publish-to-twin-receive mean delays 182.45/84.43/66.08 ms for 1,000 messages, 64-byte payloads and **80-ms publication intervals**. The 80 ms is not the WAN impairment setting. That illustrated case is not the entire workload: §5.2 also varies source count, messages/source, publication interval and payload. These results establish a quantitative three-placement/workload precedent, not the proposed full action/cost/physical-state experiment. The imposed network profiles and broker queue settings are part of the result, not nuisance details to omit.
 
 ### Bellavista et al., 2024 — runtime/decomposition matters too
 
 [DOI: 10.1016/j.future.2024.03.052](https://doi.org/10.1016/j.future.2024.03.052).
 
-Abstract-level evidence describes cloud-provider/edge serverless and microservices implementations, with entanglement times in different orders of magnitude. Do **not** convert that into “edge is ten times faster”: runtime, packaging and execution model differ. The thesis should isolate placement by keeping software behavior constant, or report platform choice as a confound.
+Abstract-level evidence describes cloud-provider/edge serverless and microservices implementations, with entanglement times in different orders of magnitude. Do **not** convert that into “edge is ten times faster”: runtime, packaging and execution model differ. The thesis should preserve functional behaviour and explicitly report the complete-configuration estimand: identical software does not remove hardware, runtime or resource confounding.
 
 ### Placement/freshness is already an active optimization field
 
@@ -107,7 +108,7 @@ Asvadi's feasibility study ([2022](https://doi.org/10.1007/978-3-031-09593-1_2))
 
 ### Scenario recommendation
 
-Use a small, safe, clearly bidirectional sensing/actuation scenario with **independent physical feedback**. A temperature/occupancy sensor plus low-voltage fan/light or window-position surrogate supports telemetry, commands and automated rules without demanding a new CFD model. A thermal scenario is still possible, but keep architecture placement—not a new comfort predictor—the scientific independent variable.
+Use a small, safe, clearly bidirectional sensing/actuation scenario with **independent physical feedback**. A temperature/occupancy sensor plus low-voltage fan/light or window-position surrogate supports telemetry, commands and automated rules without demanding a new CFD model. A thermal scenario is still possible, but the current recommendation is one low-voltage light with independent optical observation. Compare specified deployment configurations, not new comfort predictors; hardware differences prevent claiming placement-only identification.
 
 State why the artifact is a DT under the selected definition. A broker/dashboard alone is not automatically a defensible DT contribution, but adding heavyweight simulation only for the label can derail the approved evaluation. Settle this working definition with the supervisor.
 
@@ -121,7 +122,7 @@ Maatouk's AoII ([2020](https://doi.org/10.1109/TNET.2020.3005549), [2023](https:
 
 A particularly relevant current source is Loubany, Itani and Sharafeddine ([2025](https://doi.org/10.1109/ACCESS.2025.3591589)), **From Age of Information to Age of Digital Twin: A Review on Synchronization Metrics for IoT Networks**. Its substantive abstract introduces Age of Digital Twin to represent synchronization gaps and formulates it for network scenarios. This should be a high-priority full-text follow-up. The formula was not available/read in this pass, so the thesis should not adopt an invented AoDT equation or treat it as a settled standard.
 
-**Recommended base metrics:** source-generation AoI at each consuming replica, time-aligned physical-reference MAE/RMSE for numeric sensors, discrete actuator mismatch duration, and command-to-reported-state convergence. Separate desired/reported/physical state. Add AoII/AoDT only if the chosen formulation materially improves explanation; do not overload a master thesis with every proposed age metric.
+**Current minimal base metrics:** source-generation AoI for identifiable MCU-origin fields at named fixed-household views, independent binary physical/reported-state disagreement with coverage bounds, and command-to-reported-state convergence. Internal replica AoI requires separate clock/endpoint validation. Numeric MAE/RMSE is optional only with calibrated common-unit reference, not required for the initial lighting grounding. Separate desired/reported/physical state. Add AoII/AoDT only if the chosen formulation materially improves explanation; do not overload a master thesis with every proposed age metric.
 
 ## 4. RQ1 should test edge advantages, not assume them
 
@@ -129,7 +130,7 @@ EdgeBench and DeFog are non-DT studies, but offer concrete experimental template
 
 Ali-Eldin, Wang and Shenoy ([2021](https://doi.org/10.1145/3458817.3476142)) is a useful counterweight: edge queueing under constrained capacity/skewed load can offset lower network delay and produce **performance inversion**, including tail-latency inversion. The lead inspected the public preprint's relevant introduction, trace experiment and conclusion. Its title's “cost” is latency/queueing cost—not a monetary TCO model.
 
-Consequently, include at least a light nominal workload, bursts/concurrency and one bounded edge-load condition, together with WAN impairment. Report distributions, failures and interaction deadlines. Do not promise “hybrid will win”; it can add replication, authority and recovery overhead.
+Consequently, a later full study should consider nominal workload, bursts/concurrency and bounded edge load as candidate robustness factors. The current reduced feasibility specification starts only with baseline/outage and defers those extra factors; it cannot establish behaviour under saturation. Report distributions, failures and interaction deadlines. Do not promise “hybrid will win”; it can add replication, authority and recovery overhead.
 
 ## 5. RQ2 is a distinctive opportunity if the boundary is explicit
 
@@ -152,17 +153,19 @@ Peffers' six-step DSR method fits the approved proposal; distinguish **demonstra
 
 Kitchenham/Charters and Wohlin inform protocol, selection/extraction and citation snowballing. Webster/Watson support **concept-centric synthesis**, not an author-by-author list. Snyder supports matching the review method to a broad interdisciplinary topic. PRISMA-ScR is useful reporting guidance for a scoping map; it does not certify search completeness. PRISMA 2020 is not a conduct protocol or quality guarantee.
 
-Kalibera/Jones informs uncertainty/repetition planning; Papadopoulos informs reproducible cloud evaluation. Use pilot variance, independent runs and run-level intervals. A thousand correlated messages in one deployment run is not a thousand independent replications.
+Kalibera/Jones informs uncertainty/repetition planning; Papadopoulos informs reproducible cloud evaluation. Use conservative variance/event-rate scenarios, independent-session/run planning and run-level intervals; a tiny pilot gives unstable inputs, not a reliable plug-in power estimate. A thousand correlated messages in one deployment run is not a thousand independent replications.
 
 The present evidence map deliberately has no fabricated PRISMA diagram, exhaustive-search declaration or numeric quality ranking based on abstract-only sources. See [public search log](searches/public-search-log.md) and [screening/follow-up ledger](screening-and-follow-up.md).
 
-## Practical next steps
+## Research-grounding next steps, not instructions to build
 
 1. Read Minerva's foundational synthesis and Picone §§6.2–6.3 with the extraction template beside them.
 2. Fully extract Knebel and the 2025 synchronization review; compare exact definitions/endpoints against the proposed experiment.
 3. Agree a minimal DT definition, explicit hybrid split and safe physical task with the supervisor.
 4. Run university-database and forward-citation searches for near-duplicate 2025–2026 work; update the gap table even when results challenge novelty.
-5. Pilot one deployment and validate timestamps/independent physical feedback before implementing all three.
-6. Freeze the common functionality/workload, then implement placements and collect pilot variance/power/billing inputs.
+5. Specify the instrument/reference/clock validity evidence that a separately commissioned feasibility assessment would need. No pilot is performed in this task.
+6. Prepare the common functional contract, analysis/cost ledger and human review gates; actual implementation, measurement and tariffs remain future work if the owner separately commissions them.
+
+Current scope and detailed authority/endpoint/coverage limits are in the [evaluation grounding](evaluation-design.md); earlier broader suggestions are not an instruction to execute or expand a prototype.
 
 The approved title and RQs can stay. The improved thesis story is: **a reproducible, physically grounded and household-cost-aware replication/extension of existing edge/cloud DT work**, with carefully defined consistency and conditional deployment recommendations.
