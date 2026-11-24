@@ -1056,7 +1056,7 @@ Myrto Stogia; Vasilis Naserentin; Asimina Dimara; Orfeas Eleftheriou; Ioannis Tz
 - Cluster: smart-home-dt; relevance: RQ2,RQ4; priority: 1-core.
 - Evidence: **full-text-targeted**; direct home DT.
 - Discovery: isiyaku2026 / backward_manuscript.
-- Extraction: Home-energy DT; full text §5.4/Tables4–5 pp23–25 inspected. Author estimates roughly EUR180 hardware/household plus small setup/model cost versus EUR300 hardware plus custom setup/modelling; 50-household deployment-time/memory comparisons are scenarios, not a 50-home randomized trial.
+- Extraction: Nov24 independent primary recheck: integrated home-energy DT, including user-triggered thermostat/ventilation commands (§5.3.2); §5.4/Tables4–5 give author-estimated upfront deployment/model-asset scaling for50users, not a50home trial or concurrent runtime benchmark. EUR180 versus300 hardware; literal cost components and prose totals differ (arithmetic reconciliation in seed notes).
 - Limitations: Upfront/scaling estimates, not lifetime ICT TCO; cost-scenario arithmetic/model granularity is imperfect and not independently audited. No recurring cloud charges, maintenance horizon or tariffs established. Tables4–5 do not give numeric synchronization latency; setup time is not message latency. §5.5 requests larger diverse residential validation.
 - Evidence access: https://mdpi-res.com/d_attachment/applsci/applsci-14-11834/article_deploy/applsci-14-11834.pdf
 - Zotero: `67JF6X46` (new; round-1 collection `8RP48ITX`).
