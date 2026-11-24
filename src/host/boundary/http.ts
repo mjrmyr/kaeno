@@ -11,7 +11,7 @@ export const httpInputSchema = z
     method: z.string().regex(/^[A-Z]{1,20}$/),
     path: z.string().startsWith("/"),
     headers: z.record(z.string(), z.string()).default({}),
-    body: z.string().optional(),
+    body: z.union([z.string(), z.instanceof(Uint8Array)]).optional(),
   })
   .strict();
 
@@ -20,7 +20,7 @@ export type HttpInput = z.infer<typeof httpInputSchema>;
 export interface HttpOutput {
   readonly status: number;
   readonly headers: Readonly<Record<string, string>>;
-  readonly body: string;
+  readonly body: Uint8Array;
 }
 
 export function httpInput(action: Action): HttpInput {
@@ -58,7 +58,7 @@ export function httpBroker(options: {
     return {
       status: response.status,
       headers: Object.fromEntries(response.headers),
-      body: await response.text(),
+      body: new Uint8Array(await response.arrayBuffer()),
     };
   };
 }

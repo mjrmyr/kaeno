@@ -115,3 +115,20 @@ export interface EgressAccess {
   put(name: string, input: unknown): EgressEndpoint;
   remove(name: string): boolean;
 }
+
+export interface BoundaryAccess {
+  boundaries(): { name: string; hash: string; updatedAt: number }[];
+  putBoundary(
+    name: string,
+    source: unknown,
+  ): { name: string; hash: string; updatedAt: number };
+  removeBoundary(name: string): boolean;
+  secrets(): string[];
+  putSecret(name: string, input: unknown): { name: string };
+  removeSecret(name: string): boolean;
+  identities(): { owner: readonly string[]; trusted: readonly string[] };
+  putIdentities(input: unknown): {
+    owner: readonly string[];
+    trusted: readonly string[];
+  };
+}

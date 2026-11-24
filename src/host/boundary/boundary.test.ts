@@ -318,7 +318,8 @@ const github: Boundary = {
     }
     if (
       /^PATCH \/repos\/[^/]+\/[^/]+\/pulls\/\d+$/.test(route) &&
-      pullSchema.parse(JSON.parse(input.body ?? "{}")).base !== undefined
+      pullSchema.parse(JSON.parse(Buffer.from(input.body ?? "{}").toString()))
+        .base !== undefined
     ) {
       return { verdict: "escalate", reason: "retargeting a pull request" };
     }
