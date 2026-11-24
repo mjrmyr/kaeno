@@ -17,10 +17,10 @@ export type Decision =
   | { readonly verdict: "deny"; readonly reason: string }
   | { readonly verdict: "escalate"; readonly reason: string };
 
-export type Crossing =
-  | { readonly status: "done"; readonly output: unknown }
-  | { readonly status: "denied"; readonly reason: string }
-  | { readonly status: "escalated"; readonly reason: string };
+export type ActionResult =
+  | { readonly verdict: "allow"; readonly output: unknown }
+  | { readonly verdict: "deny"; readonly reason: string }
+  | { readonly verdict: "escalate"; readonly reason: string };
 
 export interface Delivery {
   readonly headers: Readonly<Record<string, string>>;
@@ -42,107 +42,119 @@ export interface AdmittedEvent extends InboundEvent {
 
 export interface BoundaryContext {
   readonly identities: Identities;
-  secret(name: string): string;
-  rotate(name: string, value: string): void;
+  readonly state: Map<string, unknown>;
+  readSecret(name: string): string;
+  rotateSecret(name: string, value: string): void;
   fetch(url: string, init?: RequestInit): Promise<Response>;
   connect(upstream: string): Promise<Duplex>;
-  readonly state: Map<string, unknown>;
 }
 
 export interface Boundary {
   readonly name: string;
   readonly secrets: readonly string[];
   readonly upstreams: readonly string[];
-  policy?(
+  decide?(
     action: Action,
     context: BoundaryContext,
   ): Decision | Promise<Decision>;
-  broker?(action: Action, context: BoundaryContext): Promise<unknown>;
-  mapper?(
+  perform?(action: Action, context: BoundaryContext): Promise<unknown>;
+  readDelivery?(
     delivery: Delivery,
     context: BoundaryContext,
   ): InboundEvent[] | Promise<InboundEvent[]>;
 }
 
-export interface Host {
+export interface BoundaryHost {
   readonly identities: Identities;
-  secret(name: string): string | undefined;
-  rotate(name: string, value: string): void;
+  readSecret(name: string): string | undefined;
+  writeSecret(name: string, value: string): void;
   fetch(url: string, init?: RequestInit): Promise<Response>;
   connect(upstream: string): Promise<Duplex>;
-  state(boundary: string): Map<string, unknown>;
+  getState(boundary: string): Map<string, unknown>;
 }
 
 export class BoundaryViolation extends Error {}
 
-function origin(upstream: string): string {
-  const url = new URL(upstream);
-  return `${url.protocol}//${url.host}`;
+export function toOrigin(url: string): string {
+  const parsed = new URL(url);
+  return `${parsed.protocol}//${parsed.host}`;
 }
 
-export function contextFor(boundary: Boundary, host: Host): BoundaryContext {
-  const secrets = new Set(boundary.secrets);
-  const upstreams = new Set(boundary.upstreams.map(origin));
-  function declaredSecret(name: string): string {
-    if (!secrets.has(name)) {
+export function createContext(
+  boundary: Boundary,
+  host: BoundaryHost,
+): BoundaryContext {
+  const declaredOrigins = boundary.upstreams.map(toOrigin);
+  function assertDeclaredSecret(name: string): void {
+    if (!boundary.secrets.includes(name)) {
       throw new BoundaryViolation(
         `${boundary.name} did not declare secret ${name}`,
       );
     }
-    return name;
   }
-  function declaredUpstream(target: string): string {
-    if (!upstreams.has(origin(target))) {
+  function assertDeclaredUpstream(url: string): void {
+    if (!declaredOrigins.includes(toOrigin(url))) {
       throw new BoundaryViolation(
-        `${boundary.name} did not declare upstream ${origin(target)}`,
+        `${boundary.name} did not declare upstream ${toOrigin(url)}`,
       );
     }
-    return target;
   }
   return {
     identities: host.identities,
-    secret(name) {
-      const value = host.secret(declaredSecret(name));
+    state: host.getState(boundary.name),
+    readSecret(name) {
+      assertDeclaredSecret(name);
+      const value = host.readSecret(name);
       if (value === undefined) {
         throw new BoundaryViolation(`secret ${name} is not configured`);
       }
       return value;
     },
-    rotate(name, value) {
-      host.rotate(declaredSecret(name), value);
+    rotateSecret(name, value) {
+      assertDeclaredSecret(name);
+      host.writeSecret(name, value);
     },
     fetch(url, init) {
-      return host.fetch(declaredUpstream(url), { ...init, redirect: "manual" });
+      assertDeclaredUpstream(url);
+      return host.fetch(url, { ...init, redirect: "manual" });
     },
     connect(upstream) {
-      return host.connect(declaredUpstream(upstream));
+      assertDeclaredUpstream(upstream);
+      return host.connect(upstream);
     },
-    state: host.state(boundary.name),
   };
 }
 
-export async function cross(
+export async function performAction(
   boundary: Boundary,
   action: Action,
-  host: Host,
-): Promise<Crossing> {
-  if (!boundary.broker) {
-    throw new BoundaryViolation(`${boundary.name} has no broker`);
+  host: BoundaryHost,
+): Promise<ActionResult> {
+  if (!boundary.perform) {
+    throw new BoundaryViolation(`${boundary.name} cannot perform actions`);
   }
-  const context = contextFor(boundary, host);
-  const decision = boundary.policy
-    ? await boundary.policy(action, context)
+  const context = createContext(boundary, host);
+  const decision = boundary.decide
+    ? await boundary.decide(action, context)
     : ({ verdict: "allow" } as const);
-  if (decision.verdict === "deny") {
-    return { status: "denied", reason: decision.reason };
+  if (decision.verdict !== "allow") {
+    return decision;
   }
-  if (decision.verdict === "escalate") {
-    return { status: "escalated", reason: decision.reason };
-  }
-  return { status: "done", output: await boundary.broker(action, context) };
+  return { verdict: "allow", output: await boundary.perform(action, context) };
 }
 
-export function authorityOf(
+export async function readDelivery(
+  boundary: Boundary,
+  delivery: Delivery,
+  host: BoundaryHost,
+): Promise<InboundEvent[]> {
+  if (!boundary.readDelivery) {
+    throw new BoundaryViolation(`${boundary.name} cannot read deliveries`);
+  }
+  return boundary.readDelivery(delivery, createContext(boundary, host));
+}
+
+export function resolveAuthority(
   identities: Identities,
   actor: Identity,
 ): Authority {
@@ -152,17 +164,12 @@ export function authorityOf(
   return identities.trusted.includes(actor) ? "trusted" : "none";
 }
 
-export async function receive(
-  boundary: Boundary,
-  delivery: Delivery,
-  host: Host,
-): Promise<AdmittedEvent[]> {
-  if (!boundary.mapper) {
-    throw new BoundaryViolation(`${boundary.name} has no mapper`);
-  }
-  const events = await boundary.mapper(delivery, contextFor(boundary, host));
+export function admitEvents(
+  events: readonly InboundEvent[],
+  identities: Identities,
+): AdmittedEvent[] {
   return events.map((event) => ({
     ...event,
-    authority: authorityOf(host.identities, event.actor),
+    authority: resolveAuthority(identities, event.actor),
   }));
 }

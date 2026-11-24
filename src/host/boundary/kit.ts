@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { BoundaryViolation, type Boundary } from "./boundary.ts";
-import { httpBroker, httpInput, methods } from "./http.ts";
+import { allowMethods, forwardHttp, parseHttpInput } from "./http.ts";
 
 export const boundaryKit = {
   BoundaryViolation,
-  httpBroker,
-  httpInput,
-  methods,
+  allowMethods,
+  forwardHttp,
+  parseHttpInput,
   z,
 };
 

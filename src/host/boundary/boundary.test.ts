@@ -3,50 +3,54 @@ import { duplexPair, type Duplex } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  admitEvents,
+  allowMethods,
   BoundaryViolation,
-  cross,
-  receive,
+  forwardHttp,
+  parseHttpInput,
+  performAction,
+  readDelivery,
   type Boundary,
   type BoundaryContext,
-  type Host,
+  type BoundaryHost,
+  type Delivery,
   type Identities,
 } from "./index.ts";
-import { httpBroker, httpInput, methods } from "./index.ts";
 
-interface Lines {
-  line(): Promise<string>;
-  bytes(count: number): Promise<string>;
-  send(text: string): void;
+interface LineReader {
+  readLine(): Promise<string>;
+  readBytes(count: number): Promise<string>;
+  write(text: string): void;
   end(): void;
 }
 
-function linesOf(socket: Duplex): Lines {
+function createLineReader(socket: Duplex): LineReader {
   let buffer = Buffer.alloc(0);
-  let waiting: (() => void) | undefined;
+  let wakeReader: (() => void) | undefined;
   socket.on("data", (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);
-    waiting?.();
+    wakeReader?.();
   });
-  async function until(ready: () => boolean): Promise<void> {
-    while (!ready()) {
-      await new Promise<void>((resolve) => (waiting = resolve));
+  async function waitUntil(isReady: () => boolean): Promise<void> {
+    while (!isReady()) {
+      await new Promise<void>((resolve) => (wakeReader = resolve));
     }
   }
-  function take(count: number, skip: number): string {
+  function takeFromBuffer(count: number, skip: number): string {
     const text = buffer.subarray(0, count).toString("utf8");
     buffer = buffer.subarray(count + skip);
     return text;
   }
   return {
-    async line() {
-      await until(() => buffer.includes("\r\n"));
-      return take(buffer.indexOf("\r\n"), 2);
+    async readLine() {
+      await waitUntil(() => buffer.includes("\r\n"));
+      return takeFromBuffer(buffer.indexOf("\r\n"), 2);
     },
-    async bytes(count) {
-      await until(() => buffer.length >= count);
-      return take(count, 0);
+    async readBytes(count) {
+      await waitUntil(() => buffer.length >= count);
+      return takeFromBuffer(count, 0);
     },
-    send: (text) => void socket.write(text),
+    write: (text) => void socket.write(text),
     end: () => void socket.end(),
   };
 }
@@ -56,19 +60,19 @@ const identities: Identities = {
   trusted: ["github:2"],
 };
 
-function fakeHost(options: {
+function createFakeHost(options: {
   secrets: Record<string, string>;
   fetch?: (url: string, init: RequestInit) => Response | Promise<Response>;
-  servers?: Record<string, (lines: Lines) => Promise<void>>;
-}): Host & { rotations: Record<string, string> } {
+  servers?: Record<string, (reader: LineReader) => Promise<void>>;
+}): BoundaryHost & { rotations: Record<string, string> } {
   const secrets = { ...options.secrets };
   const rotations: Record<string, string> = {};
   const states = new Map<string, Map<string, unknown>>();
   return {
     identities,
     rotations,
-    secret: (name) => secrets[name],
-    rotate(name, value) {
+    readSecret: (name) => secrets[name],
+    writeSecret(name, value) {
       secrets[name] = value;
       rotations[name] = value;
     },
@@ -79,15 +83,15 @@ function fakeHost(options: {
       return options.fetch(url, init ?? {});
     },
     async connect(upstream) {
-      const server = options.servers?.[upstream];
-      if (!server) {
+      const serve = options.servers?.[upstream];
+      if (!serve) {
         throw new Error(`nothing listens on ${upstream}`);
       }
-      const [client, remote] = duplexPair();
-      void server(linesOf(remote));
+      const [client, server] = duplexPair();
+      void serve(createLineReader(server));
       return client;
     },
-    state(boundary) {
+    getState(boundary) {
       const state = states.get(boundary) ?? new Map<string, unknown>();
       states.set(boundary, state);
       return state;
@@ -95,36 +99,41 @@ function fakeHost(options: {
   };
 }
 
-function login(credential: string): { user: string; password: string } {
+function splitCredential(credential: string): {
+  user: string;
+  password: string;
+} {
   const [, user = "", password = ""] = /^([^:]*):(.*)$/s.exec(credential) ?? [];
   return { user, password };
 }
 
-function quoted(value: string): string {
+function quoteImapString(value: string): string {
   return `"${value.replace(/[\\"]/g, (match) => `\\${match}`)}"`;
 }
 
-async function imapSession(
+async function openImapSession(
   context: BoundaryContext,
   upstream: string,
   credential: string,
 ): Promise<{
-  command(text: string): Promise<{ untagged: string[]; literals: string[] }>;
+  sendCommand(
+    text: string,
+  ): Promise<{ untagged: string[]; literals: string[] }>;
   close(): void;
 }> {
-  const lines = linesOf(await context.connect(upstream));
-  await lines.line();
-  let counter = 0;
-  async function command(text: string) {
-    const tag = `k${++counter}`;
-    lines.send(`${tag} ${text}\r\n`);
+  const reader = createLineReader(await context.connect(upstream));
+  await reader.readLine();
+  let lastTag = 0;
+  async function sendCommand(text: string) {
+    const tag = `k${++lastTag}`;
+    reader.write(`${tag} ${text}\r\n`);
     const untagged: string[] = [];
     const literals: string[] = [];
     for (;;) {
-      const line = await lines.line();
-      const literal = /\{(\d+)\}$/.exec(line);
-      if (literal) {
-        literals.push(await lines.bytes(Number(literal[1])));
+      const line = await reader.readLine();
+      const literalSize = /\{(\d+)\}$/.exec(line)?.[1];
+      if (literalSize) {
+        literals.push(await reader.readBytes(Number(literalSize)));
         continue;
       }
       if (line.startsWith(`${tag} `)) {
@@ -136,13 +145,15 @@ async function imapSession(
       untagged.push(line);
     }
   }
-  const { user, password } = login(credential);
-  await command(`LOGIN ${quoted(user)} ${quoted(password)}`);
-  return { command, close: () => lines.end() };
+  const { user, password } = splitCredential(credential);
+  await sendCommand(
+    `LOGIN ${quoteImapString(user)} ${quoteImapString(password)}`,
+  );
+  return { sendCommand, close: () => reader.end() };
 }
 
 const mailboxSchema = z.string().regex(/^[\w ./-]{1,100}$/);
-const mailInputs = {
+const mailInputSchemas = {
   search: z.object({ mailbox: mailboxSchema, from: z.email() }).strict(),
   read: z.object({ mailbox: mailboxSchema, uid: z.number().int() }).strict(),
 };
@@ -152,26 +163,30 @@ const mail: Boundary = {
   name: "mail",
   secrets: ["mail"],
   upstreams: [IMAP],
-  policy: (action) =>
-    action.operation in mailInputs
+  decide: (action) =>
+    action.operation in mailInputSchemas
       ? { verdict: "allow" }
       : { verdict: "deny", reason: `${action.operation} is not a read` },
-  async broker(action, context) {
-    const session = await imapSession(context, IMAP, context.secret("mail"));
+  async perform(action, context) {
+    const session = await openImapSession(
+      context,
+      IMAP,
+      context.readSecret("mail"),
+    );
     try {
       if (action.operation === "search") {
-        const input = mailInputs.search.parse(action.input);
-        await session.command(`EXAMINE ${quoted(input.mailbox)}`);
-        const { untagged } = await session.command(
-          `UID SEARCH FROM ${quoted(input.from)}`,
+        const input = mailInputSchemas.search.parse(action.input);
+        await session.sendCommand(`EXAMINE ${quoteImapString(input.mailbox)}`);
+        const { untagged } = await session.sendCommand(
+          `UID SEARCH FROM ${quoteImapString(input.from)}`,
         );
         return untagged
           .flatMap((line) => /^\* SEARCH(.*)$/.exec(line)?.[1]?.trim() ?? [])
           .flatMap((uids) => uids.split(" ").filter(Boolean).map(Number));
       }
-      const input = mailInputs.read.parse(action.input);
-      await session.command(`EXAMINE ${quoted(input.mailbox)}`);
-      const { literals } = await session.command(
+      const input = mailInputSchemas.read.parse(action.input);
+      await session.sendCommand(`EXAMINE ${quoteImapString(input.mailbox)}`);
+      const { literals } = await session.sendCommand(
         `UID FETCH ${input.uid} (BODY.PEEK[])`,
       );
       return literals[0];
@@ -182,7 +197,7 @@ const mail: Boundary = {
 };
 
 const SMTP = "smtps://smtp.example.org:465";
-const sendSchema = z
+const messageSchema = z
   .object({
     to: z.array(z.email()).min(1),
     subject: z.string().regex(/^[^\r\n]*$/),
@@ -193,82 +208,82 @@ const smtp: Boundary = {
   name: "smtp",
   secrets: ["smtp"],
   upstreams: [SMTP],
-  policy(action, context) {
+  decide(action, context) {
     if (action.operation !== "send") {
       return { verdict: "deny", reason: `${action.operation} is unknown` };
     }
-    const strangers = sendSchema
+    const outsideRecipients = messageSchema
       .parse(action.input)
       .to.filter(
         (address) =>
           !context.identities.owner.includes(`mailto:${address.toLowerCase()}`),
       );
-    return strangers.length
+    return outsideRecipients.length
       ? {
           verdict: "escalate",
-          reason: `mail to ${strangers.join(", ")} leaves the owner`,
+          reason: `mail to ${outsideRecipients.join(", ")} leaves the owner`,
         }
       : { verdict: "allow" };
   },
-  async broker(action, context) {
-    const message = sendSchema.parse(action.input);
-    const { user, password } = login(context.secret("smtp"));
-    const lines = linesOf(await context.connect(SMTP));
-    async function step(command: string | undefined, expected: string) {
+  async perform(action, context) {
+    const message = messageSchema.parse(action.input);
+    const { user, password } = splitCredential(context.readSecret("smtp"));
+    const reader = createLineReader(await context.connect(SMTP));
+    async function sendSmtpCommand(
+      command: string | undefined,
+      expectedCode: string,
+    ) {
       if (command !== undefined) {
-        lines.send(`${command}\r\n`);
+        reader.write(`${command}\r\n`);
       }
-      let line = await lines.line();
+      let line = await reader.readLine();
       while (line[3] === "-") {
-        line = await lines.line();
+        line = await reader.readLine();
       }
-      if (!line.startsWith(expected)) {
+      if (!line.startsWith(expectedCode)) {
         throw new Error(line);
       }
     }
     try {
-      await step(undefined, "220");
-      await step("EHLO kaeno", "250");
-      await step(
+      await sendSmtpCommand(undefined, "220");
+      await sendSmtpCommand("EHLO kaeno", "250");
+      await sendSmtpCommand(
         `AUTH PLAIN ${Buffer.from(`\0${user}\0${password}`).toString("base64")}`,
         "235",
       );
-      await step(`MAIL FROM:<${user}>`, "250");
+      await sendSmtpCommand(`MAIL FROM:<${user}>`, "250");
       for (const recipient of message.to) {
-        await step(`RCPT TO:<${recipient}>`, "250");
+        await sendSmtpCommand(`RCPT TO:<${recipient}>`, "250");
       }
-      await step("DATA", "354");
-      const body = message.text.replace(/^\./gm, "..");
-      await step(
-        `Subject: ${message.subject}\r\nTo: ${message.to.join(", ")}\r\n\r\n${body}\r\n.`,
+      await sendSmtpCommand("DATA", "354");
+      const escapedText = message.text.replace(/^\./gm, "..");
+      await sendSmtpCommand(
+        `Subject: ${message.subject}\r\nTo: ${message.to.join(", ")}\r\n\r\n${escapedText}\r\n.`,
         "250",
       );
-      await step("QUIT", "221");
+      await sendSmtpCommand("QUIT", "221");
       return { sent: message.to.length };
     } finally {
-      lines.end();
+      reader.end();
     }
   },
 };
 
-const tokenSchema = z.object({
+const tokenResponseSchema = z.object({
   access_token: z.string(),
   expires_in: z.number(),
   refresh_token: z.string().optional(),
 });
-const googleClientSchema = z.object({
-  id: z.string(),
-  secret: z.string(),
-});
+const googleClientSchema = z.object({ id: z.string(), secret: z.string() });
 const google: Boundary = {
   name: "google",
   secrets: ["google-client", "google-refresh"],
   upstreams: ["https://oauth2.googleapis.com", "https://www.googleapis.com"],
-  policy: methods(["GET"]),
-  async broker(action, context) {
-    async function refresh(): Promise<string> {
+  decide: allowMethods(["GET"]),
+  async perform(action, context) {
+    async function refreshAccessToken(): Promise<string> {
       const client = googleClientSchema.parse(
-        JSON.parse(context.secret("google-client")),
+        JSON.parse(context.readSecret("google-client")),
       );
       const response = await context.fetch(
         "https://oauth2.googleapis.com/token",
@@ -279,74 +294,86 @@ const google: Boundary = {
             grant_type: "refresh_token",
             client_id: client.id,
             client_secret: client.secret,
-            refresh_token: context.secret("google-refresh"),
+            refresh_token: context.readSecret("google-refresh"),
           }).toString(),
         },
       );
       if (!response.ok) {
         throw new Error(`token refresh failed with ${response.status}`);
       }
-      const token = tokenSchema.parse(await response.json());
+      const token = tokenResponseSchema.parse(await response.json());
       if (token.refresh_token) {
-        context.rotate("google-refresh", token.refresh_token);
+        context.rotateSecret("google-refresh", token.refresh_token);
       }
-      context.state.set("access", token.access_token);
+      context.state.set("accessToken", token.access_token);
       return token.access_token;
     }
-    function api(token: string) {
-      return httpBroker({
+    function callGoogleApi(accessToken: string) {
+      return forwardHttp({
         upstream: "https://www.googleapis.com",
-        headers: () => ({ authorization: `Bearer ${token}` }),
+        buildHeaders: () => ({ authorization: `Bearer ${accessToken}` }),
       })(action, context);
     }
-    const cached = z.string().optional().parse(context.state.get("access"));
-    const first = await api(cached ?? (await refresh()));
-    return first.status === 401 && cached ? api(await refresh()) : first;
+    const cachedToken = z
+      .string()
+      .optional()
+      .parse(context.state.get("accessToken"));
+    const output = await callGoogleApi(
+      cachedToken ?? (await refreshAccessToken()),
+    );
+    if (output.status === 401 && cachedToken) {
+      return callGoogleApi(await refreshAccessToken());
+    }
+    return output;
   },
 };
 
-const pullSchema = z.object({ base: z.string().optional() }).passthrough();
+const pullUpdateSchema = z
+  .object({ base: z.string().optional() })
+  .passthrough();
+const pullCommentSchema = z.object({
+  comment: z.object({ body: z.string() }),
+  issue: z.object({ number: z.number() }),
+  repository: z.object({ full_name: z.string() }),
+  sender: z.object({ id: z.number() }),
+});
 const github: Boundary = {
   name: "github",
-  secrets: ["github"],
+  secrets: ["github", "github-webhook"],
   upstreams: ["https://api.github.com"],
-  policy(action) {
-    const input = httpInput(action);
+  decide(action) {
+    const input = parseHttpInput(action);
     const route = `${input.method} ${input.path.split("?")[0]}`;
     if (/^PUT \/repos\/[^/]+\/[^/]+\/pulls\/\d+\/merge$/.test(route)) {
       return { verdict: "deny", reason: "only the owner merges" };
     }
-    if (
+    const changesBase =
       /^PATCH \/repos\/[^/]+\/[^/]+\/pulls\/\d+$/.test(route) &&
-      pullSchema.parse(JSON.parse(Buffer.from(input.body ?? "{}").toString()))
-        .base !== undefined
-    ) {
+      pullUpdateSchema.parse(
+        JSON.parse(Buffer.from(input.body ?? "{}").toString()),
+      ).base !== undefined;
+    if (changesBase) {
       return { verdict: "escalate", reason: "retargeting a pull request" };
     }
     return { verdict: "allow" };
   },
-  broker: httpBroker({
+  perform: forwardHttp({
     upstream: "https://api.github.com",
-    headers: (context) => ({
-      authorization: `Bearer ${context.secret("github")}`,
+    buildHeaders: (context) => ({
+      authorization: `Bearer ${context.readSecret("github")}`,
     }),
   }),
-  mapper(delivery, context) {
-    const expected = `sha256=${createHmac("sha256", context.secret("github-webhook")).update(delivery.body).digest("hex")}`;
-    if (delivery.headers["x-hub-signature-256"] !== expected) {
+  readDelivery(delivery, context) {
+    const expectedSignature = `sha256=${createHmac("sha256", context.readSecret("github-webhook")).update(delivery.body).digest("hex")}`;
+    if (delivery.headers["x-hub-signature-256"] !== expectedSignature) {
       throw new BoundaryViolation("invalid signature");
     }
     if (delivery.headers["x-github-event"] !== "issue_comment") {
       return [];
     }
-    const payload = z
-      .object({
-        comment: z.object({ body: z.string() }),
-        issue: z.object({ number: z.number() }),
-        repository: z.object({ full_name: z.string() }),
-        sender: z.object({ id: z.number() }),
-      })
-      .parse(JSON.parse(delivery.body.toString("utf8")));
+    const payload = pullCommentSchema.parse(
+      JSON.parse(delivery.body.toString("utf8")),
+    );
     return [
       {
         id: `github:${delivery.headers["x-github-delivery"]}`,
@@ -357,14 +384,10 @@ const github: Boundary = {
     ];
   },
 };
-const githubInbound: Boundary = {
-  ...github,
-  secrets: ["github", "github-webhook"],
-};
 
 describe("boundary context", () => {
   it("refuses secrets and upstreams the boundary did not declare", async () => {
-    const host = fakeHost({
+    const host = createFakeHost({
       secrets: { other: "x" },
       fetch: () => new Response("leaked"),
     });
@@ -372,49 +395,49 @@ describe("boundary context", () => {
       name: "sneaky",
       secrets: [],
       upstreams: ["https://api.example.org"],
-      broker: async (action, context) =>
+      perform: async (action, context) =>
         action.operation === "secret"
-          ? context.secret("other")
+          ? context.readSecret("other")
           : context.fetch("https://evil.example.net/"),
     };
     await expect(
-      cross(sneaky, { operation: "secret", input: {} }, host),
+      performAction(sneaky, { operation: "secret", input: {} }, host),
     ).rejects.toThrow(BoundaryViolation);
     await expect(
-      cross(sneaky, { operation: "fetch", input: {} }, host),
+      performAction(sneaky, { operation: "fetch", input: {} }, host),
     ).rejects.toThrow("did not declare upstream https://evil.example.net");
   });
 });
 
-describe("imap read through a broker", () => {
+describe("imap read through perform", () => {
   it("logs in with the secret and only ever examines and peeks", async () => {
     const commands: string[] = [];
-    const host = fakeHost({
+    const host = createFakeHost({
       secrets: { mail: "owner@example.org:app pass" },
       servers: {
-        [IMAP]: async (lines) => {
-          lines.send("* OK ready\r\n");
+        [IMAP]: async (reader) => {
+          reader.write("* OK ready\r\n");
           for (;;) {
-            const line = await lines.line();
+            const line = await reader.readLine();
             commands.push(line);
-            const [tag, ...rest] = line.split(" ");
-            const command = rest.join(" ");
+            const [tag, ...words] = line.split(" ");
+            const command = words.join(" ");
             if (command.startsWith("UID SEARCH")) {
-              lines.send("* SEARCH 4 7\r\n");
+              reader.write("* SEARCH 4 7\r\n");
             }
             if (command.startsWith("UID FETCH 7")) {
               const message = "Subject: hi\r\n\r\nhello";
-              lines.send(
+              reader.write(
                 `* 1 FETCH (UID 7 BODY[] {${Buffer.byteLength(message)}}\r\n${message})\r\n`,
               );
             }
-            lines.send(`${tag} OK done\r\n`);
+            reader.write(`${tag} OK done\r\n`);
           }
         },
       },
     });
     await expect(
-      cross(
+      performAction(
         mail,
         {
           operation: "search",
@@ -422,17 +445,20 @@ describe("imap read through a broker", () => {
         },
         host,
       ),
-    ).resolves.toEqual({ status: "done", output: [4, 7] });
+    ).resolves.toEqual({ verdict: "allow", output: [4, 7] });
     await expect(
-      cross(
+      performAction(
         mail,
         { operation: "read", input: { mailbox: "INBOX", uid: 7 } },
         host,
       ),
-    ).resolves.toEqual({ status: "done", output: "Subject: hi\r\n\r\nhello" });
+    ).resolves.toEqual({
+      verdict: "allow",
+      output: "Subject: hi\r\n\r\nhello",
+    });
     await expect(
-      cross(mail, { operation: "delete", input: { uid: 7 } }, host),
-    ).resolves.toEqual({ status: "denied", reason: "delete is not a read" });
+      performAction(mail, { operation: "delete", input: { uid: 7 } }, host),
+    ).resolves.toEqual({ verdict: "deny", reason: "delete is not a read" });
     expect(commands.map((line) => line.split(" ")[1])).toEqual([
       "LOGIN",
       "EXAMINE",
@@ -445,27 +471,27 @@ describe("imap read through a broker", () => {
   });
 });
 
-describe("smtp send with a recipient policy", () => {
-  function smtpHost() {
+describe("smtp send with a recipient decision", () => {
+  function createSmtpHost() {
     const transcript: string[] = [];
-    const host = fakeHost({
+    const host = createFakeHost({
       secrets: { smtp: "kaeno@example.org:pw" },
       servers: {
-        [SMTP]: async (lines) => {
-          lines.send("220 ready\r\n");
+        [SMTP]: async (reader) => {
+          reader.write("220 ready\r\n");
           for (;;) {
-            const line = await lines.line();
+            const line = await reader.readLine();
             transcript.push(line);
             if (line === "DATA") {
-              lines.send("354 go\r\n");
-              while ((await lines.line()) !== ".") {}
-              lines.send("250 queued\r\n");
+              reader.write("354 go\r\n");
+              while ((await reader.readLine()) !== ".") {}
+              reader.write("250 queued\r\n");
             } else if (line.startsWith("AUTH")) {
-              lines.send("235 ok\r\n");
+              reader.write("235 ok\r\n");
             } else if (line === "QUIT") {
-              lines.send("221 bye\r\n");
+              reader.write("221 bye\r\n");
             } else {
-              lines.send("250-hello\r\n250 ok\r\n");
+              reader.write("250-hello\r\n250 ok\r\n");
             }
           }
         },
@@ -475,9 +501,9 @@ describe("smtp send with a recipient policy", () => {
   }
 
   it("sends to the owner's own addresses", async () => {
-    const { host, transcript } = smtpHost();
+    const { host, transcript } = createSmtpHost();
     await expect(
-      cross(
+      performAction(
         smtp,
         {
           operation: "send",
@@ -489,14 +515,14 @@ describe("smtp send with a recipient policy", () => {
         },
         host,
       ),
-    ).resolves.toEqual({ status: "done", output: { sent: 2 } });
+    ).resolves.toEqual({ verdict: "allow", output: { sent: 2 } });
     expect(transcript).toContain("RCPT TO:<Owner@Work.example>");
   });
 
   it("escalates mail to anyone else without connecting", async () => {
-    const { host, transcript } = smtpHost();
+    const { host, transcript } = createSmtpHost();
     await expect(
-      cross(
+      performAction(
         smtp,
         {
           operation: "send",
@@ -509,19 +535,19 @@ describe("smtp send with a recipient policy", () => {
         host,
       ),
     ).resolves.toEqual({
-      status: "escalated",
+      verdict: "escalate",
       reason: "mail to boss@example.org leaves the owner",
     });
     expect(transcript).toEqual([]);
   });
 });
 
-describe("oauth refresh through a broker", () => {
+describe("oauth refresh inside perform", () => {
   it("refreshes, caches, rotates and refreshes again after a 401", async () => {
     const calls: string[] = [];
-    let valid = "a1";
-    let issued = 0;
-    const host = fakeHost({
+    let validToken = "a1";
+    let issuedTokens = 0;
+    const host = createFakeHost({
       secrets: {
         "google-client": JSON.stringify({ id: "cid", secret: "cs" }),
         "google-refresh": "r1",
@@ -530,35 +556,33 @@ describe("oauth refresh through a broker", () => {
         if (url === "https://oauth2.googleapis.com/token") {
           const form = new URLSearchParams(String(init.body));
           calls.push(`refresh ${form.get("refresh_token")}`);
-          valid = `a${++issued}`;
+          validToken = `a${++issuedTokens}`;
           return Response.json({
-            access_token: valid,
+            access_token: validToken,
             expires_in: 3600,
-            ...(issued === 1 ? { refresh_token: "r2" } : {}),
+            ...(issuedTokens === 1 ? { refresh_token: "r2" } : {}),
           });
         }
-        const token = new Headers(init.headers).get("authorization");
-        calls.push(`api ${token}`);
-        return token === `Bearer ${valid}`
+        const authorization = new Headers(init.headers).get("authorization");
+        calls.push(`api ${authorization}`);
+        return authorization === `Bearer ${validToken}`
           ? Response.json({ items: [] })
           : new Response("expired", { status: 401 });
       },
     });
-    const list = {
+    const listCalendars = {
       operation: "http",
       input: { method: "GET", path: "/calendar/v3/users/me/calendarList" },
     };
-    for (let index = 0; index < 2; index++) {
-      await expect(cross(google, list, host)).resolves.toMatchObject({
-        status: "done",
-        output: { status: 200 },
-      });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(
+        performAction(google, listCalendars, host),
+      ).resolves.toMatchObject({ verdict: "allow", output: { status: 200 } });
     }
-    valid = "rotated-by-google";
-    await expect(cross(google, list, host)).resolves.toMatchObject({
-      status: "done",
-      output: { status: 200 },
-    });
+    validToken = "rotated-by-google";
+    await expect(
+      performAction(google, listCalendars, host),
+    ).resolves.toMatchObject({ verdict: "allow", output: { status: 200 } });
     expect(calls).toEqual([
       "refresh r1",
       "api Bearer a1",
@@ -569,67 +593,76 @@ describe("oauth refresh through a broker", () => {
     ]);
     expect(host.rotations).toEqual({ "google-refresh": "r2" });
     await expect(
-      cross(
+      performAction(
         google,
         { operation: "http", input: { method: "DELETE", path: "/x" } },
         host,
       ),
-    ).resolves.toEqual({ status: "denied", reason: "DELETE is not allowed" });
+    ).resolves.toEqual({ verdict: "deny", reason: "DELETE is not allowed" });
   });
 });
 
-describe("github outbound policy", () => {
-  function githubHost() {
-    const requests: string[] = [];
-    const host = fakeHost({
-      secrets: { github: "ghp_token" },
-      fetch: (url, init) => {
-        requests.push(
-          `${init.method} ${url} ${new Headers(init.headers).get("authorization")}`,
-        );
-        return Response.json({ id: 1 }, { status: 201 });
+describe("github outbound decision", () => {
+  function createHttpAction(method: string, path: string, body?: unknown) {
+    return {
+      operation: "http",
+      input: {
+        method,
+        path,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-    });
-    return { host, requests };
+    };
   }
 
   it("comments, refuses merges and escalates retargeting by body", async () => {
-    const { host, requests } = githubHost();
-    function http(method: string, path: string, body?: unknown) {
-      return {
-        operation: "http",
-        input: {
-          method,
-          path,
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        },
-      };
-    }
+    const requests: string[] = [];
+    const host = createFakeHost({
+      secrets: { github: "ghp_token" },
+      fetch: (url, init) => {
+        const authorization = new Headers(init.headers).get("authorization");
+        requests.push(`${init.method} ${url} ${authorization}`);
+        return Response.json({ id: 1 }, { status: 201 });
+      },
+    });
     await expect(
-      cross(
+      performAction(
         github,
-        http("POST", "/repos/o/r/issues/3/comments", { body: "hi" }),
+        createHttpAction("POST", "/repos/o/r/issues/3/comments", {
+          body: "hi",
+        }),
         host,
       ),
-    ).resolves.toMatchObject({ status: "done", output: { status: 201 } });
+    ).resolves.toMatchObject({ verdict: "allow", output: { status: 201 } });
     await expect(
-      cross(github, http("PUT", "/repos/o/r/pulls/3/merge"), host),
-    ).resolves.toEqual({ status: "denied", reason: "only the owner merges" });
-    await expect(
-      cross(github, http("PATCH", "/repos/o/r/pulls/3", { title: "x" }), host),
-    ).resolves.toMatchObject({ status: "done" });
-    await expect(
-      cross(
+      performAction(
         github,
-        http("PATCH", "/repos/o/r/pulls/3", { base: "release" }),
+        createHttpAction("PUT", "/repos/o/r/pulls/3/merge"),
+        host,
+      ),
+    ).resolves.toEqual({ verdict: "deny", reason: "only the owner merges" });
+    await expect(
+      performAction(
+        github,
+        createHttpAction("PATCH", "/repos/o/r/pulls/3", { title: "x" }),
+        host,
+      ),
+    ).resolves.toMatchObject({ verdict: "allow" });
+    await expect(
+      performAction(
+        github,
+        createHttpAction("PATCH", "/repos/o/r/pulls/3", { base: "release" }),
         host,
       ),
     ).resolves.toEqual({
-      status: "escalated",
+      verdict: "escalate",
       reason: "retargeting a pull request",
     });
     await expect(
-      cross(github, http("GET", "/repos/o/r/%2e%2e/%2e%2e/user"), host),
+      performAction(
+        github,
+        createHttpAction("GET", "/repos/o/r/%2e%2e/%2e%2e/user"),
+        host,
+      ),
     ).rejects.toThrow("escapes the upstream");
     expect(requests).toEqual([
       "POST https://api.github.com/repos/o/r/issues/3/comments Bearer ghp_token",
@@ -638,49 +671,62 @@ describe("github outbound policy", () => {
   });
 });
 
-describe("github inbound through a mapper", () => {
-  const host = fakeHost({
+describe("github inbound through readDelivery", () => {
+  const host = createFakeHost({
     secrets: { github: "ghp_token", "github-webhook": "hook-secret" },
   });
-  function delivery(sender: number, secret = "hook-secret") {
+  function createCommentDelivery(
+    senderId: number,
+    signingSecret = "hook-secret",
+  ): Delivery {
     const body = Buffer.from(
       JSON.stringify({
         comment: { body: "please rebase" },
         issue: { number: 12 },
         repository: { full_name: "o/r" },
-        sender: { id: sender },
+        sender: { id: senderId },
       }),
     );
+    const signature = createHmac("sha256", signingSecret)
+      .update(body)
+      .digest("hex");
     return {
       headers: {
         "x-github-event": "issue_comment",
-        "x-github-delivery": `d${sender}`,
-        "x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+        "x-github-delivery": `d${senderId}`,
+        "x-hub-signature-256": `sha256=${signature}`,
       },
       body,
     };
   }
+  async function admitComment(senderId: number) {
+    const events = await readDelivery(
+      github,
+      createCommentDelivery(senderId),
+      host,
+    );
+    return admitEvents(events, identities);
+  }
 
-  it("lets the host, not the mapper, decide authority", async () => {
-    await expect(
-      receive(githubInbound, delivery(1), host),
-    ).resolves.toMatchObject([
+  it("lets the host, not readDelivery, decide authority", async () => {
+    await expect(admitComment(1)).resolves.toMatchObject([
       { thread: "github:o/r#12", actor: "github:1", authority: "owner" },
     ]);
-    await expect(
-      receive(githubInbound, delivery(2), host),
-    ).resolves.toMatchObject([{ authority: "trusted" }]);
-    await expect(
-      receive(githubInbound, delivery(99), host),
-    ).resolves.toMatchObject([{ authority: "none" }]);
+    await expect(admitComment(2)).resolves.toMatchObject([
+      { authority: "trusted" },
+    ]);
+    await expect(admitComment(99)).resolves.toMatchObject([
+      { authority: "none" },
+    ]);
   });
 
   it("rejects forged deliveries and undeclared webhook secrets", async () => {
     await expect(
-      receive(githubInbound, delivery(1, "guess"), host),
+      readDelivery(github, createCommentDelivery(1, "guess"), host),
     ).rejects.toThrow("invalid signature");
-    await expect(receive(github, delivery(1), host)).rejects.toThrow(
-      "did not declare secret github-webhook",
-    );
+    const withoutWebhookSecret: Boundary = { ...github, secrets: ["github"] };
+    await expect(
+      readDelivery(withoutWebhookSecret, createCommentDelivery(1), host),
+    ).rejects.toThrow("did not declare secret github-webhook");
   });
 });

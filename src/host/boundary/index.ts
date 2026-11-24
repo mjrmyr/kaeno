@@ -1,29 +1,30 @@
 export {
-  authorityOf,
+  admitEvents,
   BoundaryViolation,
-  contextFor,
-  cross,
-  receive,
+  createContext,
+  performAction,
+  readDelivery,
+  resolveAuthority,
 } from "./boundary.ts";
 export type {
   Action,
+  ActionResult,
   AdmittedEvent,
   Authority,
   Boundary,
   BoundaryContext,
-  Crossing,
+  BoundaryHost,
   Decision,
   Delivery,
-  Host,
   Identities,
   Identity,
   InboundEvent,
 } from "./boundary.ts";
-export { httpBroker, httpInput, methods } from "./http.ts";
+export { allowMethods, forwardHttp, parseHttpInput } from "./http.ts";
 export type { HttpInput, HttpOutput } from "./http.ts";
 export { BoundaryRuntime, UnknownBoundary } from "./runtime.ts";
-export type { BoundaryRuntimeOptions, BoundarySources } from "./runtime.ts";
-export { BoundaryStore, type BoundaryView } from "./store.ts";
+export type { BoundaryRuntimeOptions, BoundaryStorage } from "./runtime.ts";
+export { BoundaryStore, type BoundarySummary } from "./store.ts";
 export type { Declaration } from "./protocol.ts";
 export type { BoundaryFactory, BoundaryKit } from "./kit.ts";
-export { redact, secretValues } from "./redact.ts";
+export { createRedactionPatterns, redactBytes } from "./redact.ts";

@@ -1,21 +1,21 @@
 const MIN_REDACTED_LENGTH = 12;
 const REDACTED = Buffer.from("[redacted]");
 
-export function secretValues(values: readonly string[]): Buffer[] {
-  return values
-    .flatMap((value) => {
-      const scheme = /^[A-Za-z]+ (.+)$/.exec(value);
-      return scheme?.[1] ? [value, scheme[1]] : [value];
+export function createRedactionPatterns(secrets: readonly string[]): Buffer[] {
+  return secrets
+    .flatMap((secret) => {
+      const afterScheme = /^[A-Za-z]+ (.+)$/.exec(secret)?.[1];
+      return afterScheme ? [secret, afterScheme] : [secret];
     })
-    .filter((value) => value.length >= MIN_REDACTED_LENGTH)
+    .filter((pattern) => pattern.length >= MIN_REDACTED_LENGTH)
     .sort((left, right) => right.length - left.length)
-    .map((value) => Buffer.from(value));
+    .map((pattern) => Buffer.from(pattern));
 }
 
-export function redact(data: Buffer, secrets: readonly Buffer[]): Buffer {
+export function redactBytes(data: Buffer, patterns: readonly Buffer[]): Buffer {
   let current = data;
-  for (const secret of secrets) {
-    let index = current.indexOf(secret);
+  for (const pattern of patterns) {
+    let index = current.indexOf(pattern);
     if (index === -1) {
       continue;
     }
@@ -23,8 +23,8 @@ export function redact(data: Buffer, secrets: readonly Buffer[]): Buffer {
     let start = 0;
     while (index !== -1) {
       parts.push(current.subarray(start, index), REDACTED);
-      start = index + secret.length;
-      index = current.indexOf(secret, start);
+      start = index + pattern.length;
+      index = current.indexOf(pattern, start);
     }
     parts.push(current.subarray(start));
     current = Buffer.concat(parts);
@@ -32,22 +32,28 @@ export function redact(data: Buffer, secrets: readonly Buffer[]): Buffer {
   return current;
 }
 
-export function scrub(value: unknown, secrets: readonly Buffer[]): unknown {
-  if (!secrets.length) {
+export function redactValue(
+  value: unknown,
+  patterns: readonly Buffer[],
+): unknown {
+  if (!patterns.length) {
     return value;
   }
   if (typeof value === "string") {
-    return redact(Buffer.from(value), secrets).toString();
+    return redactBytes(Buffer.from(value), patterns).toString();
   }
   if (value instanceof Uint8Array) {
-    return new Uint8Array(redact(Buffer.from(value), secrets));
+    return new Uint8Array(redactBytes(Buffer.from(value), patterns));
   }
   if (Array.isArray(value)) {
-    return value.map((each) => scrub(each, secrets));
+    return value.map((item) => redactValue(item, patterns));
   }
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([key, each]) => [key, scrub(each, secrets)]),
+      Object.entries(value).map(([key, item]) => [
+        key,
+        redactValue(item, patterns),
+      ]),
     );
   }
   return value;

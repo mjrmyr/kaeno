@@ -117,16 +117,16 @@ export interface EgressAccess {
 }
 
 export interface BoundaryAccess {
-  boundaries(): { name: string; hash: string; updatedAt: number }[];
+  listBoundaries(): { name: string; hash: string; updatedAt: number }[];
   putBoundary(
     name: string,
     source: unknown,
   ): { name: string; hash: string; updatedAt: number };
   removeBoundary(name: string): boolean;
-  secrets(): string[];
+  listSecretNames(): string[];
   putSecret(name: string, input: unknown): { name: string };
   removeSecret(name: string): boolean;
-  identities(): { owner: readonly string[]; trusted: readonly string[] };
+  readIdentities(): { owner: readonly string[]; trusted: readonly string[] };
   putIdentities(input: unknown): {
     owner: readonly string[];
     trusted: readonly string[];

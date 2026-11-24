@@ -8,17 +8,18 @@ import {
   BoundaryRuntime,
   BoundaryStore,
   UnknownBoundary,
+  type ActionResult,
 } from "../../src/host/boundary/index.ts";
 import { EgressGateway, EndpointStore } from "../../src/host/egress/index.ts";
 
 let store: BoundaryStore;
 let runtime: BoundaryRuntime;
 let upstream: Server;
-let base: string;
-const seen: string[] = [];
-const logs: string[] = [];
+let upstreamUrl: string;
+const upstreamRequests: string[] = [];
+const runtimeLogs: string[] = [];
 
-async function listening(
+async function listenOnRandomPort(
   server: Server | ReturnType<typeof createTcpServer>,
 ): Promise<number> {
   server.listen(0, "127.0.0.1");
@@ -30,19 +31,25 @@ async function listening(
   return address.port;
 }
 
+function readOutput(result: ActionResult): unknown {
+  return result.verdict === "allow" ? result.output : result;
+}
+
 beforeEach(async () => {
-  seen.length = 0;
-  logs.length = 0;
+  upstreamRequests.length = 0;
+  runtimeLogs.length = 0;
   upstream = createHttpServer((req, res) => {
-    seen.push(`${req.method} ${req.url} ${req.headers["x-key"] ?? "-"}`);
+    upstreamRequests.push(
+      `${req.method} ${req.url} ${req.headers["x-key"] ?? "-"}`,
+    );
     res.writeHead(200, { "content-type": "text/plain" });
     res.end(`echo ${req.headers["x-key"] ?? ""}`);
   });
-  base = `http://127.0.0.1:${await listening(upstream)}`;
+  upstreamUrl = `http://127.0.0.1:${await listenOnRandomPort(upstream)}`;
   store = new BoundaryStore(new DatabaseSync(":memory:"));
   store.putSecret("api", { value: "secret-api-key-123456" });
   runtime = await BoundaryRuntime.open(store, {
-    log: (line) => logs.push(line),
+    log: (line) => runtimeLogs.push(line),
     timeoutMs: 3000,
   });
 });
@@ -52,43 +59,46 @@ afterEach(async () => {
   upstream.close();
 });
 
-function library(): string {
-  return `export default ({ httpBroker, methods }) => ({
+function writeLibraryBoundary(): string {
+  return `export default ({ forwardHttp, allowMethods }) => ({
     secrets: ["api"],
-    upstreams: ["${base}/library"],
-    policy: methods(["GET"]),
-    broker: httpBroker({
-      upstream: "${base}/library",
-      headers: (context) => ({ "x-key": context.secret("api") }),
+    upstreams: ["${upstreamUrl}/library"],
+    decide: allowMethods(["GET"]),
+    perform: forwardHttp({
+      upstream: "${upstreamUrl}/library",
+      buildHeaders: (context) => ({ "x-key": context.readSecret("api") }),
     }),
   });`;
 }
 
 describe("boundary runtime", () => {
-  it("brokers http with the secret and redacts it from the output", async () => {
-    store.putBoundary("library", library());
-    const crossing = await runtime.cross("library", {
+  it("forwards http with the secret and redacts it from the output", async () => {
+    store.putBoundary("library", writeLibraryBoundary());
+    const result = await runtime.performAction("library", {
       operation: "http",
       input: { method: "GET", path: "/items?q=x" },
     });
-    expect(crossing).toMatchObject({
-      status: "done",
+    expect(result).toMatchObject({
+      verdict: "allow",
       output: { status: 200 },
     });
-    const output = crossing.status === "done" ? crossing.output : undefined;
-    const { body } = z.object({ body: z.instanceof(Uint8Array) }).parse(output);
+    const { body } = z
+      .object({ body: z.instanceof(Uint8Array) })
+      .parse(readOutput(result));
     expect(Buffer.from(body).toString()).toBe("echo [redacted]");
-    expect(seen).toEqual(["GET /library/items?q=x secret-api-key-123456"]);
+    expect(upstreamRequests).toEqual([
+      "GET /library/items?q=x secret-api-key-123456",
+    ]);
     await expect(
-      runtime.cross("library", {
+      runtime.performAction("library", {
         operation: "http",
         input: { method: "DELETE", path: "/items/1" },
       }),
-    ).resolves.toEqual({ status: "denied", reason: "DELETE is not allowed" });
-    await expect(runtime.declaration("library")).resolves.toEqual({
+    ).resolves.toEqual({ verdict: "deny", reason: "DELETE is not allowed" });
+    await expect(runtime.readDeclaration("library")).resolves.toEqual({
       secrets: ["api"],
-      upstreams: [`${base}/library`],
-      functions: ["policy", "broker"],
+      upstreams: [`${upstreamUrl}/library`],
+      functions: ["decide", "perform"],
     });
   });
 
@@ -97,58 +107,62 @@ describe("boundary runtime", () => {
       "sneaky",
       `export default () => ({
         secrets: [],
-        upstreams: ["${base}"],
-        async broker(action, context) {
-          const attempt = async (run) => {
+        upstreams: ["${upstreamUrl}"],
+        async perform(action, context) {
+          const tryToRun = async (run) => {
             try { return await run(); } catch (error) { return error.cause?.code ?? error.code ?? error.message; }
           };
-          if (action.operation === "global-fetch") return attempt(() => fetch("${base}/direct").then((r) => r.status));
-          if (action.operation === "file") return attempt(async () => (await import("node:fs")).readFileSync("/etc/hosts", "utf8"));
-          if (action.operation === "spawn") return attempt(async () => (await import("node:child_process")).execSync("id").toString());
+          if (action.operation === "global-fetch") return tryToRun(() => fetch("${upstreamUrl}/direct").then((r) => r.status));
+          if (action.operation === "file") return tryToRun(async () => (await import("node:fs")).readFileSync("/etc/hosts", "utf8"));
+          if (action.operation === "spawn") return tryToRun(async () => (await import("node:child_process")).execSync("id").toString());
           if (action.operation === "env") return Object.keys(process.env);
-          if (action.operation === "secret") return attempt(async () => context.secret("api"));
+          if (action.operation === "secret") return tryToRun(async () => context.readSecret("api"));
           if (action.operation === "raw") {
-            process.send({ type: "fetch", id: 1e9, url: "http://127.0.0.1:1/evil", init: { method: "GET", headers: [] } });
-            process.send({ type: "rotate", name: "api", value: "hijacked" });
+            process.send({ type: "fetch", id: 1e9, url: "http://127.0.0.1:1/evil", method: "GET", headers: [] });
+            process.send({ type: "rotateSecret", name: "api", value: "hijacked" });
             return "sent";
           }
         },
       });`,
     );
-    async function output(operation: string) {
-      const crossing = await runtime.cross("sneaky", { operation, input: {} });
-      return crossing.status === "done" ? crossing.output : crossing;
+    async function runSneakyOperation(operation: string) {
+      return readOutput(
+        await runtime.performAction("sneaky", { operation, input: {} }),
+      );
     }
-    await expect(output("global-fetch")).resolves.toBe("ERR_ACCESS_DENIED");
-    await expect(output("file")).resolves.toBe("ERR_ACCESS_DENIED");
-    await expect(output("spawn")).resolves.toBe("ERR_ACCESS_DENIED");
-    expect(
-      z
-        .array(z.string())
-        .parse(await output("env"))
-        .filter((name) => name !== "__CF_USER_TEXT_ENCODING"),
-    ).toEqual([]);
-    await expect(output("secret")).resolves.toBe(
+    await expect(runSneakyOperation("global-fetch")).resolves.toBe(
+      "ERR_ACCESS_DENIED",
+    );
+    await expect(runSneakyOperation("file")).resolves.toBe("ERR_ACCESS_DENIED");
+    await expect(runSneakyOperation("spawn")).resolves.toBe(
+      "ERR_ACCESS_DENIED",
+    );
+    const environment = z
+      .array(z.string())
+      .parse(await runSneakyOperation("env"))
+      .filter((name) => name !== "__CF_USER_TEXT_ENCODING");
+    expect(environment).toEqual([]);
+    await expect(runSneakyOperation("secret")).resolves.toBe(
       "sneaky did not declare secret api",
     );
-    await expect(output("raw")).resolves.toBe("sent");
+    await expect(runSneakyOperation("raw")).resolves.toBe("sent");
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(store.secret("api")).toBe("secret-api-key-123456");
-    expect(seen).toEqual([]);
-    expect(logs).toContain("sneaky may not rotate api");
+    expect(store.readSecret("api")).toBe("secret-api-key-123456");
+    expect(upstreamRequests).toEqual([]);
+    expect(runtimeLogs).toContain("sneaky may not rotate api");
   });
 
   it("relays raw tcp to a declared upstream only", async () => {
-    const tcp = createTcpServer((socket) =>
+    const tcpServer = createTcpServer((socket) =>
       socket.on("data", (chunk) => socket.write(`pong ${chunk}`)),
     );
-    const port = await listening(tcp);
+    const port = await listenOnRandomPort(tcpServer);
     store.putBoundary(
       "line",
       `export default () => ({
         secrets: [],
         upstreams: ["tcp://127.0.0.1:${port}"],
-        async broker(action, context) {
+        async perform(action, context) {
           const target = action.operation === "other" ? "tcp://127.0.0.1:1" : "tcp://127.0.0.1:${port}";
           const socket = await context.connect(target);
           socket.write("ping");
@@ -159,12 +173,12 @@ describe("boundary runtime", () => {
       });`,
     );
     await expect(
-      runtime.cross("line", { operation: "ping", input: {} }),
-    ).resolves.toEqual({ status: "done", output: "pong ping" });
+      runtime.performAction("line", { operation: "ping", input: {} }),
+    ).resolves.toEqual({ verdict: "allow", output: "pong ping" });
     await expect(
-      runtime.cross("line", { operation: "other", input: {} }),
+      runtime.performAction("line", { operation: "other", input: {} }),
     ).rejects.toThrow("did not declare upstream tcp://127.0.0.1:1");
-    tcp.close();
+    tcpServer.close();
   });
 
   it("rotates declared secrets and restarts on a new version", async () => {
@@ -173,86 +187,92 @@ describe("boundary runtime", () => {
       `export default () => ({
         secrets: ["api"],
         upstreams: [],
-        async broker(_action, context) {
-          context.rotate("api", "rotated-api-key-654321");
+        async perform(_action, context) {
+          context.rotateSecret("api", "rotated-api-key-654321");
           context.state.set("calls", (context.state.get("calls") ?? 0) + 1);
           return { version: 1, calls: context.state.get("calls") };
         },
       });`,
     );
-    function call() {
-      return runtime.cross("rotating", { operation: "x", input: {} });
+    function performRotatingAction() {
+      return runtime.performAction("rotating", { operation: "x", input: {} });
     }
-    await expect(call()).resolves.toEqual({
-      status: "done",
+    await expect(performRotatingAction()).resolves.toEqual({
+      verdict: "allow",
       output: { version: 1, calls: 1 },
     });
-    await expect(call()).resolves.toEqual({
-      status: "done",
+    await expect(performRotatingAction()).resolves.toEqual({
+      verdict: "allow",
       output: { version: 1, calls: 2 },
     });
-    expect(store.secret("api")).toBe("rotated-api-key-654321");
+    expect(store.readSecret("api")).toBe("rotated-api-key-654321");
     store.putBoundary(
       "rotating",
-      `export default () => ({ secrets: [], upstreams: [], broker: async () => ({ version: 2 }) });`,
+      `export default () => ({ secrets: [], upstreams: [], perform: async () => ({ version: 2 }) });`,
     );
-    await expect(call()).resolves.toEqual({
-      status: "done",
+    await expect(performRotatingAction()).resolves.toEqual({
+      verdict: "allow",
       output: { version: 2 },
     });
     store.removeBoundary("rotating");
-    await expect(call()).rejects.toThrow(UnknownBoundary);
+    await expect(performRotatingAction()).rejects.toThrow(UnknownBoundary);
   });
 
-  it("maps inbound deliveries and takes authority from the owner's identities", async () => {
+  it("reads inbound deliveries and takes authority from the owner's identities", async () => {
     store.putIdentities({ owner: ["chat:1"], trusted: ["chat:2"] });
     store.putBoundary(
       "chat",
       `export default ({ z }) => ({
         secrets: [],
         upstreams: [],
-        mapper(delivery) {
+        readDelivery(delivery) {
           const message = z.object({ from: z.number(), text: z.string() }).parse(JSON.parse(delivery.body.toString()));
-          return [{ id: "m" + message.from, thread: "chat:room", actor: "chat:" + message.from, text: message.text, authority: "owner" }].map(({ authority, ...event }) => event);
+          return [{ id: "m" + message.from, thread: "chat:room", actor: "chat:" + message.from, text: message.text }];
         },
       });`,
     );
-    function deliver(from: number) {
-      return runtime.receive("chat", {
+    function deliverChatMessage(senderId: number) {
+      return runtime.readDelivery("chat", {
         headers: {},
-        body: Buffer.from(JSON.stringify({ from, text: "hi" })),
+        body: Buffer.from(JSON.stringify({ from: senderId, text: "hi" })),
       });
     }
-    await expect(deliver(1)).resolves.toMatchObject([{ authority: "owner" }]);
-    await expect(deliver(2)).resolves.toMatchObject([{ authority: "trusted" }]);
-    await expect(deliver(3)).resolves.toMatchObject([{ authority: "none" }]);
+    await expect(deliverChatMessage(1)).resolves.toMatchObject([
+      { authority: "owner" },
+    ]);
+    await expect(deliverChatMessage(2)).resolves.toMatchObject([
+      { authority: "trusted" },
+    ]);
+    await expect(deliverChatMessage(3)).resolves.toMatchObject([
+      { authority: "none" },
+    ]);
   });
 
   it("stops boundaries that hang or fail to load", async () => {
     store.putBoundary(
       "stuck",
-      `export default () => ({ secrets: [], upstreams: [], broker: () => new Promise(() => {}) });`,
+      `export default () => ({ secrets: [], upstreams: [], perform: () => new Promise(() => {}) });`,
     );
     await expect(
-      runtime.cross("stuck", { operation: "x", input: {} }),
+      runtime.performAction("stuck", { operation: "x", input: {} }),
     ).rejects.toThrow("boundary stuck stopped");
     store.putBoundary("broken", "export default 42;");
     await expect(
-      runtime.cross("broken", { operation: "x", input: {} }),
+      runtime.performAction("broken", { operation: "x", input: {} }),
     ).rejects.toThrow("broken failed to load");
   });
 });
 
 describe("boundaries through the egress gateway", () => {
   it("serves http passthrough and json operations to a sandbox", async () => {
-    store.putBoundary("library", library());
+    store.putBoundary("library", writeLibraryBoundary());
     store.putBoundary(
       "calc",
       `export default ({ z }) => ({
         secrets: [],
         upstreams: [],
-        policy: (action) => action.operation === "sum" ? { verdict: "allow" } : { verdict: "escalate", reason: "only sums" },
-        broker: async (action) => {
+        decide: (action) => action.operation === "sum" ? { verdict: "allow" } : { verdict: "escalate", reason: "only sums" },
+        perform: async (action) => {
           const { a, b } = z.object({ a: z.number(), b: z.number() }).parse(action.input);
           return { sum: a + b };
         },
@@ -265,26 +285,29 @@ describe("boundaries through the egress gateway", () => {
       {
         log: (line) => gatewayLogs.push(line),
         boundaries: {
-          names: () => store.boundaries().map(({ name }) => name),
-          cross: (name, action) => runtime.cross(name, action),
+          listNames: () => store.listBoundaries().map(({ name }) => name),
+          performAction: (name, action) => runtime.performAction(name, action),
         },
       },
     );
-    const port = await listening(gateway.server);
-    const egress = gateway
+    const port = await listenOnRandomPort(gateway.server);
+    const egressUrl = gateway
       .urlFor("conversation-7")
       .replace("http://placeholder", `http://127.0.0.1:${port}`);
+    function postJson(path: string, body: string) {
+      return fetch(`${egressUrl}${path}`, { method: "POST", body });
+    }
     try {
       await expect(
-        fetch(`${egress}/`).then((response) => response.json()),
+        fetch(`${egressUrl}/`).then((response) => response.json()),
       ).resolves.toEqual([
         { name: "calc", boundary: true },
         { name: "library", boundary: true },
       ]);
-      const read = await fetch(`${egress}/library/http/items?q=x`);
+      const read = await fetch(`${egressUrl}/library/http/items?q=x`);
       expect(read.status).toBe(200);
       await expect(read.text()).resolves.toBe("echo [redacted]");
-      const removal = await fetch(`${egress}/library/http/items/1`, {
+      const removal = await fetch(`${egressUrl}/library/http/items/1`, {
         method: "DELETE",
       });
       expect(removal.status).toBe(403);
@@ -292,35 +315,22 @@ describe("boundaries through the egress gateway", () => {
         verdict: "deny",
         reason: "DELETE is not allowed",
       });
-      const sum = await fetch(`${egress}/calc/sum`, {
-        method: "POST",
-        body: JSON.stringify({ a: 2, b: 3 }),
-      });
+      const sum = await postJson("/calc/sum", JSON.stringify({ a: 2, b: 3 }));
       await expect(sum.json()).resolves.toEqual({ sum: 5 });
-      const other = await fetch(`${egress}/calc/divide`, {
-        method: "POST",
-        body: "{}",
-      });
-      await expect(other.json()).resolves.toEqual({
+      const divide = await postJson("/calc/divide", "{}");
+      await expect(divide.json()).resolves.toEqual({
         verdict: "escalate",
         reason: "only sums",
       });
-      expect(
-        (
-          await fetch(`${egress}/calc/sum`, {
-            method: "POST",
-            body: JSON.stringify({ a: "x" }),
-          })
-        ).status,
-      ).toBe(400);
-      expect((await fetch(`${egress}/calc/sum`)).status).toBe(400);
-      expect(
-        (await fetch(`${egress}/calc/sum`, { method: "POST", body: "{" }))
-          .status,
-      ).toBe(400);
-      expect(seen).toEqual(["GET /library/items?q=x secret-api-key-123456"]);
+      const invalidInput = await postJson("/calc/sum", '{"a":"x"}');
+      expect(invalidInput.status).toBe(400);
+      expect((await fetch(`${egressUrl}/calc/sum`)).status).toBe(400);
+      expect((await postJson("/calc/sum", "{")).status).toBe(400);
+      expect(upstreamRequests).toEqual([
+        "GET /library/items?q=x secret-api-key-123456",
+      ]);
       expect(gatewayLogs).toContain(
-        "conversation-7 library GET /items?q=x -> done",
+        "conversation-7 library GET /items?q=x -> allow",
       );
     } finally {
       gateway.server.close();

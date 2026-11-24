@@ -23,36 +23,35 @@ export interface HttpOutput {
   readonly body: Uint8Array;
 }
 
-export function httpInput(action: Action): HttpInput {
+export function parseHttpInput(action: Action): HttpInput {
   if (action.operation !== "http") {
     throw new BoundaryViolation(`unsupported operation ${action.operation}`);
   }
   return httpInputSchema.parse(action.input);
 }
 
-function pinned(path: string): string {
+function assertPathStaysInUpstream(path: string): void {
   const segments = path.replace(/\?.*$/s, "").split("/");
-  if (
-    segments.some((segment) => {
-      const decoded = decodeURIComponent(segment);
-      return decoded === "." || decoded === ".." || /[/\\]/.test(decoded);
-    })
-  ) {
+  const escapes = segments.some((segment) => {
+    const decoded = decodeURIComponent(segment);
+    return decoded === "." || decoded === ".." || /[/\\]/.test(decoded);
+  });
+  if (escapes) {
     throw new BoundaryViolation(`path ${path} escapes the upstream`);
   }
-  return path;
 }
 
-export function httpBroker(options: {
+export function forwardHttp(options: {
   upstream: string;
-  headers(context: BoundaryContext): Record<string, string>;
+  buildHeaders(context: BoundaryContext): Record<string, string>;
 }): (action: Action, context: BoundaryContext) => Promise<HttpOutput> {
   const base = options.upstream.replace(/\/$/, "");
   return async (action, context) => {
-    const input = httpInput(action);
-    const response = await context.fetch(`${base}${pinned(input.path)}`, {
+    const input = parseHttpInput(action);
+    assertPathStaysInUpstream(input.path);
+    const response = await context.fetch(`${base}${input.path}`, {
       method: input.method,
-      headers: { ...input.headers, ...options.headers(context) },
+      headers: { ...input.headers, ...options.buildHeaders(context) },
       ...(input.body === undefined ? {} : { body: input.body }),
     });
     return {
@@ -63,11 +62,11 @@ export function httpBroker(options: {
   };
 }
 
-export function methods(
+export function allowMethods(
   allowed: readonly string[],
 ): (action: Action) => Decision {
   return (action) => {
-    const { method } = httpInput(action);
+    const { method } = parseHttpInput(action);
     return allowed.includes(method)
       ? { verdict: "allow" }
       : { verdict: "deny", reason: `${method} is not allowed` };

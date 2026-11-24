@@ -1,99 +1,106 @@
 import { fork, type ChildProcess } from "node:child_process";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { connect as tcpConnect, type Socket } from "node:net";
+import { writeFileSync } from "node:fs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { connect as connectTcp, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { connect as tlsConnect } from "node:tls";
+import { connect as connectTls } from "node:tls";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
-  authorityOf,
+  admitEvents,
   BoundaryViolation,
+  toOrigin,
   type Action,
+  type ActionResult,
   type AdmittedEvent,
-  type Crossing,
   type Delivery,
   type Identities,
 } from "./boundary.ts";
 import {
+  actionResultSchema,
   childMessageSchema,
-  crossingSchema,
   inboundEventSchema,
   type ChildMessage,
   type Declaration,
   type HostMessage,
+  type Task,
 } from "./protocol.ts";
-import { scrub, secretValues } from "./redact.ts";
+import { createRedactionPatterns, redactValue } from "./redact.ts";
 
-export interface BoundarySources {
-  boundary(name: string): { hash: string; source: string } | undefined;
-  secret(name: string): string | undefined;
-  rotate(name: string, value: string): void;
-  identities(): Identities;
+export interface BoundaryStorage {
+  readBoundary(name: string): { hash: string; source: string } | undefined;
+  readSecret(name: string): string | undefined;
+  writeSecret(name: string, value: string): void;
+  readIdentities(): Identities;
 }
 
 export interface BoundaryRuntimeOptions {
   log?: (line: string) => void;
-  fetch?: typeof fetch;
   timeoutMs?: number;
 }
 
 export class UnknownBoundary extends Error {}
 
-interface Running {
-  hash: string;
-  child: ChildProcess;
-  declaration: Promise<Declaration>;
-  runs: Map<
+interface BoundaryInstance {
+  readonly name: string;
+  readonly hash: string;
+  readonly child: ChildProcess;
+  readonly loaded: Promise<Declaration>;
+  declaration?: Declaration;
+  readonly runningTasks: Map<
     number,
     { resolve(value: unknown): void; reject(error: Error): void }
   >;
-  sockets: Map<number, Socket>;
+  readonly sockets: Map<number, Socket>;
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-const DROPPED_HEADERS = new Set([
+type FetchMessage = Extract<ChildMessage, { type: "fetch" }>;
+
+const RUNNER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
+const NODE_MODULES = resolve(RUNNER_DIRECTORY, "../../../node_modules");
+const UNFORWARDED_RESPONSE_HEADERS = new Set([
   "content-encoding",
   "content-length",
   "transfer-encoding",
   "connection",
 ]);
 
-function originOf(value: string): string {
-  const url = new URL(value);
-  return `${url.protocol}//${url.host}`;
-}
-
-function messageOf(error: unknown): string {
+function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+async function listReadablePaths(paths: readonly string[]): Promise<string[]> {
+  const withRealPaths = await Promise.all(
+    paths.map(async (path) => [path, await realpath(path)]),
+  );
+  return [...new Set(withRealPaths.flat())];
+}
+
 export class BoundaryRuntime {
-  private readonly sources: BoundarySources;
-  private readonly directory: string;
-  private readonly reads: readonly string[];
+  private readonly storage: BoundaryStorage;
+  private readonly sourceDirectory: string;
+  private readonly readablePaths: readonly string[];
   private readonly log: (line: string) => void;
-  private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
-  private readonly running = new Map<string, Running>();
-  private counter = 0;
+  private readonly instances = new Map<string, BoundaryInstance>();
+  private lastId = 0;
 
   private constructor(
-    sources: BoundarySources,
-    directory: string,
-    reads: readonly string[],
+    storage: BoundaryStorage,
+    sourceDirectory: string,
+    readablePaths: readonly string[],
     options: BoundaryRuntimeOptions,
   ) {
-    this.sources = sources;
-    this.directory = directory;
-    this.reads = reads;
+    this.storage = storage;
+    this.sourceDirectory = sourceDirectory;
+    this.readablePaths = readablePaths;
     this.log = options.log ?? (() => {});
-    this.fetcher = options.fetch ?? fetch;
     this.timeoutMs = options.timeoutMs ?? 120_000;
   }
 
   static async open(
-    sources: BoundarySources,
+    storage: BoundaryStorage,
     options: BoundaryRuntimeOptions = {},
   ): Promise<BoundaryRuntime> {
     if (!process.allowedNodeEnvironmentFlags.has("--allow-net")) {
@@ -101,351 +108,392 @@ export class BoundaryRuntime {
         `Boundaries need a Node.js whose permission model restricts network access (26 or later); this is ${process.version}`,
       );
     }
-    const directory = await realpath(
+    const sourceDirectory = await realpath(
       await mkdtemp(join(tmpdir(), "kaeno-boundaries-")),
     );
-    const modules = resolve(here, "../../../node_modules");
-    const reads = [
-      ...new Set(
-        (
-          await Promise.all(
-            [here, modules, directory].map(async (path) => [
-              path,
-              await realpath(path),
-            ]),
-          )
-        ).flat(),
-      ),
-    ];
-    return new BoundaryRuntime(sources, directory, reads, options);
-  }
-
-  has(name: string): boolean {
-    return this.sources.boundary(name) !== undefined;
-  }
-
-  async declaration(name: string): Promise<Declaration> {
-    return (await this.ensure(name)).declaration;
-  }
-
-  async cross(name: string, action: Action): Promise<Crossing> {
-    const running = await this.ensure(name);
-    const declaration = await running.declaration;
-    if (!declaration.functions.includes("broker")) {
-      throw new BoundaryViolation(`${name} has no broker`);
-    }
-    const crossing = crossingSchema.parse(
-      await this.run(name, running, declaration, "cross", action),
+    const readablePaths = await listReadablePaths([
+      RUNNER_DIRECTORY,
+      NODE_MODULES,
+      sourceDirectory,
+    ]);
+    return new BoundaryRuntime(
+      storage,
+      sourceDirectory,
+      readablePaths,
+      options,
     );
-    return crossing.status === "done"
-      ? {
-          status: "done",
-          output: scrub(crossing.output, this.secretsOf(declaration)),
-        }
-      : crossing;
   }
 
-  async receive(name: string, delivery: Delivery): Promise<AdmittedEvent[]> {
-    const running = await this.ensure(name);
-    const declaration = await running.declaration;
-    if (!declaration.functions.includes("mapper")) {
-      throw new BoundaryViolation(`${name} has no mapper`);
+  hasBoundary(name: string): boolean {
+    return this.storage.readBoundary(name) !== undefined;
+  }
+
+  readDeclaration(name: string): Promise<Declaration> {
+    return this.getOrStartInstance(name).loaded;
+  }
+
+  async performAction(name: string, action: Action): Promise<ActionResult> {
+    const instance = this.getOrStartInstance(name);
+    const declaration = await instance.loaded;
+    if (!declaration.functions.includes("perform")) {
+      throw new BoundaryViolation(`${name} cannot perform actions`);
+    }
+    const result = actionResultSchema.parse(
+      await this.runTask(instance, declaration, "performAction", action),
+    );
+    if (result.verdict !== "allow") {
+      return result;
+    }
+    const patterns = this.createRedactionPatterns(declaration);
+    return { verdict: "allow", output: redactValue(result.output, patterns) };
+  }
+
+  async readDelivery(
+    name: string,
+    delivery: Delivery,
+  ): Promise<AdmittedEvent[]> {
+    const instance = this.getOrStartInstance(name);
+    const declaration = await instance.loaded;
+    if (!declaration.functions.includes("readDelivery")) {
+      throw new BoundaryViolation(`${name} cannot read deliveries`);
     }
     const events = z.array(inboundEventSchema).parse(
-      await this.run(name, running, declaration, "map", {
+      await this.runTask(instance, declaration, "readDelivery", {
         headers: delivery.headers,
         body: new Uint8Array(delivery.body),
       }),
     );
-    const identities = this.sources.identities();
-    const secrets = this.secretsOf(declaration);
-    return events.map((event) => ({
+    const patterns = this.createRedactionPatterns(declaration);
+    const redacted = events.map((event) => ({
       ...event,
-      text: z.string().parse(scrub(event.text, secrets)),
-      authority: authorityOf(identities, event.actor),
+      text: z.string().parse(redactValue(event.text, patterns)),
     }));
+    return admitEvents(redacted, this.storage.readIdentities());
   }
 
   async close(): Promise<void> {
-    for (const name of [...this.running.keys()]) {
-      this.stop(name);
+    for (const name of [...this.instances.keys()]) {
+      this.stopInstance(name);
     }
-    await rm(this.directory, { recursive: true, force: true });
+    await rm(this.sourceDirectory, { recursive: true, force: true });
   }
 
-  private secretsOf(declaration: Declaration): Buffer[] {
-    return secretValues(
-      declaration.secrets.flatMap((name) => this.sources.secret(name) ?? []),
-    );
-  }
-
-  private stop(name: string): void {
-    const running = this.running.get(name);
-    if (!running) {
-      return;
-    }
-    this.running.delete(name);
-    running.child.kill();
-    for (const socket of running.sockets.values()) {
-      socket.destroy();
-    }
-    for (const run of running.runs.values()) {
-      run.reject(new Error(`boundary ${name} stopped`));
-    }
-  }
-
-  private async ensure(name: string): Promise<Running> {
-    const source = this.sources.boundary(name);
+  private getOrStartInstance(name: string): BoundaryInstance {
+    const source = this.storage.readBoundary(name);
     if (!source) {
-      this.stop(name);
+      this.stopInstance(name);
       throw new UnknownBoundary(`No boundary "${name}"`);
     }
-    const current = this.running.get(name);
+    const current = this.instances.get(name);
     if (current?.hash === source.hash) {
       return current;
     }
-    this.stop(name);
-    const file = join(this.directory, `${source.hash}.mjs`);
-    await writeFile(file, source.source);
-    const latest = this.running.get(name);
-    if (latest?.hash === source.hash) {
-      return latest;
-    }
-    const child = fork(join(here, "runner.ts"), [file, name], {
-      execArgv: [
-        "--permission",
-        ...this.reads.map((path) => `--allow-fs-read=${path}`),
-      ],
-      serialization: "advanced",
-      env: {},
-      stdio: ["ignore", "inherit", "inherit", "ipc"],
-    });
-    const {
-      promise: declaration,
-      resolve: ready,
-      reject: failed,
-    } = Promise.withResolvers<Declaration>();
-    declaration.catch(() => {});
-    const running: Running = {
+    this.stopInstance(name);
+    const instance = this.startInstance(name, source);
+    this.instances.set(name, instance);
+    return instance;
+  }
+
+  private startInstance(
+    name: string,
+    source: { hash: string; source: string },
+  ): BoundaryInstance {
+    const modulePath = join(this.sourceDirectory, `${source.hash}.mjs`);
+    writeFileSync(modulePath, source.source);
+    const child = fork(
+      join(RUNNER_DIRECTORY, "runner.ts"),
+      [modulePath, name],
+      {
+        execArgv: [
+          "--permission",
+          ...this.readablePaths.map((path) => `--allow-fs-read=${path}`),
+        ],
+        serialization: "advanced",
+        env: {},
+        stdio: ["ignore", "inherit", "inherit", "ipc"],
+      },
+    );
+    const loading = Promise.withResolvers<Declaration>();
+    loading.promise.catch(() => {});
+    const instance: BoundaryInstance = {
+      name,
       hash: source.hash,
       child,
-      declaration,
-      runs: new Map(),
+      loaded: loading.promise,
+      runningTasks: new Map(),
       sockets: new Map(),
     };
-    this.running.set(name, running);
-    child.on("message", (raw) => {
-      const parsed = childMessageSchema.safeParse(raw);
-      if (!parsed.success) {
-        this.log(`${name}: malformed message, stopping`);
-        this.stop(name);
-        return;
-      }
-      const message = parsed.data;
-      if (message.type === "ready") {
-        ready(message.declaration);
-        return;
-      }
-      if (message.type === "failed") {
-        failed(
-          new BoundaryViolation(`${name} failed to load: ${message.error}`),
-        );
-        this.stop(name);
-        return;
-      }
-      void declaration.then((declared) =>
-        this.handle(name, running, declared, message),
-      );
-    });
+    child.on("message", (raw) =>
+      this.handleChildMessage(instance, loading, raw),
+    );
     child.on("exit", () => {
-      failed(new BoundaryViolation(`${name} exited while loading`));
-      if (this.running.get(name) === running) {
-        this.stop(name);
+      loading.reject(new BoundaryViolation(`${name} exited while loading`));
+      if (this.instances.get(name) === instance) {
+        this.stopInstance(name);
       }
     });
-    return running;
+    return instance;
   }
 
-  private send(running: Running, message: HostMessage): void {
-    if (running.child.connected) {
-      running.child.send(message);
+  private stopInstance(name: string): void {
+    const instance = this.instances.get(name);
+    if (!instance) {
+      return;
+    }
+    this.instances.delete(name);
+    instance.child.kill();
+    for (const socket of instance.sockets.values()) {
+      socket.destroy();
+    }
+    for (const task of instance.runningTasks.values()) {
+      task.reject(new Error(`boundary ${name} stopped`));
     }
   }
 
-  private run(
-    name: string,
-    running: Running,
+  private runTask(
+    instance: BoundaryInstance,
     declaration: Declaration,
-    kind: "cross" | "map",
+    task: Task,
     payload: unknown,
   ): Promise<unknown> {
-    const id = ++this.counter;
-    const secrets = Object.fromEntries(
-      declaration.secrets.flatMap((secret) => {
-        const value = this.sources.secret(secret);
-        return value === undefined ? [] : [[secret, value]];
-      }),
-    );
-    const identities = this.sources.identities();
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.log(`${name}: timed out, stopping`);
-        this.stop(name);
-      }, this.timeoutMs);
-      running.runs.set(id, {
-        resolve(value) {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        reject(error) {
-          clearTimeout(timer);
-          reject(error);
-        },
-      });
-      this.send(running, {
-        type: "run",
-        id,
-        kind,
-        payload,
-        secrets,
-        identities: {
-          owner: [...identities.owner],
-          trusted: [...identities.trusted],
-        },
-      });
+    const id = ++this.lastId;
+    const identities = this.storage.readIdentities();
+    const finished = Promise.withResolvers<unknown>();
+    const timer = setTimeout(() => {
+      this.log(`${instance.name}: timed out, stopping`);
+      this.stopInstance(instance.name);
+    }, this.timeoutMs);
+    instance.runningTasks.set(id, {
+      resolve: finished.resolve,
+      reject: finished.reject,
     });
+    this.sendToChild(instance, {
+      type: "runTask",
+      id,
+      task,
+      payload,
+      secrets: this.readDeclaredSecrets(declaration),
+      identities: {
+        owner: [...identities.owner],
+        trusted: [...identities.trusted],
+      },
+    });
+    return finished.promise.finally(() => clearTimeout(timer));
   }
 
-  private reply(running: Running, id: number, result: Promise<unknown>): void {
-    result.then(
-      (value) => this.send(running, { type: "reply", id, ok: true, value }),
+  private handleChildMessage(
+    instance: BoundaryInstance,
+    loading: PromiseWithResolvers<Declaration>,
+    raw: unknown,
+  ): void {
+    const parsed = childMessageSchema.safeParse(raw);
+    if (!parsed.success) {
+      this.log(`${instance.name}: malformed message, stopping`);
+      this.stopInstance(instance.name);
+      return;
+    }
+    const message = parsed.data;
+    if (message.type === "loaded") {
+      instance.declaration = message.declaration;
+      loading.resolve(message.declaration);
+      return;
+    }
+    if (message.type === "loadFailed") {
+      loading.reject(
+        new BoundaryViolation(
+          `${instance.name} failed to load: ${message.error}`,
+        ),
+      );
+      this.stopInstance(instance.name);
+      return;
+    }
+    const declaration = instance.declaration;
+    if (!declaration) {
+      this.log(`${instance.name}: spoke before loading, stopping`);
+      this.stopInstance(instance.name);
+      return;
+    }
+    switch (message.type) {
+      case "taskFinished":
+        return this.finishTask(instance, message);
+      case "fetch":
+        return this.answerRequest(
+          instance,
+          message.id,
+          this.fetchForChild(instance, declaration, message),
+        );
+      case "connect":
+        return this.answerRequest(
+          instance,
+          message.id,
+          this.connectForChild(instance, declaration, message.upstream),
+        );
+      case "rotateSecret":
+        return this.rotateSecretForChild(instance, declaration, message);
+      case "writeStream":
+        instance.sockets.get(message.stream)?.write(message.chunk);
+        return;
+      case "endStream":
+        instance.sockets.get(message.stream)?.end();
+        return;
+    }
+  }
+
+  private finishTask(
+    instance: BoundaryInstance,
+    message: Extract<ChildMessage, { type: "taskFinished" }>,
+  ): void {
+    const task = instance.runningTasks.get(message.id);
+    instance.runningTasks.delete(message.id);
+    if (message.ok) {
+      task?.resolve(message.value);
+      return;
+    }
+    const error = message.isViolation
+      ? new BoundaryViolation(message.error ?? "refused")
+      : new Error(message.error ?? "failed");
+    task?.reject(error);
+  }
+
+  private answerRequest(
+    instance: BoundaryInstance,
+    id: number,
+    work: Promise<unknown>,
+  ): void {
+    work.then(
+      (value) =>
+        this.sendToChild(instance, {
+          type: "answerRequest",
+          id,
+          ok: true,
+          value,
+        }),
       (error: unknown) =>
-        this.send(running, {
-          type: "reply",
+        this.sendToChild(instance, {
+          type: "answerRequest",
           id,
           ok: false,
           value: undefined,
-          error: messageOf(error),
+          error: describeError(error),
         }),
     );
   }
 
-  private declared(
-    name: string,
+  private assertDeclaredUpstream(
+    instance: BoundaryInstance,
     declaration: Declaration,
-    target: string,
+    url: string,
   ): void {
-    if (!declaration.upstreams.map(originOf).includes(originOf(target))) {
+    const declaredOrigins = declaration.upstreams.map(toOrigin);
+    if (!declaredOrigins.includes(toOrigin(url))) {
       throw new BoundaryViolation(
-        `${name} did not declare upstream ${originOf(target)}`,
+        `${instance.name} did not declare upstream ${toOrigin(url)}`,
       );
     }
   }
 
-  private handle(
-    name: string,
-    running: Running,
+  private async fetchForChild(
+    instance: BoundaryInstance,
     declaration: Declaration,
-    message: Exclude<ChildMessage, { type: "ready" | "failed" }>,
-  ): void {
-    switch (message.type) {
-      case "done": {
-        const run = running.runs.get(message.id);
-        running.runs.delete(message.id);
-        if (message.ok) {
-          run?.resolve(message.value);
-        } else {
-          const error = message.violation
-            ? new BoundaryViolation(message.error ?? "refused")
-            : new Error(message.error ?? "failed");
-          run?.reject(error);
-        }
-        return;
-      }
-      case "fetch":
-        return this.reply(
-          running,
-          message.id,
-          (async () => {
-            this.declared(name, declaration, message.url);
-            const response = await this.fetcher(message.url, {
-              method: message.init.method,
-              headers: message.init.headers,
-              ...(message.init.body
-                ? { body: Buffer.from(message.init.body) }
-                : {}),
-              redirect: "manual",
-            });
-            this.log(
-              `${name} ${message.init.method} ${originOf(message.url)} -> ${response.status}`,
-            );
-            return {
-              status: response.status,
-              headers: [...response.headers].filter(
-                ([header]) => !DROPPED_HEADERS.has(header),
-              ),
-              body: new Uint8Array(await response.arrayBuffer()),
-            };
-          })(),
-        );
-      case "connect":
-        return this.reply(
-          running,
-          message.id,
-          this.connect(name, running, declaration, message.upstream),
-        );
-      case "rotate":
-        if (declaration.secrets.includes(message.name)) {
-          this.sources.rotate(message.name, message.value);
-          this.log(`${name} rotated ${message.name}`);
-        } else {
-          this.log(`${name} may not rotate ${message.name}`);
-        }
-        return;
-      case "write":
-        running.sockets.get(message.stream)?.write(message.chunk);
-        return;
-      case "end":
-        running.sockets.get(message.stream)?.end();
-        return;
-    }
+    message: FetchMessage,
+  ): Promise<unknown> {
+    this.assertDeclaredUpstream(instance, declaration, message.url);
+    const response = await fetch(message.url, {
+      method: message.method,
+      headers: message.headers,
+      ...(message.body ? { body: Buffer.from(message.body) } : {}),
+      redirect: "manual",
+    });
+    this.log(
+      `${instance.name} ${message.method} ${toOrigin(message.url)} -> ${response.status}`,
+    );
+    return {
+      status: response.status,
+      headers: [...response.headers].filter(
+        ([header]) => !UNFORWARDED_RESPONSE_HEADERS.has(header),
+      ),
+      body: new Uint8Array(await response.arrayBuffer()),
+    };
   }
 
-  private async connect(
-    name: string,
-    running: Running,
+  private async connectForChild(
+    instance: BoundaryInstance,
     declaration: Declaration,
     upstream: string,
   ): Promise<number> {
-    this.declared(name, declaration, upstream);
+    this.assertDeclaredUpstream(instance, declaration, upstream);
     const url = new URL(upstream);
     const port = Number(url.port);
     if (!port) {
       throw new BoundaryViolation(`${upstream} needs an explicit port`);
     }
-    const plain = url.protocol === "tcp:";
-    const socket = plain
-      ? tcpConnect(port, url.hostname)
-      : tlsConnect({ host: url.hostname, port, servername: url.hostname });
+    const isPlainTcp = url.protocol === "tcp:";
+    const socket = isPlainTcp
+      ? connectTcp(port, url.hostname)
+      : connectTls({ host: url.hostname, port, servername: url.hostname });
     await new Promise<void>((resolve, reject) => {
-      socket.once(plain ? "connect" : "secureConnect", () => resolve());
+      socket.once(isPlainTcp ? "connect" : "secureConnect", () => resolve());
       socket.once("error", reject);
     });
-    const stream = ++this.counter;
-    running.sockets.set(stream, socket);
-    this.log(`${name} connected to ${originOf(upstream)}`);
+    const stream = ++this.lastId;
+    instance.sockets.set(stream, socket);
+    this.log(`${instance.name} connected to ${toOrigin(upstream)}`);
     socket.on("data", (chunk: Buffer) =>
-      this.send(running, {
-        type: "data",
+      this.sendToChild(instance, {
+        type: "streamData",
         stream,
         chunk: new Uint8Array(chunk),
       }),
     );
-    socket.on("end", () => this.send(running, { type: "end", stream }));
-    socket.on("error", (error) =>
-      this.send(running, { type: "error", stream, error: error.message }),
+    socket.on("end", () =>
+      this.sendToChild(instance, { type: "streamEnded", stream }),
     );
-    socket.on("close", () => running.sockets.delete(stream));
+    socket.on("error", (error) =>
+      this.sendToChild(instance, {
+        type: "streamFailed",
+        stream,
+        error: error.message,
+      }),
+    );
+    socket.on("close", () => instance.sockets.delete(stream));
     return stream;
+  }
+
+  private rotateSecretForChild(
+    instance: BoundaryInstance,
+    declaration: Declaration,
+    message: Extract<ChildMessage, { type: "rotateSecret" }>,
+  ): void {
+    if (!declaration.secrets.includes(message.name)) {
+      this.log(`${instance.name} may not rotate ${message.name}`);
+      return;
+    }
+    this.storage.writeSecret(message.name, message.value);
+    this.log(`${instance.name} rotated ${message.name}`);
+  }
+
+  private readDeclaredSecrets(
+    declaration: Declaration,
+  ): Record<string, string> {
+    const secrets: Record<string, string> = {};
+    for (const name of declaration.secrets) {
+      const value = this.storage.readSecret(name);
+      if (value !== undefined) {
+        secrets[name] = value;
+      }
+    }
+    return secrets;
+  }
+
+  private createRedactionPatterns(declaration: Declaration): Buffer[] {
+    return createRedactionPatterns(
+      Object.values(this.readDeclaredSecrets(declaration)),
+    );
+  }
+
+  private sendToChild(instance: BoundaryInstance, message: HostMessage): void {
+    if (instance.child.connected) {
+      instance.child.send(message);
+    }
   }
 }

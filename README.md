@@ -168,21 +168,21 @@ Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows th
 
 A boundary is code that holds credentials or decides authority, so workers never have to. It declares the secrets and upstreams it uses and up to three functions:
 
-- `policy(action, context)` returns `allow`, `deny` or `escalate`, and can look at the whole request, such as a mail's recipients or a pull request's new base.
-- `broker(action, context)` performs the call: HTTP with a credential, or a protocol such as IMAP over a raw connection.
-- `mapper(delivery, context)` turns an inbound delivery into events with an actor. The host, not the mapper, turns the actor into authority from the owner's identities.
+- `decide(action, context)` returns `allow`, `deny` or `escalate`, and can look at the whole request, such as a mail's recipients or a pull request's new base.
+- `perform(action, context)` carries out an allowed action: HTTP with a credential, or a protocol such as IMAP over a raw connection.
+- `readDelivery(delivery, context)` turns an inbound delivery into events with an actor. The host, not the boundary, turns the actor into authority from the owner's identities.
 
-A boundary is an ES module whose default export receives helpers (`httpBroker`, `methods`, `z`, `BoundaryViolation`):
+A boundary is an ES module whose default export receives helpers (`forwardHttp`, `allowMethods`, `parseHttpInput`, `z`, `BoundaryViolation`):
 
 ```js
-export default ({ httpBroker, methods }) => ({
+export default ({ forwardHttp, allowMethods }) => ({
   secrets: ["zotero"],
   upstreams: ["https://api.zotero.org/users/1234567"],
-  policy: methods(["GET"]),
-  broker: httpBroker({
+  decide: allowMethods(["GET"]),
+  perform: forwardHttp({
     upstream: "https://api.zotero.org/users/1234567",
-    headers: (context) => ({
-      "zotero-api-key": context.secret("zotero"),
+    buildHeaders: (context) => ({
+      "zotero-api-key": context.readSecret("zotero"),
       "zotero-api-version": "3",
     }),
   }),
@@ -201,7 +201,7 @@ curl -X PUT localhost:8080/v1/identities -H "authorization: Bearer $KAENO_TOKEN"
 
 Workers call boundaries through the egress gateway: `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for HTTP, and `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for anything else. A refused call answers `403` with `verdict` (`deny` or `escalate`) and a reason. Secret values are replaced with `[redacted]` in outputs.
 
-Each boundary version runs in its own Node.js process under the permission model, with no network, no file access beyond its own code, no child processes and an empty environment. It reaches the outside world only through the host, which allows only its declared secrets and the origins of its declared upstreams, and stops it if a call takes longer than two minutes. Its in-memory `context.state` lasts as long as that process, and `context.rotate` can replace its own declared secrets, for example an OAuth refresh token. Node.js 24's permission model doesn't restrict network access, which is why Kaeno needs 26.
+Each boundary version runs in its own Node.js process under the permission model, with no network, no file access beyond its own code, no child processes and an empty environment. It reaches the outside world only through the host, which allows only its declared secrets and the origins of its declared upstreams, and stops it if a call takes longer than two minutes. Its in-memory `context.state` lasts as long as that process, and `context.rotateSecret` can replace its own declared secrets, for example an OAuth refresh token. Node.js 24's permission model doesn't restrict network access, which is why Kaeno needs 26.
 
 ## Kaeno's own skills
 

@@ -180,50 +180,53 @@ export class ApiServer {
 
         if (boundaries) {
           if (req.method === "GET" && url.pathname === "/v1/boundaries") {
-            return json(200, boundaries.boundaries());
+            return json(200, boundaries.listBoundaries());
           }
           if (req.method === "GET" && url.pathname === "/v1/secrets") {
-            return json(200, boundaries.secrets());
+            return json(200, boundaries.listSecretNames());
           }
           if (url.pathname === "/v1/identities") {
             if (req.method === "GET") {
-              return json(200, boundaries.identities());
+              return json(200, boundaries.readIdentities());
             }
             if (req.method === "PUT") {
               return json(200, boundaries.putIdentities(await readJson(req)));
             }
             return json(404, { error: "Not found" });
           }
-          const named =
+          const resource =
             /^\/v1\/(boundaries|secrets)\/([a-z0-9][a-z0-9-]{0,62})$/.exec(
               url.pathname,
             );
-          if (named?.[1] === "boundaries" && named[2]) {
+          if (resource?.[1] === "boundaries" && resource[2]) {
             if (req.method === "PUT") {
               return json(
                 200,
-                boundaries.putBoundary(named[2], await readText(req, 262_144)),
+                boundaries.putBoundary(
+                  resource[2],
+                  await readText(req, 262_144),
+                ),
               );
             }
             if (req.method === "DELETE") {
               return json(200, {
-                name: named[2],
-                removed: boundaries.removeBoundary(named[2]),
+                name: resource[2],
+                removed: boundaries.removeBoundary(resource[2]),
               });
             }
             return json(404, { error: "Not found" });
           }
-          if (named?.[1] === "secrets" && named[2]) {
+          if (resource?.[1] === "secrets" && resource[2]) {
             if (req.method === "PUT") {
               return json(
                 200,
-                boundaries.putSecret(named[2], await readJson(req)),
+                boundaries.putSecret(resource[2], await readJson(req)),
               );
             }
             if (req.method === "DELETE") {
               return json(200, {
-                name: named[2],
-                removed: boundaries.removeSecret(named[2]),
+                name: resource[2],
+                removed: boundaries.removeSecret(resource[2]),
               });
             }
             return json(404, { error: "Not found" });

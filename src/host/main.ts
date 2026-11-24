@@ -141,8 +141,10 @@ const egress = process.env.KAENO_EGRESS_URL
         {
           log: (line) => console.log(`egress: ${line}`),
           boundaries: {
-            names: () => boundaryStore.boundaries().map(({ name }) => name),
-            cross: (name, action) => boundaries.cross(name, action),
+            listNames: () =>
+              boundaryStore.listBoundaries().map(({ name }) => name),
+            performAction: (name, action) =>
+              boundaries.performAction(name, action),
           },
           created: github.created,
           follow: (caller, thread) => followForCaller(core, caller, thread),

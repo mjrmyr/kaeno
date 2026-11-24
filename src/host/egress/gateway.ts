@@ -13,11 +13,11 @@ import { Transform, type TransformCallback } from "node:stream";
 import { z } from "zod";
 import {
   BoundaryViolation,
-  redact,
-  secretValues,
+  createRedactionPatterns,
+  redactBytes,
   UnknownBoundary,
   type Action,
-  type Crossing,
+  type ActionResult,
 } from "../boundary/index.ts";
 import type { Endpoint, EndpointStore } from "./store.ts";
 
@@ -47,8 +47,15 @@ export interface CreatedThread {
 }
 
 export interface EgressBoundaries {
-  names(): string[];
-  cross(name: string, action: Action): Promise<Crossing>;
+  listNames(): string[];
+  performAction(name: string, action: Action): Promise<ActionResult>;
+}
+
+interface BoundaryCall {
+  readonly sandbox: string;
+  readonly boundary: string;
+  readonly segments: readonly string[];
+  readonly query: string;
 }
 
 export interface EgressGatewayOptions {
@@ -121,19 +128,16 @@ export class EgressGateway {
     if (!name) {
       return reply(200, [
         ...this.store.describe(),
-        ...(this.boundaries?.names() ?? []).map((boundary) => ({
+        ...(this.boundaries?.listNames() ?? []).map((boundary) => ({
           name: boundary,
           boundary: true,
         })),
       ]);
     }
-    if (this.boundaries?.names().includes(name)) {
-      void this.crossBoundary(
+    if (this.boundaries?.listNames().includes(name)) {
+      void this.forwardToBoundary(
         this.boundaries,
-        sandbox,
-        name,
-        rest,
-        query,
+        { sandbox, boundary: name, segments: rest, query },
         req,
         res,
       );
@@ -158,7 +162,7 @@ export class EgressGateway {
     Object.assign(headers, endpoint.headers, {
       "accept-encoding": "identity",
     });
-    const secrets = secretsOf(endpoint);
+    const secrets = createRedactionPatterns(Object.values(endpoint.headers));
     const relative = `/${rest.join("/")}`;
     const created = this.created.find(
       (rule) =>
@@ -180,7 +184,7 @@ export class EgressGateway {
         );
         if (created && response.statusCode === 201) {
           void this.followCreated(sandbox, created, response).then(
-            (body) => res.end(redact(body, secrets)),
+            (body) => res.end(redactBytes(body, secrets)),
             () => res.destroy(),
           );
           return;
@@ -201,45 +205,32 @@ export class EgressGateway {
     req.pipe(upstream);
   }
 
-  private async crossBoundary(
+  private async forwardToBoundary(
     boundaries: EgressBoundaries,
-    sandbox: string,
-    name: string,
-    rest: readonly string[],
-    query: string,
+    call: BoundaryCall,
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<void> {
-    function reply(status: number, value: unknown): void {
-      res.writeHead(status, { "content-type": "application/json" });
-      res.end(JSON.stringify(value));
-    }
-    const http = rest[0] === "http";
-    const [operation = ""] = rest;
-    if (!http && (rest.length !== 1 || req.method !== "POST")) {
-      return reply(400, {
-        error: `Call POST $KAENO_EGRESS_URL/${name}/<operation> with a JSON input, or any method on $KAENO_EGRESS_URL/${name}/http/<path>`,
+    const isHttp = call.segments[0] === "http";
+    const operation = isHttp ? "http" : (call.segments[0] ?? "");
+    if (!isHttp && (call.segments.length !== 1 || req.method !== "POST")) {
+      return replyJson(res, 400, {
+        error: `Call POST $KAENO_EGRESS_URL/${call.boundary}/<operation> with a JSON input, or any method on $KAENO_EGRESS_URL/${call.boundary}/http/<path>`,
       });
     }
     try {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of req) {
-        size += Buffer.byteLength(chunk);
-        if (size > MAX_BOUNDARY_BODY) {
-          return reply(413, { error: "Request body too large" });
-        }
-        chunks.push(Buffer.from(chunk));
+      const body = await readBoundedBody(req);
+      if (!body) {
+        return replyJson(res, 413, { error: "Request body too large" });
       }
-      const body = Buffer.concat(chunks);
-      const path = `/${rest.slice(1).join("/")}${query}`;
-      const action: Action = http
+      const path = `/${call.segments.slice(1).join("/")}${call.query}`;
+      const action: Action = isHttp
         ? {
-            operation: "http",
+            operation,
             input: {
               method: req.method ?? "GET",
               path,
-              headers: requestHeaders(req.headers),
+              headers: copyRequestHeaders(req.headers),
               ...(body.length ? { body: new Uint8Array(body) } : {}),
             },
           }
@@ -247,42 +238,26 @@ export class EgressGateway {
             operation,
             input: body.length ? JSON.parse(body.toString("utf8")) : {},
           };
-      const crossing = await boundaries.cross(name, action);
+      const result = await boundaries.performAction(call.boundary, action);
       this.log(
-        `${sandbox} ${name} ${http ? `${req.method} ${path}` : operation} -> ${crossing.status}`,
+        `${call.sandbox} ${call.boundary} ${isHttp ? `${req.method} ${path}` : operation} -> ${result.verdict}`,
       );
-      if (crossing.status !== "done") {
-        return reply(403, {
-          verdict: crossing.status === "denied" ? "deny" : "escalate",
-          reason: crossing.reason,
-        });
+      if (result.verdict !== "allow") {
+        return replyJson(res, 403, result);
       }
-      if (!http) {
-        return reply(200, crossing.output ?? null);
+      if (isHttp) {
+        return writeHttpOutput(res, result.output);
       }
-      const output = httpOutputSchema.parse(crossing.output);
-      const headers: OutgoingHttpHeaders = {};
-      for (const [header, value] of Object.entries(output.headers)) {
-        if (!HOP_BY_HOP.has(header) && header !== "content-length") {
-          headers[header] = value;
-        }
-      }
-      res.writeHead(output.status, headers);
-      res.end(Buffer.from(output.body));
+      replyJson(res, 200, result.output ?? null);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.log(`${sandbox} ${name} ${operation} failed: ${message}`);
-      if (error instanceof UnknownBoundary) {
-        return reply(404, { error: message });
-      }
-      if (
-        error instanceof BoundaryViolation ||
-        error instanceof z.ZodError ||
-        error instanceof SyntaxError
-      ) {
-        return reply(400, { error: message });
-      }
-      reply(502, { error: `Boundary ${name} failed` });
+      this.log(
+        `${call.sandbox} ${call.boundary} ${operation} failed: ${message}`,
+      );
+      const status = statusForBoundaryError(error);
+      replyJson(res, status, {
+        error: status === 502 ? `Boundary ${call.boundary} failed` : message,
+      });
     }
   }
 
@@ -351,11 +326,52 @@ function targetOf(
   return inside ? target : undefined;
 }
 
-function secretsOf(endpoint: Endpoint): Buffer[] {
-  return secretValues(Object.values(endpoint.headers));
+function replyJson(res: ServerResponse, status: number, value: unknown): void {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(value));
 }
 
-function requestHeaders(headers: IncomingHttpHeaders): Record<string, string> {
+async function readBoundedBody(
+  req: IncomingMessage,
+): Promise<Buffer | undefined> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += Buffer.byteLength(chunk);
+    if (size > MAX_BOUNDARY_BODY) {
+      return undefined;
+    }
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+function writeHttpOutput(res: ServerResponse, value: unknown): void {
+  const output = httpOutputSchema.parse(value);
+  const headers: OutgoingHttpHeaders = {};
+  for (const [header, headerValue] of Object.entries(output.headers)) {
+    if (!HOP_BY_HOP.has(header) && header !== "content-length") {
+      headers[header] = headerValue;
+    }
+  }
+  res.writeHead(output.status, headers);
+  res.end(Buffer.from(output.body));
+}
+
+function statusForBoundaryError(error: unknown): number {
+  if (error instanceof UnknownBoundary) {
+    return 404;
+  }
+  const isBadRequest =
+    error instanceof BoundaryViolation ||
+    error instanceof z.ZodError ||
+    error instanceof SyntaxError;
+  return isBadRequest ? 400 : 502;
+}
+
+function copyRequestHeaders(
+  headers: IncomingHttpHeaders,
+): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [header, value] of Object.entries(headers)) {
     if (
@@ -383,8 +399,8 @@ function responseHeaders(
       continue;
     }
     result[header] = Array.isArray(value)
-      ? value.map((each) => redact(Buffer.from(each), secrets).toString())
-      : redact(Buffer.from(value), secrets).toString();
+      ? value.map((each) => redactBytes(Buffer.from(each), secrets).toString())
+      : redactBytes(Buffer.from(value), secrets).toString();
   }
   return result;
 }
@@ -405,14 +421,14 @@ class Redactor extends Transform {
     _encoding: BufferEncoding,
     done: TransformCallback,
   ): void {
-    const data = redact(Buffer.concat([this.carry, chunk]), this.secrets);
+    const data = redactBytes(Buffer.concat([this.carry, chunk]), this.secrets);
     const cut = Math.max(0, data.length - this.keep);
     this.carry = data.subarray(cut);
     done(null, data.subarray(0, cut));
   }
 
   override _flush(done: TransformCallback): void {
-    done(null, redact(this.carry, this.secrets));
+    done(null, redactBytes(this.carry, this.secrets));
   }
 }
 

@@ -3,9 +3,9 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Identities } from "./boundary.ts";
 import { identitiesSchema } from "./protocol.ts";
-import type { BoundarySources } from "./runtime.ts";
+import type { BoundaryStorage } from "./runtime.ts";
 
-export const boundaryNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
+const nameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 const sourceSchema = z
   .string()
   .min(1)
@@ -18,21 +18,28 @@ const secretInputSchema = z
       .max(64 * 1024),
   })
   .strict();
-
-export interface BoundaryView {
-  readonly name: string;
-  readonly hash: string;
-  readonly updatedAt: number;
-}
-
-const boundaryRow = z.object({
+const boundaryRowSchema = z.object({
   name: z.string(),
   source: z.string(),
   hash: z.string(),
   updated_at: z.number(),
 });
+const identityRowSchema = z.object({
+  identity: z.string(),
+  role: z.enum(["owner", "trusted"]),
+});
 
-export class BoundaryStore implements BoundarySources {
+export interface BoundarySummary {
+  readonly name: string;
+  readonly hash: string;
+  readonly updatedAt: number;
+}
+
+function hashSource(source: string): string {
+  return createHash("sha256").update(source).digest("hex");
+}
+
+export class BoundaryStore implements BoundaryStorage {
   private readonly database: DatabaseSync;
   constructor(database: DatabaseSync) {
     this.database = database;
@@ -52,23 +59,23 @@ export class BoundaryStore implements BoundarySources {
     ) STRICT`);
   }
 
-  boundaries(): BoundaryView[] {
+  listBoundaries(): BoundarySummary[] {
     return this.database
       .prepare(
         "SELECT name, source, hash, updated_at FROM boundaries ORDER BY name",
       )
       .all()
       .map((row) => {
-        const parsed = boundaryRow.parse(row);
+        const boundary = boundaryRowSchema.parse(row);
         return {
-          name: parsed.name,
-          hash: parsed.hash,
-          updatedAt: parsed.updated_at,
+          name: boundary.name,
+          hash: boundary.hash,
+          updatedAt: boundary.updated_at,
         };
       });
   }
 
-  boundary(name: string): { hash: string; source: string } | undefined {
+  readBoundary(name: string): { hash: string; source: string } | undefined {
     const row = this.database
       .prepare(
         "SELECT name, source, hash, updated_at FROM boundaries WHERE name = ?",
@@ -77,16 +84,18 @@ export class BoundaryStore implements BoundarySources {
     if (!row) {
       return undefined;
     }
-    const parsed = boundaryRow.parse(row);
-    return { hash: parsed.hash, source: parsed.source };
+    const boundary = boundaryRowSchema.parse(row);
+    return { hash: boundary.hash, source: boundary.source };
   }
 
-  putBoundary(name: string, source: unknown, now = Date.now()): BoundaryView {
-    const view = {
-      name: boundaryNameSchema.parse(name),
-      hash: createHash("sha256")
-        .update(sourceSchema.parse(source))
-        .digest("hex"),
+  putBoundary(
+    name: string,
+    source: unknown,
+    now = Date.now(),
+  ): BoundarySummary {
+    const summary = {
+      name: nameSchema.parse(name),
+      hash: hashSource(sourceSchema.parse(source)),
       updatedAt: now,
     };
     this.database
@@ -94,8 +103,13 @@ export class BoundaryStore implements BoundarySources {
         `INSERT INTO boundaries (name, source, hash, updated_at) VALUES (?, ?, ?, ?)
          ON CONFLICT(name) DO UPDATE SET source = excluded.source, hash = excluded.hash, updated_at = excluded.updated_at`,
       )
-      .run(view.name, sourceSchema.parse(source), view.hash, view.updatedAt);
-    return view;
+      .run(
+        summary.name,
+        sourceSchema.parse(source),
+        summary.hash,
+        summary.updatedAt,
+      );
+    return summary;
   }
 
   removeBoundary(name: string): boolean {
@@ -105,14 +119,14 @@ export class BoundaryStore implements BoundarySources {
     );
   }
 
-  secrets(): string[] {
+  listSecretNames(): string[] {
     return this.database
       .prepare("SELECT name FROM boundary_secrets ORDER BY name")
       .all()
       .map((row) => z.object({ name: z.string() }).parse(row).name);
   }
 
-  secret(name: string): string | undefined {
+  readSecret(name: string): string | undefined {
     const row = this.database
       .prepare("SELECT value FROM boundary_secrets WHERE name = ?")
       .get(name);
@@ -120,12 +134,12 @@ export class BoundaryStore implements BoundarySources {
   }
 
   putSecret(name: string, input: unknown): { name: string } {
-    const secret = boundaryNameSchema.parse(name);
-    this.rotate(secret, secretInputSchema.parse(input).value);
-    return { name: secret };
+    const secretName = nameSchema.parse(name);
+    this.writeSecret(secretName, secretInputSchema.parse(input).value);
+    return { name: secretName };
   }
 
-  rotate(name: string, value: string): void {
+  writeSecret(name: string, value: string): void {
     this.database
       .prepare(
         `INSERT INTO boundary_secrets (name, value) VALUES (?, ?)
@@ -142,15 +156,11 @@ export class BoundaryStore implements BoundarySources {
     );
   }
 
-  identities(): Identities {
+  readIdentities(): Identities {
     const rows = this.database
       .prepare("SELECT identity, role FROM owner_identities ORDER BY identity")
       .all()
-      .map((row) =>
-        z
-          .object({ identity: z.string(), role: z.enum(["owner", "trusted"]) })
-          .parse(row),
-      );
+      .map((row) => identityRowSchema.parse(row));
     return identitiesSchema.parse({
       owner: rows
         .filter((row) => row.role === "owner")
@@ -163,11 +173,11 @@ export class BoundaryStore implements BoundarySources {
 
   putIdentities(input: unknown): Identities {
     const identities = identitiesSchema.parse(input);
-    const overlap = identities.owner.filter((identity) =>
+    const inBothRoles = identities.owner.filter((identity) =>
       identities.trusted.includes(identity),
     );
-    if (overlap.length) {
-      throw new Error(`${overlap.join(", ")} cannot be owner and trusted`);
+    if (inBothRoles.length) {
+      throw new Error(`${inBothRoles.join(", ")} cannot be owner and trusted`);
     }
     this.database.exec("BEGIN");
     try {
@@ -186,6 +196,6 @@ export class BoundaryStore implements BoundarySources {
       this.database.exec("ROLLBACK");
       throw error;
     }
-    return this.identities();
+    return this.readIdentities();
   }
 }

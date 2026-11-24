@@ -3,42 +3,56 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import {
   BoundaryViolation,
-  contextFor,
-  cross,
+  performAction,
+  readDelivery,
   type Boundary,
-  type Host,
+  type BoundaryHost,
+  type Identities,
 } from "./boundary.ts";
 import { boundaryKit, type BoundaryFactory } from "./kit.ts";
 import {
   declarationSchema,
+  fetchedResponseSchema,
   hostMessageSchema,
   type ChildMessage,
+  type Declaration,
   type HostMessage,
 } from "./protocol.ts";
 
-const NULL_BODY = new Set([101, 103, 204, 205, 304]);
-
-function send(message: ChildMessage): void {
-  process.send?.(message);
-}
-
-const [file = "", name = ""] = process.argv.slice(2);
-const state = new Map<string, unknown>();
-const pending = new Map<
+const STATUSES_WITHOUT_BODY = new Set([101, 103, 204, 205, 304]);
+const [modulePath = "", boundaryName = ""] = process.argv.slice(2);
+const boundaryState = new Map<string, unknown>();
+const openRequests = new Map<
   number,
   { resolve(value: unknown): void; reject(error: Error): void }
 >();
-const streams = new Map<number, Duplex>();
-let counter = 0;
+const openStreams = new Map<number, Duplex>();
+let lastRequestId = 0;
 
-function call(message: ChildMessage & { id: number }): Promise<unknown> {
+function sendToHost(message: ChildMessage): void {
+  process.send?.(message);
+}
+
+function requestFromHost(
+  message: ChildMessage & { id: number },
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    pending.set(message.id, { resolve, reject });
-    send(message);
+    openRequests.set(message.id, { resolve, reject });
+    sendToHost(message);
   });
 }
 
-async function bodyOf(init?: RequestInit): Promise<Uint8Array | undefined> {
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return String(error);
+  }
+  const resource = "resource" in error ? ` ${String(error.resource)}` : "";
+  return `${error.message}${resource}`;
+}
+
+async function readRequestBody(
+  init?: RequestInit,
+): Promise<Uint8Array | undefined> {
   if (init?.body === undefined || init.body === null) {
     return undefined;
   }
@@ -49,156 +63,155 @@ async function bodyOf(init?: RequestInit): Promise<Uint8Array | undefined> {
   return new Uint8Array(await request.arrayBuffer());
 }
 
-function hostFor(
+async function fetchThroughHost(
+  url: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const body = await readRequestBody(init);
+  const fetched = fetchedResponseSchema.parse(
+    await requestFromHost({
+      type: "fetch",
+      id: ++lastRequestId,
+      url,
+      method: init?.method ?? "GET",
+      headers: [...new Headers(init?.headers).entries()],
+      ...(body ? { body } : {}),
+    }),
+  );
+  const hasBody = !STATUSES_WITHOUT_BODY.has(fetched.status);
+  return new Response(hasBody ? Buffer.from(fetched.body) : null, {
+    status: fetched.status,
+    headers: fetched.headers,
+  });
+}
+
+async function connectThroughHost(upstream: string): Promise<Duplex> {
+  const stream = z
+    .number()
+    .parse(
+      await requestFromHost({ type: "connect", id: ++lastRequestId, upstream }),
+    );
+  const socket = new Duplex({
+    read() {},
+    write(chunk: Buffer, _encoding, done) {
+      sendToHost({ type: "writeStream", stream, chunk: new Uint8Array(chunk) });
+      done();
+    },
+    final(done) {
+      sendToHost({ type: "endStream", stream });
+      done();
+    },
+  });
+  openStreams.set(stream, socket);
+  return socket;
+}
+
+function createHostBridge(
   secrets: Readonly<Record<string, string>>,
-  identities: Host["identities"],
-): Host {
+  identities: Identities,
+): BoundaryHost {
   return {
     identities,
-    secret: (secret) => secrets[secret],
-    rotate(secret, value) {
-      send({ type: "rotate", name: secret, value });
-    },
-    async fetch(url, init) {
-      const body = await bodyOf(init);
-      const reply = z
-        .object({
-          status: z.number(),
-          headers: z.array(z.tuple([z.string(), z.string()])),
-          body: z.instanceof(Uint8Array),
-        })
-        .parse(
-          await call({
-            type: "fetch",
-            id: ++counter,
-            url,
-            init: {
-              method: init?.method ?? "GET",
-              headers: [...new Headers(init?.headers).entries()],
-              ...(body ? { body } : {}),
-            },
-          }),
-        );
-      return new Response(NULL_BODY.has(reply.status) ? null : reply.body, {
-        status: reply.status,
-        headers: reply.headers,
-      });
-    },
-    async connect(upstream) {
-      const stream = z
-        .number()
-        .parse(await call({ type: "connect", id: ++counter, upstream }));
-      const socket = new Duplex({
-        read() {},
-        write(chunk: Buffer, _encoding, done) {
-          send({ type: "write", stream, chunk: new Uint8Array(chunk) });
-          done();
-        },
-        final(done) {
-          send({ type: "end", stream });
-          done();
-        },
-      });
-      streams.set(stream, socket);
-      return socket;
-    },
-    state: () => state,
+    readSecret: (name) => secrets[name],
+    writeSecret: (name, value) =>
+      sendToHost({ type: "rotateSecret", name, value }),
+    fetch: fetchThroughHost,
+    connect: connectThroughHost,
+    getState: () => boundaryState,
   };
 }
 
-async function run(
+const deliverySchema = z.object({
+  headers: z.record(z.string(), z.string()),
+  body: z.instanceof(Uint8Array).transform((body) => Buffer.from(body)),
+});
+const actionSchema = z.object({ operation: z.string(), input: z.unknown() });
+
+function runTask(
   boundary: Boundary,
-  message: Extract<HostMessage, { type: "run" }>,
+  message: Extract<HostMessage, { type: "runTask" }>,
 ): Promise<unknown> {
-  const host = hostFor(message.secrets, message.identities);
-  if (message.kind === "cross") {
-    return cross(
-      boundary,
-      z
-        .object({ operation: z.string(), input: z.unknown() })
-        .parse(message.payload),
-      host,
-    );
-  }
-  if (!boundary.mapper) {
-    throw new BoundaryViolation(`${boundary.name} has no mapper`);
-  }
-  return boundary.mapper(
-    z
-      .object({
-        headers: z.record(z.string(), z.string()),
-        body: z.instanceof(Uint8Array).transform((body) => Buffer.from(body)),
-      })
-      .parse(message.payload),
-    contextFor(boundary, host),
+  const host = createHostBridge(message.secrets, message.identities);
+  return message.task === "performAction"
+    ? performAction(boundary, actionSchema.parse(message.payload), host)
+    : readDelivery(boundary, deliverySchema.parse(message.payload), host);
+}
+
+function reportTaskResult(id: number, task: Promise<unknown>): void {
+  task.then(
+    (value) => sendToHost({ type: "taskFinished", id, ok: true, value }),
+    (error: unknown) =>
+      sendToHost({
+        type: "taskFinished",
+        id,
+        ok: false,
+        value: undefined,
+        error: describeError(error),
+        isViolation:
+          error instanceof BoundaryViolation || error instanceof z.ZodError,
+      }),
   );
 }
 
-function receive(boundary: Boundary, raw: unknown): void {
-  const message = hostMessageSchema.parse(raw);
-  if (message.type === "run") {
-    run(boundary, message).then(
-      (value) => send({ type: "done", id: message.id, ok: true, value }),
-      (error: unknown) =>
-        send({
-          type: "done",
-          id: message.id,
-          ok: false,
-          value: undefined,
-          error: error instanceof Error ? error.message : String(error),
-          violation:
-            error instanceof BoundaryViolation || error instanceof z.ZodError,
-        }),
-    );
-    return;
-  }
-  if (message.type === "reply") {
-    const waiting = pending.get(message.id);
-    pending.delete(message.id);
-    if (message.ok) {
-      waiting?.resolve(message.value);
-    } else {
-      waiting?.reject(new BoundaryViolation(message.error ?? "refused"));
-    }
-    return;
-  }
-  const socket = streams.get(message.stream);
-  if (message.type === "data") {
-    socket?.push(Buffer.from(message.chunk));
-  } else if (message.type === "end") {
-    socket?.push(null);
-    streams.delete(message.stream);
+function settleRequest(
+  message: Extract<HostMessage, { type: "answerRequest" }>,
+): void {
+  const request = openRequests.get(message.id);
+  openRequests.delete(message.id);
+  if (message.ok) {
+    request?.resolve(message.value);
   } else {
-    socket?.destroy(new Error(message.error));
-    streams.delete(message.stream);
+    request?.reject(new BoundaryViolation(message.error ?? "refused"));
   }
 }
 
-try {
+function handleHostMessage(boundary: Boundary, raw: unknown): void {
+  const message = hostMessageSchema.parse(raw);
+  switch (message.type) {
+    case "runTask":
+      return reportTaskResult(message.id, runTask(boundary, message));
+    case "answerRequest":
+      return settleRequest(message);
+    case "streamData":
+      openStreams.get(message.stream)?.push(Buffer.from(message.chunk));
+      return;
+    case "streamEnded":
+      openStreams.get(message.stream)?.push(null);
+      openStreams.delete(message.stream);
+      return;
+    case "streamFailed":
+      openStreams.get(message.stream)?.destroy(new Error(message.error));
+      openStreams.delete(message.stream);
+      return;
+  }
+}
+
+async function loadBoundary(): Promise<Boundary> {
   const module = z
     .object({
       default: z.custom<BoundaryFactory>(
         (value) => typeof value === "function",
       ),
     })
-    .parse(await import(pathToFileURL(file).href));
-  const boundary: Boundary = { ...module.default(boundaryKit), name };
-  const declaration = declarationSchema.parse({
+    .parse(await import(pathToFileURL(modulePath).href));
+  return { ...module.default(boundaryKit), name: boundaryName };
+}
+
+function describeDeclaration(boundary: Boundary): Declaration {
+  return declarationSchema.parse({
     secrets: [...boundary.secrets],
     upstreams: [...boundary.upstreams],
-    functions: (["policy", "broker", "mapper"] as const).filter(
-      (kind) => typeof boundary[kind] === "function",
+    functions: (["decide", "perform", "readDelivery"] as const).filter(
+      (name) => typeof boundary[name] === "function",
     ),
   });
-  process.on("message", (raw) => receive(boundary, raw));
-  send({ type: "ready", declaration });
+}
+
+try {
+  const boundary = await loadBoundary();
+  process.on("message", (raw) => handleHostMessage(boundary, raw));
+  sendToHost({ type: "loaded", declaration: describeDeclaration(boundary) });
 } catch (error) {
-  send({
-    type: "failed",
-    error:
-      error instanceof Error
-        ? `${error.message} ${"resource" in error ? String(error.resource) : ""}`.trim()
-        : String(error),
-  });
+  sendToHost({ type: "loadFailed", error: describeError(error) });
   process.disconnect?.();
 }
