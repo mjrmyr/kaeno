@@ -8,6 +8,12 @@
 
 Initial review: **2026-11-20 UTC**. Citation-search extension: **2026-11-21 UTC**. This is a documented, multi-strand **structured literature review / evidence map**, with targeted full-text reading. It is **not** a completed exhaustive systematic review, independently double-screened review, or meta-analysis. Public metadata services and open texts have coverage limits; subscription-database searches remain explicit follow-up work. The source notes distinguish metadata, abstract and targeted-full-text screening.
 
+## Current follow-up: grounding, not prototype implementation
+
+**2026-11-24 UTC:** the owner-requested five-step follow-up adds closer competing-study rechecks, a named/contrasted contribution statement, operational definitions of the four measured quantities, a minimal matched lighting scenario and an **unrun** feasibility-assessment specification. No prototype has been built, deployed or tested, and doing so is not part of this task. No new references or Zotero records are added in this phase; corpus counts and historical search ledgers remain unchanged. The evidence matrix/reading notes refine five existing entries; Zotero was not edited, so its earlier research notes retain their original intake dates.
+
+Read the [contrasted gap](gap-and-reading-plan.md#contrasted-gap-and-decision--2026-11-24), [new primary/access rechecks](notes/seed-critical-reading.md#closest-source-rechecks--2026-11-24), and [evaluation grounding](evaluation-design.md). The proposed artifact must earn its value by answering the thesis questions with valid observables, not by accumulating features. Three independent AI-assisted adversarial passes and a visible objection/revision record support this work; **formal external peer review and supervisor approval have not occurred**. Human review remains an explicit gate.
+
 ## What to read here
 
 1. **[Literature synthesis](literature-synthesis.md)**: findings, clusters, closest prior work and implications for the approved proposal.

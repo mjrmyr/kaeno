@@ -323,19 +323,23 @@ Paolo Bellavista; Nicola Bicocchi; Mattia Fogli; Carlo Giannelli; Marco Mamei; M
 
 - Cluster: dt-placement; relevance: RQ1,RQ3,RQ4; priority: 1-core.
 - Evidence: **abstract**; supporting/adjacent.
-- Extraction: Three implementation approaches;hundreds-versus-tens-ms entanglement reported in abstract;runtime/platform effects not pure placement;full text needed.
+- Extraction: Abstract: two serverless implementations (cloud-provider and on-premises edge) plus microservices; hundreds-versus-tens-ms entanglement. Nov24 public primary-access follow-up unsuccessful; exact endpoints, physical reference, currency cost and matching remain unknown.
 - Evidence access: https://doi.org/10.1016/j.future.2024.03.052
 - Zotero: `M4FXFDTG` (new).
 
+- Reading/access recheck: 2026-11-24; see [closest-source rechecks](notes/seed-critical-reading.md#closest-source-rechecks--2026-11-24). Evidence-depth category unchanged; original intake/search dates are historical.
+
 ## L033 — A Flexible and Modular Architecture for Edge Digital Twin: Implementation and Evaluation
 
-Marco Picone; Marco Mamei; Franco Zambonelli (Febr). ACM Transactions on Internet of Things. https://doi.org/10.1145/3573206
+Marco Picone; Marco Mamei; Franco Zambonelli (2023). ACM Transactions on Internet of Things. https://doi.org/10.1145/3573206
 
 - Cluster: dt-placement; relevance: RQ1,RQ3,RQ4; priority: 1-core.
 - Evidence: **full-text-targeted**; very close direct home/edge-cloud DT prior.
-- Extraction: Closest seed:EDT modular implementation;local Ditto baseline;Azure observability comparison153ms versus5ms under reported setup;integrated smart-home room3emulated sensors/local-cloud replicas;not independent physical-actuation latency or household TCO.
+- Extraction: Nov24 primary recheck: real Hue/IKEA sensing/actuation response tests in §§4.3/5.4; local EDT/Ditto comparison; Azure153ms versus edge5ms moves consumer location and changes integration; §6.3 room3emulated sensors/local-cloud replicas. Independent optical action/state error and household lifecycle cash cost not established in inspected evaluation.
 - Evidence access: https://dl.acm.org/doi/10.1145/3573206
 - Zotero: `WCQVJF4Q` (existing).
+
+- Reading/access recheck: 2026-11-24; see [closest-source rechecks](notes/seed-critical-reading.md#closest-source-rechecks--2026-11-24). Evidence-depth category unchanged; original intake/search dates are historical.
 
 ## L034 — Edge Centric Secure Data Sharing with Digital Twins in Smart Ecosystems
 
@@ -833,9 +837,11 @@ Tim Markus Häußermann; Joel Lehmann; Alessa Rache; Florian Kolb; Julian Reichw
 - Evidence: **abstract**; supporting/adjacent.
 - Discovery: picone2023 / forward.
 - Extraction: UniTwin comparison with Azure Digital Twins, WLDT and Eclipse Ditto names sensor/actuator feedback, synchronization latency, event response, throughput, availability, scaling and resource-utilization cost.
-- Limitations: Highest-priority full-text follow-up: IEEE access unavailable. Abstract does NOT verify matched placements, independently observed actuation, currency denomination or household TCO.
+- Limitations: Primary methods remain inaccessible after Nov24 correct-document IEEE access recheck (11196751); evidence depth remains abstract. Exact physical endpoints, matched placements, currency denomination, independent reference and household horizon are unknown, not absent.
 - Evidence access: https://api.openalex.org/works/https://doi.org/10.1109/access.2025.3619153
 - Zotero: `IPHFGZXC` (new; round-1 collection `8RP48ITX`).
+
+- Reading/access recheck: 2026-11-24; see [closest-source rechecks](notes/seed-critical-reading.md#closest-source-rechecks--2026-11-24). Evidence-depth category unchanged; original intake/search dates are historical.
 
 ## L081 — An Entanglement-Aware Middleware for Digital Twins
 
@@ -1036,10 +1042,12 @@ Tosin Famakinwa; Ali Hellany; Laura Lepore; Jahedul Anowar; De-Graft Joe Opoku (
 - Cluster: smart-home-dt; relevance: RQ1-endpoints,RQ3,RQ4; priority: 1-core.
 - Evidence: **full-text-targeted**; direct home DT.
 - Discovery: isiyaku2026 / forward.
-- Extraction: Residential LoRaWAN–cloud–Unity DT: 3 sensor nodes, one building, 21 days, 9,997 filtered measurements. First-arrival latency=t_poll−t_device (median31–33s/p95≈60s) is separate from retrieved-record median age≈300s; 600s reporting and 60s polling shape both. Abstract and targeted full text §§2.4,4.3 inspected by delegated reviewer.
+- Extraction: Nov24 independent primary recheck: one building/3nodes/21days/9997filtered measurements; sample10s/transmit600s/poll60s. First device-to-polling arrival overall median33s/p95 61s differs from all-retrieval record-age median~300s; not a demonstrated speedup. Retrieved v1.pdf/latest.pdf byte-identical that day; version/hash and primary locators in seed notes.
 - Limitations: 2026 preprint; cloud-only and explicitly excludes closed-loop actuation, predictive simulation and bidirectional operational control. 24 latency outliers excluded (22 negative timestamp misalignments, 2 extreme positive); clock validity and no confidence intervals limit interpretation. No independent physical-state error or household TCO.
-- Evidence access: https://www.researchsquare.com/article/rs-10715002/latest.pdf
+- Evidence access: https://www.researchsquare.com/article/rs-10715002/v1.pdf
 - Zotero: `TKVA5GWI` (new; round-1 collection `8RP48ITX`).
+
+- Reading/access recheck: 2026-11-24; see [closest-source rechecks](notes/seed-critical-reading.md#closest-source-rechecks--2026-11-24). Evidence-depth category unchanged; original intake/search dates are historical.
 
 ## L098 — A Scalable and User-Friendly Framework Integrating IoT and Digital Twins for Home Energy Management Systems
 
@@ -1052,6 +1060,8 @@ Myrto Stogia; Vasilis Naserentin; Asimina Dimara; Orfeas Eleftheriou; Ioannis Tz
 - Limitations: Upfront/scaling estimates, not lifetime ICT TCO; cost-scenario arithmetic/model granularity is imperfect and not independently audited. No recurring cloud charges, maintenance horizon or tariffs established. Tables4–5 do not give numeric synchronization latency; setup time is not message latency. §5.5 requests larger diverse residential validation.
 - Evidence access: https://mdpi-res.com/d_attachment/applsci/applsci-14-11834/article_deploy/applsci-14-11834.pdf
 - Zotero: `67JF6X46` (new; round-1 collection `8RP48ITX`).
+
+- Reading/access recheck: 2026-11-24; see [closest-source rechecks](notes/seed-critical-reading.md#closest-source-rechecks--2026-11-24). Evidence-depth category unchanged; original intake/search dates are historical.
 
 ## L099 — An Intelligent and Privacy-Preserving Digital Twin Model for Aging-in-Place
 
