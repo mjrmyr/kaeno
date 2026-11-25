@@ -152,21 +152,21 @@ Workers call credentialed services through owner-configured egress endpoints, wi
 Only the owner manages endpoints, through the API:
 
 ```sh
-curl -X PUT localhost:8080/v1/egress/zotero -H "authorization: Bearer $KAENO_TOKEN" -d '{
-  "upstream": "https://api.zotero.org/users/1234567",
-  "headers": { "Zotero-API-Key": "...", "Zotero-API-Version": "3" }
+curl -X PUT localhost:8080/v1/egress/linear -H "authorization: Bearer $KAENO_TOKEN" -d '{
+  "upstream": "https://api.linear.app",
+  "headers": { "Authorization": "..." }
 }'
 ```
 
 `GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`. The host uses them too: the [GitHub channel](docs/github.md#conversation-on-github) posts its replies through the `github` endpoint.
 
-Every sandbox command gets `KAENO_EGRESS_URL` with a token for its worker conversation, on every execution backend. A worker calls `$KAENO_EGRESS_URL/zotero/items/top` and the gateway forwards it to `https://api.zotero.org/users/1234567/items/top` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its conversation. An extension can declare which responses create a thread, such as GitHub's `201` on opening a pull request; the gateway then has that conversation's ticket follow that thread before the sandbox sees the response, so events on it wake the ticket without the worker subscribing. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
+Every sandbox command gets `KAENO_EGRESS_URL` with a token for its worker conversation, on every execution backend. A worker calls `$KAENO_EGRESS_URL/linear/graphql` and the gateway forwards it to `https://api.linear.app/graphql` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its conversation. An extension can declare which responses create a thread, such as GitHub's `201` on opening a pull request; the gateway then has that conversation's ticket follow that thread before the sandbox sees the response, so events on it wake the ticket without the worker subscribing. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
 
 Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows the host pod on 8090. Docker sandboxes reach a host running Kaeno at `host.docker.internal`, so locally set `KAENO_EGRESS_URL=http://host.docker.internal:8090`. Microsandbox sandboxes don't have a route to the host yet.
 
 ## Boundaries
 
-A boundary is code that holds credentials or decides authority, so workers never have to. It declares the secrets and upstreams it uses and up to three functions:
+A boundary is code that holds credentials or decides authority, so workers never have to. It declares a description, the secrets and upstreams it uses, and up to three functions:
 
 - `decide(action, context)` returns `allow`, `deny` or `escalate`, and can look at the whole request, such as a mail's recipients or a pull request's new base.
 - `perform(action, context)` carries out an allowed action: HTTP with a credential, or a protocol such as IMAP over a raw connection.
@@ -176,6 +176,8 @@ A boundary is an ES module whose default export receives helpers (`forwardHttp`,
 
 ```js
 export default ({ forwardHttp, allowMethods }) => ({
+  description:
+    "Reads the owner's Zotero library. GET $KAENO_EGRESS_URL/zotero/http/items/top?q=<text> searches it; ...",
   secrets: ["zotero"],
   upstreams: ["https://api.zotero.org/users/1234567"],
   decide: allowMethods(["GET"]),
@@ -199,7 +201,7 @@ curl -X PUT localhost:8080/v1/identities -H "authorization: Bearer $KAENO_TOKEN"
 
 `GET /v1/boundaries` lists names and content hashes, `GET /v1/secrets` lists names only, and `DELETE` removes either.
 
-Workers call boundaries through the egress gateway: `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for HTTP, and `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for anything else. A refused call answers `403` with `verdict` (`deny` or `escalate`) and a reason. Secret values are replaced with `[redacted]` in outputs.
+The description is how workers learn about a boundary: `curl "$KAENO_EGRESS_URL/"` lists each boundary with it, so it says what the boundary offers and how to call it, the way a skill would. It is part of the code the owner approves. Workers call boundaries through the egress gateway: `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for HTTP, and `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for anything else. A refused call answers `403` with `verdict` (`deny` or `escalate`) and a reason. Secret values are replaced with `[redacted]` in outputs.
 
 Each boundary version runs in its own Node.js process under the permission model, with no network, no file access beyond its own code, no child processes and an empty environment. It reaches the outside world only through the host, which allows only its declared secrets and the origins of its declared upstreams, and stops it if a call takes longer than two minutes. Its in-memory `context.state` lasts as long as that process, and `context.rotateSecret` can replace its own declared secrets, for example an OAuth refresh token. Node.js 24's permission model doesn't restrict network access, which is why Kaeno needs 26.
 
@@ -210,8 +212,6 @@ Skills that depend on Kaeno itself, such as its egress endpoints, live in this r
 `kaeno:egress` is for the router only: it explains egress endpoints to the owner and turns a worker's report of a missing service into the exact `PUT /v1/egress/<name>` request, with the blanks marked. Workers learn how to call endpoints from their prompt.
 
 `kaeno:github` works on repositories as the bot account through the `github` and `github-git` endpoints: plain `git` for clone, fetch and push, and the REST API for pull requests and CI. See [GitHub](docs/github.md).
-
-`kaeno:zotero` reads the owner's Zotero library (search, items, notes, PDF annotations, full text) through an egress endpoint named `zotero`, configured as in the [egress example](#egress-endpoints). Its upstream is the library itself, so the key can only be used there. The ID is the numeric userID shown at <https://www.zotero.org/settings/keys>, or use `/groups/<id>` for a group library. Give the key only the access workers should have; read-only is enough for the skill.
 
 ## Owner-configured MCP tools
 

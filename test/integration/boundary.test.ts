@@ -61,6 +61,7 @@ afterEach(async () => {
 
 function writeLibraryBoundary(): string {
   return `export default ({ forwardHttp, allowMethods }) => ({
+    description: "Reads the library.",
     secrets: ["api"],
     upstreams: ["${upstreamUrl}/library"],
     decide: allowMethods(["GET"]),
@@ -96,6 +97,7 @@ describe("boundary runtime", () => {
       }),
     ).resolves.toEqual({ verdict: "deny", reason: "DELETE is not allowed" });
     await expect(runtime.readDeclaration("library")).resolves.toEqual({
+      description: "Reads the library.",
       secrets: ["api"],
       upstreams: [`${upstreamUrl}/library`],
       functions: ["decide", "perform"],
@@ -106,6 +108,7 @@ describe("boundary runtime", () => {
     store.putBoundary(
       "sneaky",
       `export default () => ({
+        description: "Test boundary.",
         secrets: [],
         upstreams: ["${upstreamUrl}"],
         async perform(action, context) {
@@ -160,6 +163,7 @@ describe("boundary runtime", () => {
     store.putBoundary(
       "line",
       `export default () => ({
+        description: "Test boundary.",
         secrets: [],
         upstreams: ["tcp://127.0.0.1:${port}"],
         async perform(action, context) {
@@ -185,6 +189,7 @@ describe("boundary runtime", () => {
     store.putBoundary(
       "rotating",
       `export default () => ({
+        description: "Test boundary.",
         secrets: ["api"],
         upstreams: [],
         async perform(_action, context) {
@@ -208,7 +213,7 @@ describe("boundary runtime", () => {
     expect(store.readSecret("api")).toBe("rotated-api-key-654321");
     store.putBoundary(
       "rotating",
-      `export default () => ({ secrets: [], upstreams: [], perform: async () => ({ version: 2 }) });`,
+      `export default () => ({ description: "Test boundary.", secrets: [], upstreams: [], perform: async () => ({ version: 2 }) });`,
     );
     await expect(performRotatingAction()).resolves.toEqual({
       verdict: "allow",
@@ -223,6 +228,7 @@ describe("boundary runtime", () => {
     store.putBoundary(
       "chat",
       `export default ({ z }) => ({
+        description: "Test boundary.",
         secrets: [],
         upstreams: [],
         readDelivery(delivery) {
@@ -251,7 +257,7 @@ describe("boundary runtime", () => {
   it("stops boundaries that hang or fail to load", async () => {
     store.putBoundary(
       "stuck",
-      `export default () => ({ secrets: [], upstreams: [], perform: () => new Promise(() => {}) });`,
+      `export default () => ({ description: "Test boundary.", secrets: [], upstreams: [], perform: () => new Promise(() => {}) });`,
     );
     await expect(
       runtime.performAction("stuck", { operation: "x", input: {} }),
@@ -266,9 +272,11 @@ describe("boundary runtime", () => {
 describe("boundaries through the egress gateway", () => {
   it("serves http passthrough and json operations to a sandbox", async () => {
     store.putBoundary("library", writeLibraryBoundary());
+    store.putBoundary("broken", "export default 42;");
     store.putBoundary(
       "calc",
       `export default ({ z }) => ({
+        description: "Adds numbers: POST /sum with { a, b }.",
         secrets: [],
         upstreams: [],
         decide: (action) => action.operation === "sum" ? { verdict: "allow" } : { verdict: "escalate", reason: "only sums" },
@@ -286,6 +294,8 @@ describe("boundaries through the egress gateway", () => {
         log: (line) => gatewayLogs.push(line),
         boundaries: {
           listNames: () => store.listBoundaries().map(({ name }) => name),
+          readDescription: async (name) =>
+            (await runtime.readDeclaration(name)).description,
           performAction: (name, action) => runtime.performAction(name, action),
         },
       },
@@ -301,8 +311,17 @@ describe("boundaries through the egress gateway", () => {
       await expect(
         fetch(`${egressUrl}/`).then((response) => response.json()),
       ).resolves.toEqual([
-        { name: "calc", boundary: true },
-        { name: "library", boundary: true },
+        {
+          name: "broken",
+          boundary: true,
+          error: "Boundary broken failed to load",
+        },
+        {
+          name: "calc",
+          boundary: true,
+          description: "Adds numbers: POST /sum with { a, b }.",
+        },
+        { name: "library", boundary: true, description: "Reads the library." },
       ]);
       const read = await fetch(`${egressUrl}/library/http/items?q=x`);
       expect(read.status).toBe(200);

@@ -161,6 +161,8 @@ const mailInputSchemas = {
 const IMAP = "imaps://imap.example.org:993";
 const mail: Boundary = {
   name: "mail",
+  description:
+    "Reads the owner's mailbox: POST /search with { mailbox, from }, POST /read with { mailbox, uid }.",
   secrets: ["mail"],
   upstreams: [IMAP],
   decide: (action) =>
@@ -206,6 +208,8 @@ const messageSchema = z
   .strict();
 const smtp: Boundary = {
   name: "smtp",
+  description:
+    "Sends mail from the owner's address: POST /send with { to, subject, text }.",
   secrets: ["smtp"],
   upstreams: [SMTP],
   decide(action, context) {
@@ -277,6 +281,7 @@ const tokenResponseSchema = z.object({
 const googleClientSchema = z.object({ id: z.string(), secret: z.string() });
 const google: Boundary = {
   name: "google",
+  description: "Reads the owner's Google APIs over /http/<path>.",
   secrets: ["google-client", "google-refresh"],
   upstreams: ["https://oauth2.googleapis.com", "https://www.googleapis.com"],
   decide: allowMethods(["GET"]),
@@ -339,6 +344,7 @@ const pullCommentSchema = z.object({
 });
 const github: Boundary = {
   name: "github",
+  description: "Works on repositories as the bot account over /http/<path>.",
   secrets: ["github", "github-webhook"],
   upstreams: ["https://api.github.com"],
   decide(action) {
@@ -393,6 +399,7 @@ describe("boundary context", () => {
     });
     const sneaky: Boundary = {
       name: "sneaky",
+      description: "Test boundary.",
       secrets: [],
       upstreams: ["https://api.example.org"],
       perform: async (action, context) =>
