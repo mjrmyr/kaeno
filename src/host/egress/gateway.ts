@@ -33,6 +33,7 @@ const HOP_BY_HOP = new Set([
   "upgrade",
 ]);
 const MAX_BOUNDARY_BODY = 64 * 1024 * 1024;
+const MAX_PROPOSAL_BODY = 256 * 1024;
 const httpOutputSchema = z.object({
   status: z.number().int().min(200).max(599),
   headers: z.record(z.string(), z.string()),
@@ -50,6 +51,12 @@ export interface EgressBoundaries {
   listNames(): string[];
   readDescription(name: string): Promise<string>;
   performAction(name: string, action: Action): Promise<ActionResult>;
+  readSources(name: string): unknown;
+  proposeBoundary(
+    name: string,
+    source: string,
+    proposedBy: string,
+  ): Promise<{ hash: string }>;
 }
 
 interface BoundaryCall {
@@ -128,6 +135,10 @@ export class EgressGateway {
     }
     if (!name) {
       void this.listServices().then((services) => reply(200, services));
+      return;
+    }
+    if (this.boundaries && name === "proposals") {
+      void this.serveProposal(this.boundaries, sandbox, rest, req, res);
       return;
     }
     if (this.boundaries?.listNames().includes(name)) {
@@ -223,6 +234,51 @@ export class EgressGateway {
       const message = error instanceof Error ? error.message : String(error);
       this.log(`boundary ${name} cannot describe itself: ${message}`);
       return { name, boundary: true, error: `Boundary ${name} failed to load` };
+    }
+  }
+
+  private async serveProposal(
+    boundaries: EgressBoundaries,
+    sandbox: string,
+    segments: readonly string[],
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    const [boundary, ...extra] = segments;
+    if (!boundary || extra.length) {
+      return replyJson(res, 400, {
+        error: "Call GET or PUT $KAENO_EGRESS_URL/proposals/<boundary>",
+      });
+    }
+    try {
+      if (req.method === "GET") {
+        return replyJson(res, 200, boundaries.readSources(boundary));
+      }
+      if (req.method !== "PUT") {
+        return replyJson(res, 405, { error: "Use GET or PUT" });
+      }
+      const source = await readBoundedBody(req, MAX_PROPOSAL_BODY);
+      if (!source) {
+        return replyJson(res, 413, { error: "Boundary source too large" });
+      }
+      const proposal = await boundaries.proposeBoundary(
+        boundary,
+        source.toString("utf8"),
+        sandbox,
+      );
+      this.log(`${sandbox} proposed ${boundary} ${proposal.hash}`);
+      replyJson(res, 200, {
+        ...proposal,
+        status:
+          "pending: the owner reviews and approves this hash before it runs",
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`${sandbox} proposal for ${boundary} failed: ${message}`);
+      const status = statusForBoundaryError(error);
+      replyJson(res, status, {
+        error: status === 502 ? `Proposal for ${boundary} failed` : message,
+      });
     }
   }
 
@@ -354,12 +410,13 @@ function replyJson(res: ServerResponse, status: number, value: unknown): void {
 
 async function readBoundedBody(
   req: IncomingMessage,
+  limit = MAX_BOUNDARY_BODY,
 ): Promise<Buffer | undefined> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += Buffer.byteLength(chunk);
-    if (size > MAX_BOUNDARY_BODY) {
+    if (size > limit) {
       return undefined;
     }
     chunks.push(Buffer.from(chunk));
@@ -454,4 +511,4 @@ class Redactor extends Transform {
 }
 
 export const EGRESS_PROMPT =
-  'Owner-configured egress endpoints and boundaries call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them. For an endpoint (name, upstream and the header names the host adds), call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. A boundary (`"boundary": true`) runs owner-approved code that holds the credentials, and its `description` says what it offers and how to call it: call `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for its HTTP API, or `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for its other operations. A `403` carries `verdict` `deny` or `escalate` and a reason: report it rather than working around it. You cannot add or change endpoints or boundaries and never ask for credentials; when a task needs a new one, report which service it is, the narrowest upstream URL, which header carries the credential and in what format, and the least access the task needs.';
+  'Owner-configured egress endpoints and boundaries call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them. For an endpoint (name, upstream and the header names the host adds), call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. A boundary (`"boundary": true`) runs owner-approved code that holds the credentials, and its `description` says what it offers and how to call it: call `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for its HTTP API, or `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for its other operations. A `403` carries `verdict` `deny` or `escalate` and a reason: report it rather than working around it. You can propose a boundary with `PUT $KAENO_EGRESS_URL/proposals/<name>` (the `kaeno:boundaries` skill explains how to write one), and `GET` it to read the approved and proposed source; it runs only once the owner approves it. You cannot add or change endpoints and never ask for credentials; when a task needs a new one, report which service it is, the narrowest upstream URL, which header carries the credential and in what format, and the least access the task needs.';

@@ -27,7 +27,11 @@ import {
   followForCaller,
 } from "./egress/index.ts";
 import { WebhookSecretStore } from "./webhooks/index.ts";
-import { BoundaryRuntime, BoundaryStore } from "./boundary/index.ts";
+import {
+  BoundaryProposals,
+  BoundaryRuntime,
+  BoundaryStore,
+} from "./boundary/index.ts";
 import { parseModelRef } from "./composition/index.ts";
 import { ApiServer } from "../channels/api/index.ts";
 import { loadTelegram } from "../channels/telegram/index.ts";
@@ -71,6 +75,7 @@ const boundaryStore = new BoundaryStore(data.kaeno);
 const boundaries = await BoundaryRuntime.open(boundaryStore, {
   log: (line) => console.log(`boundary: ${line}`),
 });
+const proposals = new BoundaryProposals(boundaryStore, boundaries);
 const github = await loadGitHub(
   process.env.KAENO_GITHUB_CONFIG,
   endpoints,
@@ -147,6 +152,9 @@ const egress = process.env.KAENO_EGRESS_URL
               (await boundaries.readDeclaration(name)).description,
             performAction: (name, action) =>
               boundaries.performAction(name, action),
+            readSources: (name) => proposals.readSources(name),
+            proposeBoundary: (name, source, proposedBy) =>
+              proposals.proposeBoundary(name, source, proposedBy),
           },
           created: github.created,
           follow: (caller, thread) => followForCaller(core, caller, thread),
@@ -314,6 +322,7 @@ try {
       egress: endpoints,
       webhooks: webhookSecrets,
       boundaries: boundaryStore,
+      proposals,
     }).server,
     port,
   );

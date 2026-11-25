@@ -171,6 +171,48 @@ export class BoundaryRuntime {
     return admitEvents(redacted, this.storage.readIdentities());
   }
 
+  async inspectSource(
+    name: string,
+    source: { hash: string; source: string },
+  ): Promise<Declaration> {
+    const child = this.forkRunner(name, source);
+    const inspected = Promise.withResolvers<Declaration>();
+    const timer = setTimeout(
+      () =>
+        inspected.reject(
+          new BoundaryViolation(`${name} took too long to load`),
+        ),
+      this.timeoutMs,
+    );
+    child.once("message", (raw) => {
+      const message = childMessageSchema.safeParse(raw);
+      if (message.data?.type === "loaded") {
+        inspected.resolve(message.data.declaration);
+      } else if (message.data?.type === "loadFailed") {
+        inspected.reject(
+          new BoundaryViolation(
+            `${name} failed to load: ${message.data.error}`,
+          ),
+        );
+      } else {
+        inspected.reject(
+          new BoundaryViolation(
+            `${name} asked for access while being inspected`,
+          ),
+        );
+      }
+    });
+    child.once("exit", () =>
+      inspected.reject(new BoundaryViolation(`${name} exited while loading`)),
+    );
+    try {
+      return await inspected.promise;
+    } finally {
+      clearTimeout(timer);
+      child.kill();
+    }
+  }
+
   async close(): Promise<void> {
     for (const name of [...this.instances.keys()]) {
       this.stopInstance(name);
@@ -194,25 +236,28 @@ export class BoundaryRuntime {
     return instance;
   }
 
+  private forkRunner(
+    name: string,
+    source: { hash: string; source: string },
+  ): ChildProcess {
+    const modulePath = join(this.sourceDirectory, `${source.hash}.mjs`);
+    writeFileSync(modulePath, source.source);
+    return fork(join(RUNNER_DIRECTORY, "runner.ts"), [modulePath, name], {
+      execArgv: [
+        "--permission",
+        ...this.readablePaths.map((path) => `--allow-fs-read=${path}`),
+      ],
+      serialization: "advanced",
+      env: {},
+      stdio: ["ignore", "inherit", "inherit", "ipc"],
+    });
+  }
+
   private startInstance(
     name: string,
     source: { hash: string; source: string },
   ): BoundaryInstance {
-    const modulePath = join(this.sourceDirectory, `${source.hash}.mjs`);
-    writeFileSync(modulePath, source.source);
-    const child = fork(
-      join(RUNNER_DIRECTORY, "runner.ts"),
-      [modulePath, name],
-      {
-        execArgv: [
-          "--permission",
-          ...this.readablePaths.map((path) => `--allow-fs-read=${path}`),
-        ],
-        serialization: "advanced",
-        env: {},
-        stdio: ["ignore", "inherit", "inherit", "ipc"],
-      },
-    );
+    const child = this.forkRunner(name, source);
     const loading = Promise.withResolvers<Declaration>();
     loading.promise.catch(() => {});
     const instance: BoundaryInstance = {
@@ -293,6 +338,11 @@ export class BoundaryRuntime {
       return;
     }
     const message = parsed.data;
+    if (message.type === "loaded" && instance.declaration) {
+      this.log(`${instance.name}: declared itself twice, stopping`);
+      this.stopInstance(instance.name);
+      return;
+    }
     if (message.type === "loaded") {
       instance.declaration = message.declaration;
       loading.resolve(message.declaration);

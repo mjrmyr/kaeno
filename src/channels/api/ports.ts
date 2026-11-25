@@ -132,3 +132,13 @@ export interface BoundaryAccess {
     trusted: readonly string[];
   };
 }
+
+export interface ProposalAccess {
+  listProposals(): unknown[];
+  reviewProposal(name: string): Promise<unknown>;
+  approveProposal(
+    name: string,
+    input: unknown,
+  ): { name: string; hash: string; updatedAt: number };
+  rejectProposal(name: string): boolean;
+}

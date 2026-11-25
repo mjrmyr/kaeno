@@ -7,6 +7,7 @@ import type {
   BoundaryAccess,
   EgressAccess,
   MemoryAccess,
+  ProposalAccess,
   RoutineAccess,
   WebhookSecretAccess,
 } from "./ports.ts";
@@ -45,9 +46,11 @@ export class ApiServer {
       egress?: EgressAccess;
       webhooks?: WebhookSecretAccess;
       boundaries?: BoundaryAccess;
+      proposals?: ProposalAccess;
     } = {},
   ) {
-    const { memory, routines, egress, webhooks, boundaries } = features;
+    const { memory, routines, egress, webhooks, boundaries, proposals } =
+      features;
     const expected = digest(`Bearer ${token}`);
     this.server = createServer(async (req, res) => {
       function json(status: number, value: unknown) {
@@ -229,6 +232,38 @@ export class ApiServer {
                 removed: boundaries.removeSecret(resource[2]),
               });
             }
+            return json(404, { error: "Not found" });
+          }
+        }
+
+        if (proposals) {
+          if (req.method === "GET" && url.pathname === "/v1/proposals") {
+            return json(200, proposals.listProposals());
+          }
+          const proposal =
+            /^\/v1\/proposals\/([a-z0-9][a-z0-9-]{0,62})(\/approve)?$/.exec(
+              url.pathname,
+            );
+          const name = proposal?.[1];
+          if (name && proposal[2] && req.method === "POST") {
+            return json(
+              200,
+              proposals.approveProposal(name, await readJson(req)),
+            );
+          }
+          if (name && !proposal[2] && req.method === "GET") {
+            const review = await proposals.reviewProposal(name);
+            return review
+              ? json(200, review)
+              : json(404, { error: `No proposal for ${name}` });
+          }
+          if (name && !proposal[2] && req.method === "DELETE") {
+            return json(200, {
+              name,
+              rejected: proposals.rejectProposal(name),
+            });
+          }
+          if (name) {
             return json(404, { error: "Not found" });
           }
         }

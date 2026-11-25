@@ -201,6 +201,15 @@ curl -X PUT localhost:8080/v1/identities -H "authorization: Bearer $KAENO_TOKEN"
 
 `GET /v1/boundaries` lists names and content hashes, `GET /v1/secrets` lists names only, and `DELETE` removes either.
 
+Kaeno can write boundaries too, but only the owner can make one run. A worker proposes a version with `PUT $KAENO_EGRESS_URL/proposals/<name>`. The host loads it in isolation (and refuses it if it doesn't load or asks for any access while loading), stores it as pending under its hash, and keeps running the approved version. `GET $KAENO_EGRESS_URL/proposals/<name>` shows a worker the approved and pending source, so it can change an existing boundary. The owner reviews and decides through the API:
+
+```sh
+curl localhost:8080/v1/proposals/zotero -H "authorization: Bearer $KAENO_TOKEN"
+curl -X POST localhost:8080/v1/proposals/zotero/approve -H "authorization: Bearer $KAENO_TOKEN" -d '{"hash":"..."}'
+```
+
+The review lists what changes against the approved version (secrets, upstreams and functions added or removed, and whether the description changed), the declared secrets the owner hasn't set yet, and a unified diff of the code. Approval names the hash, so it fails if the proposal was replaced after the review. `GET /v1/proposals` lists pending proposals and `DELETE /v1/proposals/:name` rejects one. A boundary only ever runs with the declaration it reported when it loaded, the one the review showed; code that reports a second one is stopped.
+
 The description is how workers learn about a boundary: `curl "$KAENO_EGRESS_URL/"` lists each boundary with it, so it says what the boundary offers and how to call it, the way a skill would. It is part of the code the owner approves. Workers call boundaries through the egress gateway: `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for HTTP, and `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for anything else. A refused call answers `403` with `verdict` (`deny` or `escalate`) and a reason. Secret values are replaced with `[redacted]` in outputs.
 
 Each boundary version runs in its own Node.js process under the permission model, with no network, no file access beyond its own code, no child processes and an empty environment. It reaches the outside world only through the host, which allows only its declared secrets and the origins of its declared upstreams, and stops it if a call takes longer than two minutes. Its in-memory `context.state` lasts as long as that process, and `context.rotateSecret` can replace its own declared secrets, for example an OAuth refresh token. Node.js 24's permission model doesn't restrict network access, which is why Kaeno needs 26.
@@ -210,6 +219,8 @@ Each boundary version runs in its own Node.js process under the permission model
 Skills that depend on Kaeno itself, such as its egress endpoints, live in this repository's `skills/` directory and ship in the image, so they always match the running code. Kaeno always loads them as the `kaeno` skill source; no configuration is needed, and `skills` selectors in the owner configuration apply to them like any other source. General skills belong in shared skill repositories instead.
 
 `kaeno:egress` is for the router only: it explains egress endpoints to the owner and turns a worker's report of a missing service into the exact `PUT /v1/egress/<name>` request, with the blanks marked. Workers learn how to call endpoints from their prompt.
+
+`kaeno:boundaries` teaches workers to write a boundary, propose it, and tell the owner which secrets it needs. `kaeno:egress` also walks the owner through reviewing and approving a proposal.
 
 `kaeno:github` works on repositories as the bot account through the `github` and `github-git` endpoints: plain `git` for clone, fetch and push, and the REST API for pull requests and CI. See [GitHub](docs/github.md).
 

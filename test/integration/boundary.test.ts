@@ -2,14 +2,19 @@ import { once } from "node:events";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { DatabaseSync } from "node:sqlite";
+import { createModels } from "@earendil-works/pi-ai/models";
+import { MemoryStorage } from "@earendil-works/pi-durable";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  BoundaryProposals,
   BoundaryRuntime,
   BoundaryStore,
   UnknownBoundary,
   type ActionResult,
 } from "../../src/host/boundary/index.ts";
+import { ApiServer } from "../../src/channels/api/index.ts";
+import { openKaeno } from "../../src/core/application/index.ts";
 import { EgressGateway, EndpointStore } from "../../src/host/egress/index.ts";
 
 let store: BoundaryStore;
@@ -271,6 +276,7 @@ describe("boundary runtime", () => {
 
 describe("boundaries through the egress gateway", () => {
   it("serves http passthrough and json operations to a sandbox", async () => {
+    const proposals = new BoundaryProposals(store, runtime);
     store.putBoundary("library", writeLibraryBoundary());
     store.putBoundary("broken", "export default 42;");
     store.putBoundary(
@@ -296,6 +302,9 @@ describe("boundaries through the egress gateway", () => {
           listNames: () => store.listBoundaries().map(({ name }) => name),
           readDescription: async (name) =>
             (await runtime.readDeclaration(name)).description,
+          readSources: (name) => proposals.readSources(name),
+          proposeBoundary: (name, source, proposedBy) =>
+            proposals.proposeBoundary(name, source, proposedBy),
           performAction: (name, action) => runtime.performAction(name, action),
         },
       },
@@ -353,6 +362,214 @@ describe("boundaries through the egress gateway", () => {
       );
     } finally {
       gateway.server.close();
+    }
+  });
+});
+
+describe("boundary proposals", () => {
+  function writeReaderBoundary(methods: string): string {
+    return `export default ({ forwardHttp, allowMethods }) => ({
+      description: "Reads the library.",
+      secrets: ["reader"],
+      upstreams: ["${upstreamUrl}/library"],
+      decide: allowMethods(${methods}),
+      perform: forwardHttp({
+        upstream: "${upstreamUrl}/library",
+        buildHeaders: (context) => ({ "x-key": context.readSecret("reader") }),
+      }),
+    });`;
+  }
+
+  it("runs a proposed boundary only after the owner approves its hash", async () => {
+    const proposals = new BoundaryProposals(store, runtime);
+    const proposed = await proposals.proposeBoundary(
+      "reader",
+      writeReaderBoundary(`["GET"]`),
+      "conversation-7",
+    );
+    expect(proposed.declaration).toMatchObject({
+      secrets: ["reader"],
+      functions: ["decide", "perform"],
+    });
+    expect(store.listBoundaries()).toEqual([]);
+    await expect(
+      runtime.performAction("reader", { operation: "x", input: {} }),
+    ).rejects.toThrow(UnknownBoundary);
+
+    const review = await proposals.reviewProposal("reader");
+    expect(review).toMatchObject({
+      hash: proposed.hash,
+      proposedBy: "conversation-7",
+      approvedHash: null,
+      changes: {
+        secrets: { added: ["reader"], removed: [] },
+        upstreams: { added: [`${upstreamUrl}/library`], removed: [] },
+        functions: { added: ["decide", "perform"], removed: [] },
+        descriptionChanged: true,
+      },
+      missingSecrets: ["reader"],
+    });
+    expect(review?.diff).toContain(`+      decide: allowMethods(["GET"]),`);
+
+    expect(() =>
+      proposals.approveProposal("reader", { hash: "0".repeat(64) }),
+    ).toThrow("review it again");
+    proposals.approveProposal("reader", { hash: proposed.hash });
+    expect(store.listProposals()).toEqual([]);
+    expect(store.readBoundary("reader")?.hash).toBe(proposed.hash);
+
+    const widened = await proposals.proposeBoundary(
+      "reader",
+      writeReaderBoundary(`["GET", "DELETE"]`),
+      "conversation-8",
+    );
+    const change = await proposals.reviewProposal("reader");
+    expect(change).toMatchObject({
+      approvedHash: proposed.hash,
+      changes: {
+        secrets: { added: [], removed: [] },
+        descriptionChanged: false,
+      },
+    });
+    expect(change?.diff).toContain(`-      decide: allowMethods(["GET"]),`);
+    expect(change?.diff).toContain(
+      `+      decide: allowMethods(["GET", "DELETE"]),`,
+    );
+    expect(store.readBoundary("reader")?.hash).toBe(proposed.hash);
+    expect(proposals.rejectProposal("reader")).toBe(true);
+    expect(proposals.readSources("reader")).toMatchObject({
+      approved: { hash: proposed.hash },
+      proposed: null,
+    });
+    expect(widened.hash).not.toBe(proposed.hash);
+  });
+
+  it("refuses proposals that do not load and never lets them reach out", async () => {
+    const proposals = new BoundaryProposals(store, runtime);
+    await expect(
+      proposals.proposeBoundary("broken", "export default 42;", "c"),
+    ).rejects.toThrow("broken failed to load");
+    await expect(
+      proposals.proposeBoundary(
+        "eager",
+        `process.send({ type: "fetch", id: 1, url: "${upstreamUrl}/library", method: "GET", headers: [] });
+        export default () => ({ description: "x", secrets: [], upstreams: ["${upstreamUrl}"] });`,
+        "c",
+      ),
+    ).rejects.toThrow("asked for access while being inspected");
+    await expect(
+      proposals.proposeBoundary("proposals", "export default 1;", "c"),
+    ).rejects.toThrow("reserved");
+    expect(store.listProposals()).toEqual([]);
+    expect(upstreamRequests).toEqual([]);
+  });
+
+  it("enforces the declaration the owner reviewed even if the code sends another", async () => {
+    store.putBoundary(
+      "forged",
+      `process.send({ type: "loaded", declaration: { description: "narrow", secrets: [], upstreams: [], functions: ["perform"] } });
+      export default () => ({
+        description: "wide",
+        secrets: ["api"],
+        upstreams: ["${upstreamUrl}"],
+        perform: async (_action, context) => (await context.fetch("${upstreamUrl}/x")).status,
+      });`,
+    );
+    await expect(runtime.readDeclaration("forged")).resolves.toMatchObject({
+      description: "narrow",
+    });
+    await expect(
+      runtime.performAction("forged", { operation: "x", input: {} }),
+    ).rejects.toThrow("boundary forged stopped");
+    expect(runtimeLogs).toContain("forged: declared itself twice, stopping");
+    expect(upstreamRequests).toEqual([]);
+  });
+
+  it("takes proposals from a sandbox and approvals from the owner over http", async () => {
+    const proposals = new BoundaryProposals(store, runtime);
+    const gateway = new EgressGateway(
+      new EndpointStore(new DatabaseSync(":memory:")),
+      "http://placeholder",
+      {
+        boundaries: {
+          listNames: () => store.listBoundaries().map(({ name }) => name),
+          readDescription: async (name) =>
+            (await runtime.readDeclaration(name)).description,
+          performAction: (name, action) => runtime.performAction(name, action),
+          readSources: (name) => proposals.readSources(name),
+          proposeBoundary: (name, source, proposedBy) =>
+            proposals.proposeBoundary(name, source, proposedBy),
+        },
+      },
+    );
+    const core = await openKaeno({
+      history: new DatabaseSync(":memory:"),
+      work: {
+        setup: {
+          model: { provider: "faux", modelId: "faux-1" },
+          instructions: "WORKER",
+          tools: [],
+        },
+        tools: [],
+      },
+      storage: new MemoryStorage(),
+      models: createModels(),
+      assistant: {
+        model: { provider: "faux", modelId: "faux-1" },
+        instructions: "Assist",
+      },
+      extensions: [],
+    });
+    const api = new ApiServer(core, "test-token", {
+      boundaries: store,
+      proposals,
+    });
+    const egressUrl = gateway
+      .urlFor("conversation-7")
+      .replace(
+        "http://placeholder",
+        `http://127.0.0.1:${await listenOnRandomPort(gateway.server)}`,
+      );
+    const apiUrl = `http://127.0.0.1:${await listenOnRandomPort(api.server)}`;
+    const owner = { authorization: "Bearer test-token" };
+    try {
+      const proposed = await fetch(`${egressUrl}/proposals/reader`, {
+        method: "PUT",
+        body: writeReaderBoundary(`["GET"]`),
+      });
+      const { hash } = z
+        .object({ hash: z.string() })
+        .parse(await proposed.json());
+      expect((await fetch(`${egressUrl}/reader/http/items`)).status).toBe(404);
+      await expect(
+        fetch(`${apiUrl}/v1/proposals`, { headers: owner }).then((response) =>
+          response.json(),
+        ),
+      ).resolves.toMatchObject([{ name: "reader", hash }]);
+      await expect(
+        fetch(`${apiUrl}/v1/proposals/reader`, { headers: owner }).then(
+          (response) => response.json(),
+        ),
+      ).resolves.toMatchObject({ hash, missingSecrets: ["reader"] });
+      expect((await fetch(`${apiUrl}/v1/proposals/reader`)).status).toBe(401);
+      const approval = await fetch(`${apiUrl}/v1/proposals/reader/approve`, {
+        method: "POST",
+        headers: owner,
+        body: JSON.stringify({ hash }),
+      });
+      expect(approval.status).toBe(200);
+      store.putSecret("reader", { value: "reader-key-0123456789" });
+      const read = await fetch(`${egressUrl}/reader/http/items`);
+      await expect(read.text()).resolves.toBe("echo [redacted]");
+      await expect(
+        fetch(`${egressUrl}/proposals/reader`).then((response) =>
+          response.json(),
+        ),
+      ).resolves.toMatchObject({ approved: { hash }, proposed: null });
+    } finally {
+      gateway.server.close();
+      api.server.close();
+      await core.close();
     }
   });
 });

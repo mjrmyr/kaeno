@@ -1,6 +1,6 @@
 ---
 name: egress
-description: Use when the owner asks how to connect, change or remove an external service, or when a worker reports that a task needs a service without an egress endpoint. Explains Kaeno's owner-configured egress endpoints and how to hand the owner the exact request to set one up.
+description: Use when the owner asks how to connect, change or remove an external service, when a worker reports that a task needs a service without an egress endpoint, or when a worker proposes a boundary. Explains egress endpoints and boundary approval, and hands the owner the exact requests.
 ---
 
 # Egress endpoints
@@ -33,3 +33,17 @@ curl -X PUT <kaeno-api>/v1/egress/<name> \
 - `DELETE <kaeno-api>/v1/egress/<name>` removes one.
 
 Changes apply to the next request without a restart. A ticket waiting for an endpoint can continue once the owner confirms it exists: tell its worker the endpoint's name.
+
+## Approving boundaries
+
+Workers can propose boundaries: code that holds a service's credentials and decides what workers may do with them (see `kaeno:boundaries`). A proposal runs only once the owner approves its exact hash. When a worker reports one, give the owner its name and hash, what it is for, and how to review it:
+
+```sh
+curl <kaeno-api>/v1/proposals/<name> -H "authorization: Bearer $KAENO_TOKEN"
+```
+
+The review shows `changes` against the approved version (secrets, upstreams and functions added or removed, and whether the description changed), `missingSecrets` the owner still has to set, and `diff`, the code change (`| jq -r .diff` prints it). Then:
+
+- `POST <kaeno-api>/v1/proposals/<name>/approve` with `{"hash":"<hash>"}` approves it. Approval fails if the proposal changed since, so the owner always approves what they reviewed.
+- `PUT <kaeno-api>/v1/secrets/<secret>` with `{"value":"<credential>"}` sets each missing secret. The owner fills in the value; never fill it in yourself.
+- `DELETE <kaeno-api>/v1/proposals/<name>` rejects it. `GET <kaeno-api>/v1/proposals` lists pending ones.
