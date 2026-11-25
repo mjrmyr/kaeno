@@ -199,6 +199,7 @@ async function loadBoundary(): Promise<Boundary> {
 
 function describeDeclaration(boundary: Boundary): Declaration {
   return declarationSchema.parse({
+    description: boundary.description,
     secrets: [...boundary.secrets],
     upstreams: [...boundary.upstreams],
     functions: (["decide", "perform", "readDelivery"] as const).filter(

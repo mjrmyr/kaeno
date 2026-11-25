@@ -143,6 +143,8 @@ const egress = process.env.KAENO_EGRESS_URL
           boundaries: {
             listNames: () =>
               boundaryStore.listBoundaries().map(({ name }) => name),
+            readDescription: async (name) =>
+              (await boundaries.readDeclaration(name)).description,
             performAction: (name, action) =>
               boundaries.performAction(name, action),
           },

@@ -51,6 +51,7 @@ export interface BoundaryContext {
 
 export interface Boundary {
   readonly name: string;
+  readonly description: string;
   readonly secrets: readonly string[];
   readonly upstreams: readonly string[];
   decide?(

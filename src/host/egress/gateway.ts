@@ -48,6 +48,7 @@ export interface CreatedThread {
 
 export interface EgressBoundaries {
   listNames(): string[];
+  readDescription(name: string): Promise<string>;
   performAction(name: string, action: Action): Promise<ActionResult>;
 }
 
@@ -126,13 +127,8 @@ export class EgressGateway {
       return reply(401, { error: "Unknown egress token" });
     }
     if (!name) {
-      return reply(200, [
-        ...this.store.describe(),
-        ...(this.boundaries?.listNames() ?? []).map((boundary) => ({
-          name: boundary,
-          boundary: true,
-        })),
-      ]);
+      void this.listServices().then((services) => reply(200, services));
+      return;
     }
     if (this.boundaries?.listNames().includes(name)) {
       void this.forwardToBoundary(
@@ -203,6 +199,31 @@ export class EgressGateway {
     });
     res.on("close", () => upstream.destroy());
     req.pipe(upstream);
+  }
+
+  private async listServices(): Promise<unknown[]> {
+    const boundaries = this.boundaries;
+    const names = boundaries?.listNames() ?? [];
+    const described = boundaries
+      ? await Promise.all(
+          names.map((name) => this.describeBoundary(boundaries, name)),
+        )
+      : [];
+    return [...this.store.describe(), ...described];
+  }
+
+  private async describeBoundary(
+    boundaries: EgressBoundaries,
+    name: string,
+  ): Promise<unknown> {
+    try {
+      const description = await boundaries.readDescription(name);
+      return { name, boundary: true, description };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`boundary ${name} cannot describe itself: ${message}`);
+      return { name, boundary: true, error: `Boundary ${name} failed to load` };
+    }
   }
 
   private async forwardToBoundary(
@@ -433,4 +454,4 @@ class Redactor extends Transform {
 }
 
 export const EGRESS_PROMPT =
-  'Owner-configured egress endpoints and boundaries call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them. For an endpoint (name, upstream and the header names the host adds), call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. A boundary (`"boundary": true`) runs owner-approved code that holds the credentials: call `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for its HTTP API, or `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for its other operations. A `403` carries `verdict` `deny` or `escalate` and a reason: report it rather than working around it. You cannot add or change endpoints or boundaries and never ask for credentials; when a task needs a new one, report which service it is, the narrowest upstream URL, which header carries the credential and in what format, and the least access the task needs.';
+  'Owner-configured egress endpoints and boundaries call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them. For an endpoint (name, upstream and the header names the host adds), call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. A boundary (`"boundary": true`) runs owner-approved code that holds the credentials, and its `description` says what it offers and how to call it: call `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for its HTTP API, or `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for its other operations. A `403` carries `verdict` `deny` or `escalate` and a reason: report it rather than working around it. You cannot add or change endpoints or boundaries and never ask for credentials; when a task needs a new one, report which service it is, the narrowest upstream URL, which header carries the credential and in what format, and the least access the task needs.';

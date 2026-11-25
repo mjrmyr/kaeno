@@ -15,6 +15,7 @@ export const identitiesSchema = z
 
 export const declarationSchema = z
   .object({
+    description: z.string().min(1).max(16_000),
     secrets: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)),
     upstreams: z.array(z.url()),
     functions: z.array(z.enum(["decide", "perform", "readDelivery"])),
