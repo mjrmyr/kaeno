@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { z } from "zod";
 import { recall, type Kaeno } from "../../core/application/index.ts";
 import type {
+  BoundaryAccess,
   EgressAccess,
   MemoryAccess,
   RoutineAccess,
@@ -14,16 +15,23 @@ function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+async function readText(
+  req: IncomingMessage,
+  limit = 1_000_000,
+): Promise<string> {
   let raw = "";
   for await (const chunk of req) {
     raw += String(chunk);
 
-    if (Buffer.byteLength(raw) > 1_000_000) {
+    if (Buffer.byteLength(raw) > limit) {
       throw new Error("Body too large");
     }
   }
-  return JSON.parse(raw);
+  return raw;
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  return JSON.parse(await readText(req));
 }
 
 export class ApiServer {
@@ -36,9 +44,10 @@ export class ApiServer {
       routines?: RoutineAccess;
       egress?: EgressAccess;
       webhooks?: WebhookSecretAccess;
+      boundaries?: BoundaryAccess;
     } = {},
   ) {
-    const { memory, routines, egress, webhooks } = features;
+    const { memory, routines, egress, webhooks, boundaries } = features;
     const expected = digest(`Bearer ${token}`);
     this.server = createServer(async (req, res) => {
       function json(status: number, value: unknown) {
@@ -167,6 +176,61 @@ export class ApiServer {
             });
           }
           return json(404, { error: "Not found" });
+        }
+
+        if (boundaries) {
+          if (req.method === "GET" && url.pathname === "/v1/boundaries") {
+            return json(200, boundaries.listBoundaries());
+          }
+          if (req.method === "GET" && url.pathname === "/v1/secrets") {
+            return json(200, boundaries.listSecretNames());
+          }
+          if (url.pathname === "/v1/identities") {
+            if (req.method === "GET") {
+              return json(200, boundaries.readIdentities());
+            }
+            if (req.method === "PUT") {
+              return json(200, boundaries.putIdentities(await readJson(req)));
+            }
+            return json(404, { error: "Not found" });
+          }
+          const resource =
+            /^\/v1\/(boundaries|secrets)\/([a-z0-9][a-z0-9-]{0,62})$/.exec(
+              url.pathname,
+            );
+          if (resource?.[1] === "boundaries" && resource[2]) {
+            if (req.method === "PUT") {
+              return json(
+                200,
+                boundaries.putBoundary(
+                  resource[2],
+                  await readText(req, 262_144),
+                ),
+              );
+            }
+            if (req.method === "DELETE") {
+              return json(200, {
+                name: resource[2],
+                removed: boundaries.removeBoundary(resource[2]),
+              });
+            }
+            return json(404, { error: "Not found" });
+          }
+          if (resource?.[1] === "secrets" && resource[2]) {
+            if (req.method === "PUT") {
+              return json(
+                200,
+                boundaries.putSecret(resource[2], await readJson(req)),
+              );
+            }
+            if (req.method === "DELETE") {
+              return json(200, {
+                name: resource[2],
+                removed: boundaries.removeSecret(resource[2]),
+              });
+            }
+            return json(404, { error: "Not found" });
+          }
         }
 
         if (

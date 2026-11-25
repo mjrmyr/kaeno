@@ -15,7 +15,7 @@ By default, the router and every worker have `list_skills` and `read_skill`, eve
 
 ## Run
 
-Node.js 24 or newer:
+Node.js 26 or newer:
 
 ```sh
 npm ci
@@ -162,7 +162,46 @@ curl -X PUT localhost:8080/v1/egress/zotero -H "authorization: Bearer $KAENO_TOK
 
 Every sandbox command gets `KAENO_EGRESS_URL` with a token for its worker conversation, on every execution backend. A worker calls `$KAENO_EGRESS_URL/zotero/items/top` and the gateway forwards it to `https://api.zotero.org/users/1234567/items/top` with the configured headers, replacing any the sandbox sent. Workers cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its conversation. An extension can declare which responses create a thread, such as GitHub's `201` on opening a pull request; the gateway then has that conversation's ticket follow that thread before the sandbox sees the response, so events on it wake the ticket without the worker subscribing. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
 
-Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows the host pod on 8090. Docker and microsandbox sandboxes need a route to the host, such as Docker's `host-gateway`, which is not configured yet.
+Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows the host pod on 8090. Docker sandboxes reach a host running Kaeno at `host.docker.internal`, so locally set `KAENO_EGRESS_URL=http://host.docker.internal:8090`. Microsandbox sandboxes don't have a route to the host yet.
+
+## Boundaries
+
+A boundary is code that holds credentials or decides authority, so workers never have to. It declares the secrets and upstreams it uses and up to three functions:
+
+- `decide(action, context)` returns `allow`, `deny` or `escalate`, and can look at the whole request, such as a mail's recipients or a pull request's new base.
+- `perform(action, context)` carries out an allowed action: HTTP with a credential, or a protocol such as IMAP over a raw connection.
+- `readDelivery(delivery, context)` turns an inbound delivery into events with an actor. The host, not the boundary, turns the actor into authority from the owner's identities.
+
+A boundary is an ES module whose default export receives helpers (`forwardHttp`, `allowMethods`, `parseHttpInput`, `z`, `BoundaryViolation`):
+
+```js
+export default ({ forwardHttp, allowMethods }) => ({
+  secrets: ["zotero"],
+  upstreams: ["https://api.zotero.org/users/1234567"],
+  decide: allowMethods(["GET"]),
+  perform: forwardHttp({
+    upstream: "https://api.zotero.org/users/1234567",
+    buildHeaders: (context) => ({
+      "zotero-api-key": context.readSecret("zotero"),
+      "zotero-api-version": "3",
+    }),
+  }),
+});
+```
+
+The owner manages boundaries, secrets and identities through the API:
+
+```sh
+curl -X PUT localhost:8080/v1/boundaries/zotero -H "authorization: Bearer $KAENO_TOKEN" --data-binary @zotero.mjs
+curl -X PUT localhost:8080/v1/secrets/zotero -H "authorization: Bearer $KAENO_TOKEN" -d '{"value":"..."}'
+curl -X PUT localhost:8080/v1/identities -H "authorization: Bearer $KAENO_TOKEN" -d '{"owner":["github:1234"],"trusted":[]}'
+```
+
+`GET /v1/boundaries` lists names and content hashes, `GET /v1/secrets` lists names only, and `DELETE` removes either.
+
+Workers call boundaries through the egress gateway: `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for HTTP, and `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for anything else. A refused call answers `403` with `verdict` (`deny` or `escalate`) and a reason. Secret values are replaced with `[redacted]` in outputs.
+
+Each boundary version runs in its own Node.js process under the permission model, with no network, no file access beyond its own code, no child processes and an empty environment. It reaches the outside world only through the host, which allows only its declared secrets and the origins of its declared upstreams, and stops it if a call takes longer than two minutes. Its in-memory `context.state` lasts as long as that process, and `context.rotateSecret` can replace its own declared secrets, for example an OAuth refresh token. Node.js 24's permission model doesn't restrict network access, which is why Kaeno needs 26.
 
 ## Kaeno's own skills
 

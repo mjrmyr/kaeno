@@ -145,6 +145,8 @@ export class DockerCli implements DockerEngine {
       "/tmp:rw,noexec,nosuid,size=64m",
       "--tmpfs",
       "/home/agent:rw,noexec,nosuid,size=16m,uid=1000,gid=1000",
+      "--add-host",
+      "host.docker.internal:host-gateway",
       sandbox.image,
       "node",
       "/app/src/host/envd.ts",

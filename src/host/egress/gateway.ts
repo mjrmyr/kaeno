@@ -10,6 +10,15 @@ import {
 } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { Transform, type TransformCallback } from "node:stream";
+import { z } from "zod";
+import {
+  BoundaryViolation,
+  createRedactionPatterns,
+  redactBytes,
+  UnknownBoundary,
+  type Action,
+  type ActionResult,
+} from "../boundary/index.ts";
 import type { Endpoint, EndpointStore } from "./store.ts";
 
 const HOP_BY_HOP = new Set([
@@ -23,8 +32,12 @@ const HOP_BY_HOP = new Set([
   "transfer-encoding",
   "upgrade",
 ]);
-const MIN_REDACTED_LENGTH = 12;
-const REDACTED = Buffer.from("[redacted]");
+const MAX_BOUNDARY_BODY = 64 * 1024 * 1024;
+const httpOutputSchema = z.object({
+  status: z.number().int().min(200).max(599),
+  headers: z.record(z.string(), z.string()),
+  body: z.custom<Uint8Array>((value) => value instanceof Uint8Array),
+});
 
 export interface CreatedThread {
   endpoint: string;
@@ -33,8 +46,21 @@ export interface CreatedThread {
   thread(body: unknown): string | undefined;
 }
 
+export interface EgressBoundaries {
+  listNames(): string[];
+  performAction(name: string, action: Action): Promise<ActionResult>;
+}
+
+interface BoundaryCall {
+  readonly sandbox: string;
+  readonly boundary: string;
+  readonly segments: readonly string[];
+  readonly query: string;
+}
+
 export interface EgressGatewayOptions {
   log?: (line: string) => void;
+  boundaries?: EgressBoundaries;
   created?: readonly CreatedThread[];
   follow?: (sandbox: string, thread: string) => Promise<void>;
 }
@@ -47,6 +73,7 @@ export class EgressGateway {
   private readonly log: (line: string) => void;
   private readonly created: readonly CreatedThread[];
   private readonly follow: (sandbox: string, thread: string) => Promise<void>;
+  private readonly boundaries: EgressBoundaries | undefined;
 
   constructor(
     store: EndpointStore,
@@ -58,6 +85,7 @@ export class EgressGateway {
     this.log = options.log ?? (() => {});
     this.created = options.created ?? [];
     this.follow = options.follow ?? (async () => {});
+    this.boundaries = options.boundaries;
     this.server = createServer((req, res) => this.handle(req, res));
   }
 
@@ -98,7 +126,22 @@ export class EgressGateway {
       return reply(401, { error: "Unknown egress token" });
     }
     if (!name) {
-      return reply(200, this.store.describe());
+      return reply(200, [
+        ...this.store.describe(),
+        ...(this.boundaries?.listNames() ?? []).map((boundary) => ({
+          name: boundary,
+          boundary: true,
+        })),
+      ]);
+    }
+    if (this.boundaries?.listNames().includes(name)) {
+      void this.forwardToBoundary(
+        this.boundaries,
+        { sandbox, boundary: name, segments: rest, query },
+        req,
+        res,
+      );
+      return;
     }
     const endpoint = this.store.get(name);
     if (!endpoint) {
@@ -119,7 +162,7 @@ export class EgressGateway {
     Object.assign(headers, endpoint.headers, {
       "accept-encoding": "identity",
     });
-    const secrets = secretsOf(endpoint);
+    const secrets = createRedactionPatterns(Object.values(endpoint.headers));
     const relative = `/${rest.join("/")}`;
     const created = this.created.find(
       (rule) =>
@@ -141,7 +184,7 @@ export class EgressGateway {
         );
         if (created && response.statusCode === 201) {
           void this.followCreated(sandbox, created, response).then(
-            (body) => res.end(redact(body, secrets)),
+            (body) => res.end(redactBytes(body, secrets)),
             () => res.destroy(),
           );
           return;
@@ -160,6 +203,62 @@ export class EgressGateway {
     });
     res.on("close", () => upstream.destroy());
     req.pipe(upstream);
+  }
+
+  private async forwardToBoundary(
+    boundaries: EgressBoundaries,
+    call: BoundaryCall,
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    const isHttp = call.segments[0] === "http";
+    const operation = isHttp ? "http" : (call.segments[0] ?? "");
+    if (!isHttp && (call.segments.length !== 1 || req.method !== "POST")) {
+      return replyJson(res, 400, {
+        error: `Call POST $KAENO_EGRESS_URL/${call.boundary}/<operation> with a JSON input, or any method on $KAENO_EGRESS_URL/${call.boundary}/http/<path>`,
+      });
+    }
+    try {
+      const body = await readBoundedBody(req);
+      if (!body) {
+        return replyJson(res, 413, { error: "Request body too large" });
+      }
+      const path = `/${call.segments.slice(1).join("/")}${call.query}`;
+      const action: Action = isHttp
+        ? {
+            operation,
+            input: {
+              method: req.method ?? "GET",
+              path,
+              headers: copyRequestHeaders(req.headers),
+              ...(body.length ? { body: new Uint8Array(body) } : {}),
+            },
+          }
+        : {
+            operation,
+            input: body.length ? JSON.parse(body.toString("utf8")) : {},
+          };
+      const result = await boundaries.performAction(call.boundary, action);
+      this.log(
+        `${call.sandbox} ${call.boundary} ${isHttp ? `${req.method} ${path}` : operation} -> ${result.verdict}`,
+      );
+      if (result.verdict !== "allow") {
+        return replyJson(res, 403, result);
+      }
+      if (isHttp) {
+        return writeHttpOutput(res, result.output);
+      }
+      replyJson(res, 200, result.output ?? null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(
+        `${call.sandbox} ${call.boundary} ${operation} failed: ${message}`,
+      );
+      const status = statusForBoundaryError(error);
+      replyJson(res, status, {
+        error: status === 502 ? `Boundary ${call.boundary} failed` : message,
+      });
+    }
   }
 
   private async followCreated(
@@ -227,15 +326,63 @@ function targetOf(
   return inside ? target : undefined;
 }
 
-function secretsOf(endpoint: Endpoint): Buffer[] {
-  const values = Object.values(endpoint.headers).flatMap((value) => {
-    const scheme = /^[A-Za-z]+ (.+)$/.exec(value);
-    return scheme ? [value, scheme[1]] : [value];
-  });
-  return values
-    .filter((value) => value.length >= MIN_REDACTED_LENGTH)
-    .sort((left, right) => right.length - left.length)
-    .map((value) => Buffer.from(value));
+function replyJson(res: ServerResponse, status: number, value: unknown): void {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(value));
+}
+
+async function readBoundedBody(
+  req: IncomingMessage,
+): Promise<Buffer | undefined> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += Buffer.byteLength(chunk);
+    if (size > MAX_BOUNDARY_BODY) {
+      return undefined;
+    }
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+function writeHttpOutput(res: ServerResponse, value: unknown): void {
+  const output = httpOutputSchema.parse(value);
+  const headers: OutgoingHttpHeaders = {};
+  for (const [header, headerValue] of Object.entries(output.headers)) {
+    if (!HOP_BY_HOP.has(header) && header !== "content-length") {
+      headers[header] = headerValue;
+    }
+  }
+  res.writeHead(output.status, headers);
+  res.end(Buffer.from(output.body));
+}
+
+function statusForBoundaryError(error: unknown): number {
+  if (error instanceof UnknownBoundary) {
+    return 404;
+  }
+  const isBadRequest =
+    error instanceof BoundaryViolation ||
+    error instanceof z.ZodError ||
+    error instanceof SyntaxError;
+  return isBadRequest ? 400 : 502;
+}
+
+function copyRequestHeaders(
+  headers: IncomingHttpHeaders,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [header, value] of Object.entries(headers)) {
+    if (
+      !HOP_BY_HOP.has(header) &&
+      !["host", "content-length", "accept-encoding"].includes(header) &&
+      value !== undefined
+    ) {
+      result[header] = Array.isArray(value) ? value.join(", ") : value;
+    }
+  }
+  return result;
 }
 
 function responseHeaders(
@@ -252,30 +399,10 @@ function responseHeaders(
       continue;
     }
     result[header] = Array.isArray(value)
-      ? value.map((each) => redact(Buffer.from(each), secrets).toString())
-      : redact(Buffer.from(value), secrets).toString();
+      ? value.map((each) => redactBytes(Buffer.from(each), secrets).toString())
+      : redactBytes(Buffer.from(value), secrets).toString();
   }
   return result;
-}
-
-function redact(data: Buffer, secrets: readonly Buffer[]): Buffer {
-  let current = data;
-  for (const secret of secrets) {
-    let index = current.indexOf(secret);
-    if (index === -1) {
-      continue;
-    }
-    const parts: Buffer[] = [];
-    let start = 0;
-    while (index !== -1) {
-      parts.push(current.subarray(start, index), REDACTED);
-      start = index + secret.length;
-      index = current.indexOf(secret, start);
-    }
-    parts.push(current.subarray(start));
-    current = Buffer.concat(parts);
-  }
-  return current;
 }
 
 class Redactor extends Transform {
@@ -294,16 +421,16 @@ class Redactor extends Transform {
     _encoding: BufferEncoding,
     done: TransformCallback,
   ): void {
-    const data = redact(Buffer.concat([this.carry, chunk]), this.secrets);
+    const data = redactBytes(Buffer.concat([this.carry, chunk]), this.secrets);
     const cut = Math.max(0, data.length - this.keep);
     this.carry = data.subarray(cut);
     done(null, data.subarray(0, cut));
   }
 
   override _flush(done: TransformCallback): void {
-    done(null, redact(this.carry, this.secrets));
+    done(null, redactBytes(this.carry, this.secrets));
   }
 }
 
 export const EGRESS_PROMPT =
-  'Owner-configured egress endpoints call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them: name, upstream and the header names the host adds. Call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. You cannot add or change endpoints and never ask for credentials; when a task needs a new one, report which service it is, the narrowest upstream URL, which header carries the credential and in what format, and the least access the task needs.';
+  'Owner-configured egress endpoints and boundaries call external services with credentials you never see. `curl "$KAENO_EGRESS_URL/"` lists them. For an endpoint (name, upstream and the header names the host adds), call `$KAENO_EGRESS_URL/<name>/<path>` in place of `<upstream>/<path>`. Redirects are returned, not followed. A boundary (`"boundary": true`) runs owner-approved code that holds the credentials: call `$KAENO_EGRESS_URL/<name>/http/<path>` with any method for its HTTP API, or `POST $KAENO_EGRESS_URL/<name>/<operation>` with a JSON input for its other operations. A `403` carries `verdict` `deny` or `escalate` and a reason: report it rather than working around it. You cannot add or change endpoints or boundaries and never ask for credentials; when a task needs a new one, report which service it is, the narrowest upstream URL, which header carries the credential and in what format, and the least access the task needs.';
