@@ -64,6 +64,10 @@ it("starts with no definitions or skills and a real generic worker setup", async
   expect(config.assistant.tools).toContain("route");
   expect(config.assistant.tools).not.toContain("bash");
   expect(config.assistant.tools).not.toContain("start_work");
+  for (const tool of ["memory_search", "list_routines"]) {
+    expect(config.assistant.tools).toContain(tool);
+    expect(config.work.tools).not.toContain(tool);
+  }
   expect(config.diagnostics).toEqual([]);
 });
 

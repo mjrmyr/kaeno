@@ -14,13 +14,10 @@ import { openKaeno } from "../core/application/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { withCommandEnv } from "../extensions/execution/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
-import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { microsandboxExecutionProvider } from "../extensions/microsandbox/index.ts";
-import { Routines, RoutineStore } from "../extensions/routines/index.ts";
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import { BoundaryRuntime, BoundaryStore } from "./boundary/index.ts";
 import {
-  composeMemory,
   KAENO_ROUTER_SKILLS,
   KAENO_SKILLS,
   loadEnvironment,
@@ -46,12 +43,6 @@ export async function startHost(
   const data = await openDataDirectory(env.KAENO_DATA_DIR ?? "/data");
   startup.defer(() => data.kaeno.close());
 
-  const memory = new MemoryStore(data.kaeno);
-  const memoryTools = composeMemory(memory);
-  const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
-    console.error("routines:", inspect(error, { depth: null })),
-  );
-  const routineTools = { runtime: routines.extension() };
   const endpoints = new EndpointStore(data.kaeno);
   const webhookSecrets = new WebhookSecretStore(data.kaeno);
   const boundaryStore = new BoundaryStore(data.kaeno);
@@ -64,14 +55,7 @@ export async function startHost(
     webhookSecrets.get("github"),
   );
   const configuration = await loadEnvironment({
-    extensions: [github.extension, memoryTools, routineTools],
-    policy: (base) => ({
-      ...base,
-      assistant: {
-        available: [...base.assistant.available, memoryTools, routineTools],
-        defaults: [...base.assistant.defaults, memoryTools, routineTools],
-      },
-    }),
+    extensions: [github.extension],
     configFile: env.KAENO_CONFIG ?? ".kaeno/config.json",
     skillSources: [KAENO_SKILLS],
     routerSkills: KAENO_ROUTER_SKILLS,
@@ -170,7 +154,7 @@ export async function startHost(
       ...(github.channel ? [github.channel] : []),
     ],
     storage,
-    history: data.kaeno,
+    database: data.kaeno,
     models,
     assistant: configuration.assistant,
     ...(github.channel ? { sources: { github: "overheard" as const } } : {}),
@@ -200,8 +184,6 @@ export async function startHost(
   await logTaskGraph(core.harness);
   await listen(
     new ApiServer(core, env.KAENO_TOKEN, {
-      memory: new Memory(memory),
-      routines,
       egress: endpoints,
       webhooks: webhookSecrets,
       boundaries: boundaryStore,

@@ -8,12 +8,8 @@ import {
 import { MemoryStorage } from "@earendil-works/pi-durable";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
-import { openKaeno } from "../../src/core/application/index.ts";
-import {
-  MemoryStore,
-  MEMORY_TOOLS,
-} from "../../src/extensions/memory/index.ts";
-import { composeMemory } from "../../src/host/composition/index.ts";
+import { MEMORY_TOOLS, openKaeno } from "../../src/core/application/index.ts";
+import { MemoryStore } from "../../src/core/memory/index.ts";
 import { receive, settle, until } from "../mocks/router.ts";
 
 it("retrieves bounded contextual memory from the live owner request but not system evidence", async () => {
@@ -43,14 +39,12 @@ it("retrieves bounded contextual memory from the live owner request but not syst
       return answer("Acknowledged");
     }),
   );
-  const memory = composeMemory(store);
   const model = { provider: "faux", modelId: "faux-1" };
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database,
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "ROUTER", tools: [...MEMORY_TOOLS] },
-    extensions: [memory.runtime],
     work: { setup: { model, instructions: "WORKER", tools: [] }, tools: [] },
   });
   try {

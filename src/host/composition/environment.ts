@@ -3,7 +3,9 @@ import { resolve } from "node:path";
 import { CodingTools } from "@earendil-works/pi-durable/tools";
 import {
   HISTORY_TOOLS,
+  MEMORY_TOOLS,
   ROUTER_TOOLS,
+  ROUTINE_TOOLS,
   WORK_TOOLS,
   type ConversationSetup,
   type KaenoExtension,
@@ -143,6 +145,8 @@ export async function loadEnvironment(
         assistantTools: [
           ...ROUTER_TOOLS.router,
           ...HISTORY_TOOLS,
+          ...MEMORY_TOOLS,
+          ...ROUTINE_TOOLS,
           ...SKILL_TOOLS,
         ],
         workerTools: [...WORKER_TOOLS, ...SKILL_TOOLS],

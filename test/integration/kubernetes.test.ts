@@ -1404,7 +1404,7 @@ it("reports startup cleanup errors without blocking recovery and retries on the 
   const onReport = vi.fn<(error: unknown) => void>();
   vi.useFakeTimers();
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models: createModels(),
     assistant: {
@@ -1673,7 +1673,7 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
   );
   async function open() {
     return openKaeno({
-      history: new DatabaseSync(":memory:"),
+      database: new DatabaseSync(":memory:"),
       storage: await openNodeSqliteStorage(join(root, "durable.sqlite")),
       models,
       assistant: {

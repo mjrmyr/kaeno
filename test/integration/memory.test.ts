@@ -13,19 +13,30 @@ import { MemoryStorage } from "@earendil-works/pi-durable";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { ask, until } from "../mocks/router.ts";
-import { openKaeno } from "../../src/core/application/index.ts";
+import { MEMORY_TOOLS, openKaeno } from "../../src/core/application/index.ts";
 import { ApiServer } from "../../src/channels/api/index.ts";
-import {
-  memoryExtension,
-  Memory,
-  MemoryStore,
-  MEMORY_TOOLS,
-} from "../../src/extensions/memory/index.ts";
+import { MemoryStore } from "../../src/core/memory/index.ts";
 
 const model = { provider: "faux", modelId: "faux-1" };
-function store(): MemoryStore {
-  return new MemoryStore(new DatabaseSync(":memory:"));
-}
+
+it.each(["memory_search", "list_routines"])(
+  "rejects %s as a worker tool even if explicitly allowed",
+  async (tool) => {
+    using database = new DatabaseSync(":memory:");
+    await expect(
+      openKaeno({
+        database,
+        storage: new MemoryStorage(),
+        models: createModels(),
+        assistant: { model, instructions: "Assist" },
+        work: {
+          setup: { model, instructions: "WORKER", tools: [tool] },
+          tools: [tool],
+        },
+      }),
+    ).rejects.toThrow(`Worker tool "${tool}" is reserved for the router`);
+  },
+);
 
 it("another thread sees preferences in full and memories by title, and reads a body on demand", async () => {
   const faux = fauxProvider();
@@ -54,7 +65,7 @@ it("another thread sees preferences in full and memories by title, and reads a b
     fauxAssistantMessage([fauxText("Noted")]),
     async (request) => {
       otherThreadPrompt = getCurrentSystemPrompt(request.messages);
-      const id = memory.search("Partner").items[0]?.id;
+      const id = core.memory.search("Partner").items[0]?.id;
       return fauxAssistantMessage(
         [fauxToolCall("memory_read", { id: id ?? "missing" })],
         { stopReason: "toolUse" },
@@ -67,9 +78,8 @@ it("another thread sees preferences in full and memories by title, and reads a b
       return fauxAssistantMessage([fauxText("Hallo")]);
     },
   ]);
-  const memory = store();
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
@@ -81,7 +91,6 @@ it("another thread sees preferences in full and memories by title, and reads a b
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "Assist", tools: [...MEMORY_TOOLS] },
-    extensions: [memoryExtension(memory)],
   });
   try {
     expect(
@@ -92,14 +101,13 @@ it("another thread sees preferences in full and memories by title, and reads a b
     expect(otherThreadPrompt).not.toContain("Partner");
     expect(otherThreadPrompt).not.toContain("birthday 12 May");
     expect(readResult).toContain("Partner is called Mia; birthday 12 May");
-    expect(memory.list().items).toHaveLength(2);
+    expect(core.memory.list().items).toHaveLength(2);
   } finally {
     await core.close();
   }
 });
 
 it("a work report cannot plant a memory", async () => {
-  const saved = store();
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
@@ -149,7 +157,7 @@ it("a work report cannot plant a memory", async () => {
     }),
   );
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {
@@ -157,7 +165,6 @@ it("a work report cannot plant a memory", async () => {
       instructions: "Assist",
       tools: ["route", "reply", ...MEMORY_TOOLS],
     },
-    extensions: [memoryExtension(saved)],
     work: {
       setup: { model, instructions: "WORKER", tools: ["report"] },
       tools: ["report"],
@@ -167,15 +174,17 @@ it("a work report cannot plant a memory", async () => {
     expect(await ask(core, "Check example.com")).toBe("On it.");
     await until(() => results.length >= 2, "the refused save");
     expect(results.at(-1)).toContain("not one of the events in front of you");
-    expect(saved.list().items).toEqual([]);
+    expect(core.memory.list().items).toEqual([]);
   } finally {
     await core.close();
   }
 });
 
 it("the HTTP API lists the index, reads, edits and forgets entries", async () => {
+  using database = new DatabaseSync(":memory:");
+  const memory = new MemoryStore(database);
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database,
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
@@ -187,12 +196,10 @@ it("the HTTP API lists the index, reads, edits and forgets entries", async () =>
     storage: new MemoryStorage(),
     models: createModels(),
     assistant: { model, instructions: "Assist" },
-    extensions: [],
   });
-  const memory = store();
   const token = "memory-test-token-with-32-characters";
   const headers = { authorization: `Bearer ${token}` };
-  const api = new ApiServer(core, token, { memory: new Memory(memory) }).server;
+  const api = new ApiServer(core, token).server;
   try {
     {
       memory.save({
@@ -233,7 +240,7 @@ it("the HTTP API lists the index, reads, edits and forgets entries", async () =>
       }),
     });
     expect(put.status).toBe(200);
-    expect(memory.get("m2")).toEqual(
+    expect(core.memory.get("m2")).toEqual(
       expect.objectContaining({ text: "Mia, birthday 12 May" }),
     );
     const stale = await fetch(`${base}/m2`, {

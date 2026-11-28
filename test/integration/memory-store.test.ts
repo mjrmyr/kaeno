@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { MemoryStore } from "./index.ts";
+import { MemoryStore } from "../../src/core/memory/index.ts";
 
 it("records entry metadata and never resurrects a forgotten save", () => {
   const db = new DatabaseSync(":memory:");

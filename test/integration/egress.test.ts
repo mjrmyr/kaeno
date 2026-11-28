@@ -272,7 +272,7 @@ it("rejects upstreams with credentials, queries or other protocols", () => {
 
 it("lets the owner manage endpoints through the API without reading secrets back", async () => {
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },

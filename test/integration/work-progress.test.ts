@@ -107,7 +107,7 @@ async function fixture(options: {
     }),
   );
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {
@@ -413,7 +413,7 @@ it("routes child progress to its WORK parent without stopping the child", async 
     }),
   );
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {

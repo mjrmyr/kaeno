@@ -36,6 +36,12 @@ import {
   historyExtension,
   journalReader,
 } from "../history/index.ts";
+import {
+  Memory,
+  MemoryStore,
+  MEMORY_TOOLS,
+  memoryExtension,
+} from "../memory/index.ts";
 import { defineDelivery, type ChannelRoute } from "../outbox/index.ts";
 import {
   CHANNEL_NORMS,
@@ -49,6 +55,7 @@ import {
   type GateMode,
   type TriggerDraft,
 } from "../router/index.ts";
+import { ROUTINE_TOOLS, RoutineStore, Routines } from "../routines/index.ts";
 import {
   WORK_TOOLS,
   Work,
@@ -60,6 +67,8 @@ export interface Kaeno {
   harness: Harness;
   router: Engine;
   history: History;
+  memory: Memory;
+  routines: Routines;
   work: Work;
   close(): Promise<void>;
 }
@@ -109,7 +118,7 @@ export interface WorkOptions {
 
 export interface OpenKaenoOptions {
   storage: Storage;
-  history: DatabaseSync;
+  database: DatabaseSync;
   models: HarnessOptions["models"];
   assistant: ConversationSetup;
   sources?: Readonly<Record<string, GateMode>>;
@@ -191,6 +200,7 @@ async function assertBindingsValid(
 
 export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const reference = new HarnessReference();
+
   const notifier = {
     async send(
       route: ChannelRoute,
@@ -208,23 +218,28 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
       await deliveries.get(route.channel)?.typing?.(route);
     },
   };
+
   const delivery = defineDelivery(() => notifier);
 
   const workOptions = {
     ...options.work,
     setup: structuredClone(options.work.setup),
   };
+
   z.object({
     maxDepth: z.number().int().min(1).max(8).optional(),
     maxConcurrent: z.number().int().min(1).optional(),
     environment: z.object({ identity: z.string().min(1) }).optional(),
   }).parse(workOptions);
+
   let workerSurface: SetupSurface | undefined;
+
   const reportsToRouter: WorkReports = {
     report: (tx, reported) => engine.report(tx, reported),
     ended: (tx, ticket, workId) => engine.assignmentEnded(tx, ticket, workId),
     retainedConversations: (context) => engine.openConversations(context),
   };
+
   const work = new Work(reference.getHarness, reportsToRouter, {
     setup: workOptions.setup,
     environment: workOptions.environment,
@@ -238,6 +253,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     maxDepth: workOptions.maxDepth ?? 2,
     maxConcurrent: workOptions.maxConcurrent ?? 4,
   });
+
   const engine = new Engine({
     harness: reference.getHarness,
     gate: (trigger: TriggerDraft) =>
@@ -250,19 +266,33 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     work,
     onReport: options.onReport,
   });
+
   const history = new History(
-    new HistoryStore(options.history),
+    new HistoryStore(options.database),
     journalReader(reference.getHarness),
   );
+
+  const memoryStore = new MemoryStore(options.database);
+  const memory = new Memory(memoryStore);
+
+  const routines = new Routines(
+    new RoutineStore(options.database),
+    options.onReport,
+  );
+
   const workEnvironment = workOptions.environment;
+
   const routerExtension = defineExtension({
     name: ROUTER_EXTENSION,
     tools: [...routerTools(engine), ...ticketTools(engine)],
     tasks: [engine.dispatchTask, delivery],
   });
+
   const extensions: KaenoExtension[] = [
     { durable: routerExtension, readOnlyTools: ROUTER_TOOLS.readOnly },
     { durable: historyExtension(history), readOnlyTools: HISTORY_TOOLS },
+    memoryExtension(memoryStore, engine),
+    routines.extension(),
     ...(options.extensions ?? []),
     {
       durable: work.extension,
@@ -283,6 +313,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   const byName = new Map<string, KaenoExtension>();
   let environment: HarnessOptions["env"];
   const toolNames = new Set<string>();
+
   for (const extension of extensions) {
     if (names.has(extension.durable.name)) {
       throw new Error(`Duplicate extension: ${extension.durable.name}`);
@@ -311,6 +342,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
       environment = extension.environment;
     }
   }
+
   for (const { delivery } of options.channels ?? []) {
     if (!delivery) {
       continue;
@@ -327,11 +359,13 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     ...WORK_TOOLS.orchestration,
     ...WORK_TOOLS.parent,
   ]);
+
   const ticketToolNames = new Set<string>(ROUTER_TOOLS.ticket);
   const routerSurface = surfaceOf(
     durable,
     (name) => !workTools.has(name) && !ticketToolNames.has(name),
   );
+
   const policy = ownerBasisPolicy(
     engine,
     tools.filter((tool) => routerSurface.tools.has(tool.name)),
@@ -342,18 +376,27 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
   );
 
   const installed = surfaceOf(durable, () => true);
+  const routerOnlyTools = new Set<string>([...MEMORY_TOOLS, ...ROUTINE_TOOLS]);
+
   assertSetupFits("Assistant", options.assistant, routerSurface);
+
   for (const binding of options.assistant.bindings ?? []) {
     byName.get(binding.owner)?.validateBinding?.(binding);
   }
+
   for (const name of workOptions.tools) {
+    if (routerOnlyTools.has(name)) {
+      throw new Error(`Worker tool "${name}" is reserved for the router`);
+    }
     if (!installed.tools.has(name)) {
       throw new Error(`Approved worker tool "${name}" is not installed`);
     }
   }
+
   const approved = new Set(workOptions.tools);
   const surface = surfaceOf(durable, (name) => approved.has(name));
   workerSurface = surface;
+
   assertSetupFits("Worker", workOptions.setup, surface);
   for (const binding of workOptions.setup.bindings ?? []) {
     byName.get(binding.owner)?.validateBinding?.(binding);
@@ -405,6 +448,8 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     harness,
     router: engine,
     history,
+    memory,
+    routines,
     work,
     close() {
       closing ??= (async () => {

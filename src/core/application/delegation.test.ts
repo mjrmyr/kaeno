@@ -61,7 +61,7 @@ it("routes and delegates to generic workers without agent arguments or catalogs"
   );
   const model = { provider: "faux", modelId: "faux-1" };
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "", tools: ["route", "reply"] },

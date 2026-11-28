@@ -14,7 +14,7 @@ it("reopens Kaeno with its router and required WORK", async () => {
   let core: Kaeno | undefined;
   async function open() {
     return openKaeno({
-      history: new DatabaseSync(":memory:"),
+      database: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },

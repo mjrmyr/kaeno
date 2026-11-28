@@ -51,7 +51,7 @@ it("replays a pending router run with its original assigned skill without a cata
     const hanging = hangingResponse();
     faux.setResponses([hanging.response]);
     const first = await openKaeno({
-      history: new DatabaseSync(":memory:"),
+      database: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
@@ -109,7 +109,7 @@ it("replays a pending router run with its original assigned skill without a cata
       },
     ]);
     const core = await openKaeno({
-      history: new DatabaseSync(":memory:"),
+      database: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
@@ -164,7 +164,7 @@ it("keeps explicit tools empty and presents assigned guidance inline without gra
     },
   ]);
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     work: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },

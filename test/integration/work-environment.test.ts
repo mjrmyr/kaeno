@@ -86,7 +86,7 @@ it.each([
       await original.close(context);
       await expect(
         openKaeno({
-          history: new DatabaseSync(":memory:"),
+          database: new DatabaseSync(":memory:"),
           storage: await openNodeSqliteStorage(databaseFile),
           models,
           assistant: { model, instructions: "CHAT" },
@@ -186,7 +186,7 @@ it.each(["test:docker", "test:microsandbox", undefined])(
     );
     async function open(target: string | undefined) {
       return openKaeno({
-        history: new DatabaseSync(":memory:"),
+        database: new DatabaseSync(":memory:"),
         storage: await openNodeSqliteStorage(databaseFile),
         models,
         assistant: {

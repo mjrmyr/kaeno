@@ -99,7 +99,7 @@ it("gives the generic worker lazy tools for every configured source skill", asyn
       }),
     );
     const core = await openKaeno({
-      history: new DatabaseSync(":memory:"),
+      database: new DatabaseSync(":memory:"),
       ...config,
       storage: new MemoryStorage(),
       models,

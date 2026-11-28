@@ -57,7 +57,7 @@ it("has the ticket follow a pull request its sandbox opens, whatever the backend
   store.put("github", { upstream: github, headers: {} });
   const model = { provider: "faux", modelId: "faux-1" };
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models: createModels(),
     assistant: { model, instructions: "Router" },

@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
-import { MemoryStore } from "../../src/extensions/memory/index.ts";
+import { MemoryStore } from "../../src/core/memory/index.ts";
 
 it("stores more than 10000 memories and 30 preferences, bounds prompts and pages, invalidates stale cursors", () => {
   const db = new DatabaseSync(":memory:");

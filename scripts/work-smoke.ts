@@ -14,7 +14,6 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { openKaeno } from "../src/core/application/index.ts";
 import { ApiServer } from "../src/channels/api/index.ts";
-import { Memory, MemoryStore } from "../src/extensions/memory/index.ts";
 import {
   loadExecution,
   loadEnvironment,
@@ -142,15 +141,13 @@ faux.setResponses(
 );
 const core = await openKaeno({
   storage: await openNodeSqliteStorage(join(directory, "core.sqlite")),
-  history: new DatabaseSync(":memory:"),
+  database: new DatabaseSync(":memory:"),
   models,
   assistant: configuration.assistant,
   extensions: [...configuration.extensions, ...backend.extensions],
   work: { ...configuration.work, environment: backend.environment },
 });
-const server = new ApiServer(core, randomBytes(32).toString("hex"), {
-  memory: new Memory(new MemoryStore(new DatabaseSync(":memory:"))),
-}).server;
+const server = new ApiServer(core, randomBytes(32).toString("hex")).server;
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 try {
   const thread = "smoke";

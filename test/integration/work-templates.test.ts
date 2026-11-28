@@ -91,7 +91,7 @@ it("launches independent generic workers without external agent definitions", as
     reconcile: async () => {},
   };
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {

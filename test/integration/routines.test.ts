@@ -12,6 +12,7 @@ import {
 import { MemoryStorage, type JsonObject } from "@earendil-works/pi-durable";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
+import { ApiServer } from "../../src/channels/api/index.ts";
 import {
   openKaeno,
   type Kaeno,
@@ -21,10 +22,9 @@ import {
   CREATE_ROUTINE,
   DELETE_ROUTINE,
   LIST_ROUTINES,
-  Routines,
-  RoutineStore,
+  type Routines,
   UPDATE_ROUTINE,
-} from "../../src/extensions/routines/index.ts";
+} from "../../src/core/routines/index.ts";
 import {
   ask,
   assignment,
@@ -140,12 +140,8 @@ async function open(environment?: WorkEnvironment): Promise<{
     }),
   );
   const errors: unknown[] = [];
-  const routines = new Routines(
-    new RoutineStore(new DatabaseSync(":memory:")),
-    (error) => errors.push(error),
-  );
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {
@@ -160,7 +156,7 @@ async function open(environment?: WorkEnvironment): Promise<{
         DELETE_ROUTINE,
       ],
     },
-    extensions: [routines.extension()],
+    onReport: (error) => errors.push(error),
     work: {
       ...(environment ? { environment } : {}),
       setup: { model, instructions: "WORKER", tools: ["report"] },
@@ -168,8 +164,53 @@ async function open(environment?: WorkEnvironment): Promise<{
       maxConcurrent: 2,
     },
   });
-  return { core, routines, listed, proposed, errors };
+  return { core, routines: core.routines, listed, proposed, errors };
 }
+it("serves and runs routines through the owner API without separate registration", async () => {
+  const { core } = await open();
+  const api = new ApiServer(core, "test-token").server;
+  const headers = { authorization: "Bearer test-token" };
+  try {
+    await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
+    const address = api.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Expected a TCP listener");
+    }
+    const url = `http://127.0.0.1:${address.port}/v1/routines`;
+    expect(await (await fetch(url, { headers })).json()).toEqual([]);
+    const input = {
+      name: "Daily",
+      instructions: "Check reports",
+      schedule: { every: 60 },
+    };
+    const created = await fetch(url, {
+      headers,
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+    const updated = await fetch(`${url}/${id}`, {
+      headers,
+      method: "PUT",
+      body: JSON.stringify({ ...input, name: "Daily reports" }),
+    });
+    expect(updated.status).toBe(200);
+    expect(await core.routines.describe(Date.now())).toEqual([
+      expect.objectContaining({ id, name: "Daily reports" }),
+    ]);
+    const run = await fetch(`${url}/${id}/run`, { headers, method: "POST" });
+    expect(run.status).toBe(202);
+    const { workId } = await run.json();
+    expect(await core.router.ticket(workId, context)).toMatchObject({
+      title: "Routine: Daily reports",
+    });
+  } finally {
+    await new Promise<void>((resolve) => api.close(() => resolve()));
+    await core.close();
+  }
+});
+
 async function works(core: Kaeno) {
   return (
     await core.harness.commit(

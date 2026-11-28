@@ -144,7 +144,7 @@ async function fixture(
     }),
   );
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: storage ?? new MemoryStorage(),
     models,
     assistant: {

@@ -1,10 +1,12 @@
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Type } from "@earendil-works/pi-ai";
 import {
   defineExtension,
   defineTool,
   section,
 } from "@earendil-works/pi-durable";
-import type { KaenoExtension } from "../../core/application/index.ts";
+import type { KaenoExtension } from "../application/index.ts";
+import { contentText, fromOwner, type Engine } from "../router/index.ts";
 import {
   LIMITS,
   MEMORY_FORGET,
@@ -15,9 +17,21 @@ import {
 import type { MemoryStore } from "./store.ts";
 export const MEMORY_EXTENSION = "kaeno-memory";
 
+async function ownerRequest(router: Engine): Promise<string | undefined> {
+  const batch = [...(await router.currentBatch(BACKGROUND_CONTEXT))].slice(-20);
+  const requests: string[] = [];
+  for (const id of batch) {
+    const trigger = await router.trigger(id, BACKGROUND_CONTEXT);
+    if (fromOwner(trigger)) {
+      requests.push(contentText(trigger.content).slice(0, 1000));
+    }
+  }
+  return requests.length ? requests.join("\n").slice(-1000) : undefined;
+}
+
 export function memoryExtension(
   store: MemoryStore,
-  relevantRequest?: () => string | undefined | Promise<string | undefined>,
+  router: Engine,
 ): KaenoExtension {
   const save = defineTool({
     name: MEMORY_SAVE,
@@ -117,7 +131,7 @@ export function memoryExtension(
       name: MEMORY_EXTENSION,
       tools: [save, forget, read, search],
       sections: [
-        section("memory", async () => store.prompt(await relevantRequest?.())),
+        section("memory", async () => store.prompt(await ownerRequest(router))),
       ],
     }),
     readOnlyTools: [MEMORY_READ, MEMORY_SEARCH],

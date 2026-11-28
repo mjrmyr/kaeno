@@ -14,6 +14,7 @@ export {
   DELETE_ROUTINE,
   LIST_ROUTINES,
   ROUTINES_EXTENSION,
+  ROUTINE_TOOLS,
   Routines,
   UPDATE_ROUTINE,
 } from "./routines.ts";
