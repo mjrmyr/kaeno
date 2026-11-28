@@ -27,7 +27,7 @@ export KAENO_DATA_DIR="$PWD/.kaeno/data"
 npm start
 ```
 
-Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: GitHub, MCP, browser and coding tools belong to workers, and role policy keeps execution tools out of its setup. A generic worker is always configured by the CLI, even with no skills or source definitions.
+Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: GitHub and coding tools belong to workers, and role policy keeps execution tools out of its setup. A generic worker is always configured by the CLI, even with no skills or source definitions.
 
 Edit `kaeno.config.example.json` to choose skill repositories and a model. The example pins Myriad skills; update the pin intentionally. Copy the configuration locally and use a persistent source cache. Each repository declaration explicitly selects a skill reader `provider`; `github` reads public repositories and needs no credentials or agent tools. See [definition readers](docs/extensions.md#definition-readers).
 
@@ -139,16 +139,6 @@ See the [core entry point](src/core/application/index.ts), [WORK implementation]
 npm run verify
 ```
 
-### WORK browser tools
-
-The official Playwright MCP integration exposes browser tools directly to worker models,
-with one isolated stdio session inside each WORK sandbox. Browser tools are included in WORK
-defaults through worker role policy; host execution is forbidden.
-No browser proxy service or opt-in environment variable is required. See
-[browser MCP prerequisites and lifecycle](docs/browser-mcp.md) for the existing WORK network
-boundary, its limitations, and sandboxed Chromium runtime requirements. No deployment security
-settings are relaxed automatically.
-
 ## Egress endpoints
 
 Workers call credentialed services through owner-configured egress endpoints, without ever seeing the credentials. Set `KAENO_EGRESS_URL` to the gateway's address as sandboxes reach it, for example `http://kaeno.kaeno.svc.cluster.local:8090` in Kubernetes. The gateway listens on `KAENO_EGRESS_PORT` (default `8090`). Without `KAENO_EGRESS_URL` it is off.
@@ -216,10 +206,3 @@ Skills that depend on Kaeno itself, such as its egress endpoints, live in this r
 `kaeno:egress` is for the router only: it explains egress endpoints to the owner and turns a worker's report of a missing service into the exact `PUT /v1/egress/<name>` request, with the blanks marked. Workers learn how to call endpoints from their prompt.
 
 `kaeno:github` works on repositories as the bot account through the `github` and `github-git` endpoints: plain `git` for clone, fetch and push, and the REST API for pull requests and CI. See [GitHub](docs/github.md).
-
-## Owner-configured MCP tools
-
-Set `KAENO_MCP_CONFIG` to an owner-controlled config; Kaeno discovers the allowlisted
-tools at startup. [Setup, security boundaries and phase-1 limitations](docs/mcp.md)
-cover host Streamable HTTP tools (`none`/header-file authentication) and code-declared WORK MCP
-servers that run inside each sandbox, like Browser. OAuth is not implemented.

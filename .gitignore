@@ -2,7 +2,6 @@ node_modules/
 config.json
 work-config.json
 .DS_Store
-.playwright-mcp/
 .rig.env
 .env
 data

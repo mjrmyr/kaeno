@@ -64,13 +64,6 @@ try {
     "persistent-workspace",
   );
   console.log("created VM and wrote workspace file through envd");
-  assert.match(
-    await command(provider, "node /app/scripts/browser-runtime-smoke.ts"),
-    /PASS: Chromium/,
-  );
-  console.log(
-    "guest Chromium navigation, JavaScript persistence and screenshot passed",
-  );
 
   const restarted = providerFor();
   assert.equal(restarted.identity, provider.identity);

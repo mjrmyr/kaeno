@@ -421,9 +421,6 @@ export class RemoteExecutionEnv {
       (value) => shellResultSchema.parse(value),
     );
   }
-  mcp(input: object, ctx: Context): Promise<unknown> {
-    return this.request("/mcp", input, [], ctx);
-  }
   async cleanup(ctx: Context): Promise<void> {
     await this.request("/cleanup", {}, [], ctx, ctx.abortSignal);
   }

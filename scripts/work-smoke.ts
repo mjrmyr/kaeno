@@ -13,7 +13,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { openKaeno } from "../src/core/application/index.ts";
-import { browserExtension } from "../src/extensions/browser/index.ts";
 import { ApiServer } from "../src/channels/api/index.ts";
 import { Memory, MemoryStore } from "../src/extensions/memory/index.ts";
 import {
@@ -39,19 +38,10 @@ await writeFile(
     },
   }),
 );
-const browser = await browserExtension();
 const configuration = await loadEnvironment({
   configFile,
-  extensions: [browser.extension],
   maxDepth: 1,
   maxConcurrent: 2,
-  policy: (base) => ({
-    ...base,
-    worker: {
-      available: [...base.worker.available, browser.extension],
-      defaults: [...base.worker.defaults, browser.live],
-    },
-  }),
 });
 const backend = await loadExecution(configuration.execution, [
   dockerExecutionProvider,
@@ -62,8 +52,6 @@ const faux = fauxProvider({ provider: "openai" });
 const models = createModels();
 models.setProvider(faux.provider);
 let workerListedSkills = false;
-let workerHasBrowserTools = false;
-let assistantHasBrowserTools = false;
 let workerRanShell = false;
 let workerShellResult = "";
 faux.setResponses(
@@ -75,14 +63,6 @@ faux.setResponses(
       request.messages.filter((message) => message.role === "system"),
     );
     const isWork = system.includes("You are Kaeno WORK");
-    const hasBrowser = system.includes(
-      "Browser tools use an isolated Playwright MCP",
-    );
-    if (isWork) {
-      workerHasBrowserTools ||= hasBrowser;
-    } else {
-      assistantHasBrowserTools ||= hasBrowser;
-    }
     if (isWork && last?.role === "user") {
       return fauxAssistantMessage([fauxToolCall("list_skills", {})], {
         stopReason: "toolUse",
@@ -206,11 +186,6 @@ try {
   if (!workerListedSkills) {
     throw new Error(
       "The worker did not successfully discover its empty skill list",
-    );
-  }
-  if (!workerHasBrowserTools || assistantHasBrowserTools) {
-    throw new Error(
-      "Browser contributions were not composed exclusively for WORK",
     );
   }
   console.log(workerShellResult);
