@@ -11,10 +11,6 @@ import { MicrosandboxEngine } from "./vm.ts";
 const configurationSchema = z
   .object({
     image: z.string().trim().min(1).default("kaeno:local"),
-    namespace: z
-      .string()
-      .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$/)
-      .optional(),
     cpus: z.number().positive().default(1),
     memoryBytes: z.number().int().min(1_048_576).default(1_073_741_824),
   })
@@ -31,7 +27,6 @@ export async function loadMicrosandboxConfiguration(
     environment: context.createSandboxEnvironment({
       sandbox: new MicrosandboxSandboxProvider({
         engine: new MicrosandboxEngine(),
-        namespace: config.namespace ?? context.defaultNamespace,
         createEnvironment: context.createEnvironment,
       }),
       image: config.image,

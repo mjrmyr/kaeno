@@ -1313,7 +1313,6 @@ it("loads explicit configuration with relative token paths and uses the real HTT
   const loaded = await loadKubernetesConfiguration(
     join(directory, "config.json"),
     {
-      defaultNamespace: "unused",
       createSandboxEnvironment: () => {
         throw new Error("Kubernetes must not construct a sandbox adapter");
       },

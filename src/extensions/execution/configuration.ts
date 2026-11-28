@@ -11,7 +11,6 @@ export interface ConfiguredExecution {
 }
 
 export interface ExecutionConfigurationContext {
-  readonly defaultNamespace: string;
   createSandboxEnvironment(options: {
     sandbox: SandboxProvider;
     image: string;

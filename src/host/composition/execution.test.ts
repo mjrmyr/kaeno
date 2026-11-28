@@ -23,12 +23,10 @@ it.each(["custom-remote", "__proto__", "constructor"])(
     const loader = vi.fn<ExecutionConfigurationLoader>(async () => configured);
     const result = await loadExecution(
       { provider: name, configFile: "/owner/custom.json" },
-      "db.sqlite",
       [{ name, loadConfiguration: loader }],
     );
     expect(result).toBe(configured);
     expect(loader).toHaveBeenCalledExactlyOnceWith("/owner/custom.json", {
-      defaultNamespace: expect.stringMatching(/^[a-f0-9]{16}$/),
       createSandboxEnvironment: expect.any(Function),
       createEnvironment: expect.any(Function),
     });
@@ -40,11 +38,9 @@ it.each(["missing", "docker", "toString"])(
   async (name) => {
     const loader = vi.fn<ExecutionConfigurationLoader>(async () => configured);
     await expect(
-      loadExecution(
-        { provider: name, configFile: "/owner/custom.json" },
-        "db.sqlite",
-        [{ name: "custom", loadConfiguration: loader }],
-      ),
+      loadExecution({ provider: name, configFile: "/owner/custom.json" }, [
+        { name: "custom", loadConfiguration: loader },
+      ]),
     ).rejects.toThrow(
       `Unknown execution provider "${name}". Installed: custom.`,
     );
@@ -54,11 +50,7 @@ it.each(["missing", "docker", "toString"])(
 
 it("reports an empty installation rather than implicitly installing Docker", async () => {
   await expect(
-    loadExecution(
-      { provider: "docker", configFile: "/owner/docker.json" },
-      "db.sqlite",
-      [],
-    ),
+    loadExecution({ provider: "docker", configFile: "/owner/docker.json" }, []),
   ).rejects.toThrow('Unknown execution provider "docker". Installed: (none).');
 });
 
@@ -66,11 +58,10 @@ it("rejects duplicate registrations before loading provider configuration", asyn
   const loader = vi.fn<ExecutionConfigurationLoader>(async () => configured);
   const provider = { name: "custom", loadConfiguration: loader };
   await expect(
-    loadExecution(
-      { provider: "custom", configFile: "/owner/custom.json" },
-      "db.sqlite",
-      [provider, provider],
-    ),
+    loadExecution({ provider: "custom", configFile: "/owner/custom.json" }, [
+      provider,
+      provider,
+    ]),
   ).rejects.toThrow('Duplicate execution provider "custom"');
   expect(loader).not.toHaveBeenCalled();
 });
@@ -81,10 +72,8 @@ it("preserves extension-owned configuration failures without falling back", asyn
     throw error;
   });
   await expect(
-    loadExecution(
-      { provider: "custom", configFile: "/owner/custom.json" },
-      "db.sqlite",
-      [{ name: "custom", loadConfiguration: loader }],
-    ),
+    loadExecution({ provider: "custom", configFile: "/owner/custom.json" }, [
+      { name: "custom", loadConfiguration: loader },
+    ]),
   ).rejects.toBe(error);
 });

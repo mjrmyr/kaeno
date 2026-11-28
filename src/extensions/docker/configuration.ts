@@ -10,10 +10,6 @@ import { DockerSandboxProvider } from "./docker.ts";
 const configurationSchema = z
   .object({
     image: z.string().trim().min(1).default("kaeno:local"),
-    namespace: z
-      .string()
-      .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$/)
-      .optional(),
     apiHost: z.string().trim().min(1).default("127.0.0.1"),
     cpus: z.number().positive().default(1),
     memoryBytes: z.number().int().positive().default(1_073_741_824),
@@ -30,7 +26,6 @@ export async function loadDockerConfiguration(
   return {
     environment: context.createSandboxEnvironment({
       sandbox: new DockerSandboxProvider({
-        namespace: config.namespace ?? context.defaultNamespace,
         apiHost: config.apiHost,
         createEnvironment: context.createEnvironment,
       }),
