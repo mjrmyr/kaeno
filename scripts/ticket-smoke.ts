@@ -152,7 +152,7 @@ async function runPhase(name: string, directory: string): Promise<void> {
       const last = request.messages.findLast(
         (message) => message.role !== "system",
       );
-      if (system.includes("You are Kaeno WORK")) {
+      if (system.includes("You are a Kaeno agent")) {
         const step = stepOf(request);
         if (last?.role === "user") {
           started.add(step ?? "?");
@@ -235,7 +235,7 @@ async function runPhase(name: string, directory: string): Promise<void> {
         },
       },
     ],
-    work: { ...configuration.work, environment: execution.environment },
+    agent: { ...configuration.agent, environment: execution.environment },
     onReport: (error) => console.error("REPORT", error),
   });
   function say(text: string, thread: string) {
@@ -386,7 +386,7 @@ async function runPhase(name: string, directory: string): Promise<void> {
       "the slow run's sandbox",
     );
     await new Promise((done) => setTimeout(done, 3000));
-    console.log("killing the host in the middle of a worker's command");
+    console.log("killing the host in the middle of a agent's command");
     die();
     return;
   }

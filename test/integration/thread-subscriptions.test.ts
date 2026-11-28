@@ -24,8 +24,8 @@ it("joins thread subscriptions to the caller's transaction without granting exte
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "Router", tools: ["route", "reply"] },
-    work: {
-      setup: { model, instructions: "Worker", tools: [] },
+    agent: {
+      setup: { model, instructions: "Agent", tools: [] },
       tools: [],
       maxConcurrent: 1,
     },
@@ -36,7 +36,7 @@ it("joins thread subscriptions to the caller's transaction without granting exte
     });
     await until(
       async () => (await core.router.ticket(ticket, context)).status === "idle",
-      "worker to finish",
+      "agent to finish",
     );
     const thread = "external:review";
     await expect(

@@ -39,7 +39,7 @@ function journal(sequence: number, text = "Orion report"): HistoryEvent {
       kind: "ticket-report",
       ticket: "k1",
       key: `r${sequence}`,
-      workId: 7,
+      agentRunId: 7,
       report: { state: "ready", summary: text, at: sequence },
     },
   };
@@ -74,7 +74,7 @@ describe("history journal service", () => {
     expect(await history.read(2)).toEqual({ found: false });
     expect((await history.page(0, 1)).items[0]).toMatchObject({
       event: "history:1",
-      refs: ["ticket:k1", "report:k1:r1", "work:7"],
+      refs: ["ticket:k1", "report:k1:r1", "agent:7"],
     });
     await history.close();
   });

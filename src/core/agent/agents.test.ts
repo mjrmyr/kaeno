@@ -8,49 +8,49 @@ import {
 } from "../../../test/mocks/durable.ts";
 import { conversationId, taskId } from "../../../test/mocks/identifiers.ts";
 import {
-  listWork,
-  NoWorkSlot,
+  listAgents,
+  NoAgentSlot,
   storedPlan,
   readPlan,
-  WORKER_ID,
-  Work,
-  WorkIndex,
-  WorkScope,
-  type WorkReports,
+  AGENT_ID,
+  Agents,
+  AgentIndex,
+  AgentScope,
+  type AgentReports,
 } from "./index.ts";
 vi.mock("@earendil-works/pi-durable", async () => {
   const { createMockSdk } = await import("../../../test/mocks/sdk.ts");
   return createMockSdk();
 });
-function reports(): WorkReports {
+function reports(): AgentReports {
   return {
-    report: vi.fn<WorkReports["report"]>().mockResolvedValue(undefined),
-    ended: vi.fn<WorkReports["ended"]>().mockResolvedValue(undefined),
+    report: vi.fn<AgentReports["report"]>().mockResolvedValue(undefined),
+    ended: vi.fn<AgentReports["ended"]>().mockResolvedValue(undefined),
     retainedConversations: vi
-      .fn<WorkReports["retainedConversations"]>()
+      .fn<AgentReports["retainedConversations"]>()
       .mockResolvedValue([]),
   };
 }
 function setup(): {
-  work: Work;
+  agent: Agents;
   runtime: ReturnType<typeof createMockRuntime>;
-  reports: WorkReports;
+  reports: AgentReports;
 } {
   const runtime = createMockRuntime(createMockTransaction());
   const sink = reports();
-  const work = new Work(() => runtime, sink, {
+  const agent = new Agents(() => runtime, sink, {
     setup: { model: { provider: "faux", modelId: "x" }, instructions: "" },
     surface: () => ({ tools: new Map(), extensions: new Map() }),
     maxDepth: 2,
     maxConcurrent: 4,
   });
-  return { work, runtime, reports: sink };
+  return { agent, runtime, reports: sink };
 }
 function pending(): TaskRecord<JsonValue, JsonValue, unknown> {
   return {
     id: taskId(24),
     conversationId: conversationId(12),
-    kind: "kaeno.work",
+    kind: "kaeno.agent",
     version: 1,
     input: { title: "Job", agent: "root" },
     background: true,
@@ -59,58 +59,58 @@ function pending(): TaskRecord<JsonValue, JsonValue, unknown> {
   };
 }
 it("publishes orchestration and parent tools and reports an empty directory", async () => {
-  const { work, runtime } = setup();
-  expect(work.orchestrationTools.map((tool) => tool.name)).toEqual([
-    "start_work",
-    "list_work",
-    "inspect_work",
-    "message_work",
-    "cancel_work",
+  const { agent, runtime } = setup();
+  expect(agent.orchestrationTools.map((tool) => tool.name)).toEqual([
+    "start_agent",
+    "list_agents",
+    "inspect_agent",
+    "message_agent",
+    "cancel_agent",
   ]);
-  expect(work.parentTools.map((tool) => tool.name)).toEqual([
+  expect(agent.parentTools.map((tool) => tool.name)).toEqual([
     "message_parent",
     "report",
   ]);
-  expect(await listWork(() => runtime, conversationId(12))).toEqual([]);
-  const start = work.orchestrationTools.find(
-    (tool) => tool.name === "start_work",
+  expect(await listAgents(() => runtime, conversationId(12))).toEqual([]);
+  const start = agent.orchestrationTools.find(
+    (tool) => tool.name === "start_agent",
   );
   if (!start) {
-    throw new Error("Missing start_work tool");
+    throw new Error("Missing start_agent tool");
   }
   expect(start.parameters).toMatchObject({ required: ["title", "brief"] });
   expect(start.parameters).not.toHaveProperty("properties.agent");
   expect(start.description).not.toContain("Pick an agent");
 });
 it("preserves the durable task and document identities behind the public API", () => {
-  const { work } = setup();
-  expect(work.extension.name).toBe("kaeno-work");
-  expect(work.extension.tasks).toHaveLength(1);
-  const definition = work.extension.tasks?.[0].definition;
-  expect(definition).toMatchObject({ name: "kaeno.work", version: 4 });
+  const { agent } = setup();
+  expect(agent.extension.name).toBe("kaeno-agent");
+  expect(agent.extension.tasks).toHaveLength(1);
+  const definition = agent.extension.tasks?.[0].definition;
+  expect(definition).toMatchObject({ name: "kaeno.agent", version: 4 });
   expect(Object.keys(definition?.phases ?? {})).toEqual([
     "start",
     "supervise",
     "message",
     "report",
   ]);
-  expect(WorkIndex.definition).toMatchObject({
-    kind: "kaeno.work-index",
+  expect(AgentIndex.definition).toMatchObject({
+    kind: "kaeno.agent-index",
     version: 1,
     scope: "conversation",
     history: "latest",
     fork: "initial",
   });
-  expect(WorkIndex.definition.initial()).toEqual({ launches: {} });
-  expect(WorkScope.definition).toMatchObject({
-    kind: "kaeno.work-node",
+  expect(AgentIndex.definition.initial()).toEqual({ launches: {} });
+  expect(AgentScope.definition).toMatchObject({
+    kind: "kaeno.agent-node",
     version: 1,
     scope: "conversation",
     history: "latest",
     fork: "initial",
   });
-  expect(WorkScope.definition.initial()).toEqual({
-    workId: null,
+  expect(AgentScope.definition.initial()).toEqual({
+    agentRunId: null,
     depth: 0,
     maxDepth: null,
     agent: null,
@@ -120,11 +120,11 @@ it("preserves the durable task and document identities behind the public API", (
     progress: null,
     outcome: null,
   });
-  expect(work.extension.tools).toEqual([
-    ...work.orchestrationTools,
-    ...work.parentTools,
+  expect(agent.extension.tools).toEqual([
+    ...agent.orchestrationTools,
+    ...agent.parentTools,
   ]);
-  expect(work.extension.tools?.every((tool) => tool.replay === "safe")).toBe(
+  expect(agent.extension.tools?.every((tool) => tool.replay === "safe")).toBe(
     true,
   );
 });
@@ -195,15 +195,15 @@ it.each(states)(
         ? { ...base, state }
         : { ...base, state },
     );
-    expect(await listWork(() => runtime, conversationId(12))).toEqual([
+    expect(await listAgents(() => runtime, conversationId(12))).toEqual([
       { id: taskId(24), title: "Job", agent: "root", status },
     ]);
   },
 );
 it("recognizes a full slot so the router can queue a ticket instead of failing it", () => {
-  const { work } = setup();
-  expect(work.isNoSlot(new NoWorkSlot("full"))).toBe(true);
-  expect(work.isNoSlot(new Error("full"))).toBe(false);
+  const { agent } = setup();
+  expect(agent.isNoSlot(new NoAgentSlot("full"))).toBe(true);
+  expect(agent.isNoSlot(new Error("full"))).toBe(false);
 });
 
 it("admits work with the generic setup", async () => {
@@ -215,14 +215,14 @@ it("admits work with the generic setup", async () => {
     model: { provider: "faux", modelId: "new" },
     instructions: "",
   };
-  const work = new Work(() => runtime, reports(), {
+  const agent = new Agents(() => runtime, reports(), {
     setup,
     surface: () => ({ tools: new Map(), extensions: new Map() }),
     maxDepth: 2,
     maxConcurrent: 4,
   });
   expect(
-    await work.launch(
+    await agent.launch(
       {
         owner: conversationId(12),
         key: "assignment",
@@ -236,7 +236,7 @@ it("admits work with the generic setup", async () => {
     ),
   ).toBe(taskId(25));
   expect(created.mock.calls[0][1]).toMatchObject({
-    agent: WORKER_ID,
+    agent: AGENT_ID,
     plan: storedPlan({ setup }),
   });
 });

@@ -3,7 +3,7 @@ import type { Resources } from "./resources.ts";
 import type { Pod } from "./client.ts";
 
 export interface Reservation {
-  workId: number;
+  agentRunId: number;
   conversationId: number;
   pod: string;
   token: string;
@@ -27,7 +27,8 @@ export function assertIdentity(
   if (
     pod.metadata.labels[OWNER_LABEL] !== options.owner ||
     pod.spec.runtimeClassName !== options.runtimeClassName ||
-    pod.metadata.annotations["kaeno.io/work"] !== String(reservation.workId) ||
+    pod.metadata.annotations["kaeno.io/agent-run"] !==
+      String(reservation.agentRunId) ||
     pod.metadata.annotations["kaeno.io/conversation"] !==
       String(reservation.conversationId) ||
     pod.metadata.annotations["kaeno.io/token-sha256"] !==
@@ -65,7 +66,7 @@ export function sandboxPod(
         [OWNER_LABEL]: options.owner,
       },
       annotations: {
-        "kaeno.io/work": String(reservation.workId),
+        "kaeno.io/agent-run": String(reservation.agentRunId),
         "kaeno.io/conversation": String(reservation.conversationId),
         "kaeno.io/token-sha256": tokenHash(reservation.token),
       },

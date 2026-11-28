@@ -1,17 +1,17 @@
 import type { Context } from "@earendil-works/chord";
 import { z } from "zod";
 import type { Binding } from "../conversation/index.ts";
-import type { WorkReports, WorkRuntime, WorkSettings } from "./model.ts";
-import { readPlan, type WorkInstance } from "./plan.ts";
-import { workConversation } from "./directory.ts";
-export async function assertSavedWorkFits(
-  harness: () => WorkRuntime,
-  settings: WorkSettings,
+import type { AgentReports, AgentRuntime, AgentSettings } from "./model.ts";
+import { readPlan, type AgentRun } from "./plan.ts";
+import { agentConversation } from "./directory.ts";
+export async function assertSavedAgentFits(
+  harness: () => AgentRuntime,
+  settings: AgentSettings,
   context: Context,
 ): Promise<void> {
   const problems: string[] = [];
   for (const { record } of (await harness().inspect(context)).tasks) {
-    if (record.kind !== "kaeno.work" || record.state.status === "terminal") {
+    if (record.kind !== "kaeno.agent" || record.state.status === "terminal") {
       continue;
     }
     try {
@@ -25,14 +25,14 @@ export async function assertSavedWorkFits(
       }
     } catch (error) {
       problems.push(
-        `Work #${record.id}: ${error instanceof Error ? error.message : String(error)}`,
+        `Agent #${record.id}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
   if (problems.length > 0) {
     throw new Error(
       [
-        "Saved WORK no longer fits the execution environment:",
+        "Saved agent runs no longer fit the execution environment:",
         ...problems.map((problem) => `- ${problem}`),
         "Restore the previous environment; finish or cancel the affected work before changing configuration.",
       ].join("\n"),
@@ -40,12 +40,12 @@ export async function assertSavedWorkFits(
   }
 }
 export async function validateSavedBindings(
-  harness: () => WorkRuntime,
+  harness: () => AgentRuntime,
   validate: (binding: Binding) => void,
   context: Context,
 ): Promise<void> {
   for (const { record } of (await harness().inspect(context)).tasks) {
-    if (record.kind !== "kaeno.work" || record.state.status === "terminal") {
+    if (record.kind !== "kaeno.agent" || record.state.status === "terminal") {
       continue;
     }
     const plan = readPlan(
@@ -57,26 +57,26 @@ export async function validateSavedBindings(
   }
 }
 export async function reconcileEnvironment(
-  harness: () => WorkRuntime,
-  reports: WorkReports,
-  settings: WorkSettings,
+  harness: () => AgentRuntime,
+  reports: AgentReports,
+  settings: AgentSettings,
   context: Context,
 ): Promise<void> {
   const environment = settings.environment;
   if (!environment) {
     return;
   }
-  const live: WorkInstance[] = [];
+  const live: AgentRun[] = [];
   for (const { record } of (await harness().inspect(context)).tasks) {
-    if (record.kind !== "kaeno.work" || record.state.status === "terminal") {
+    if (record.kind !== "kaeno.agent" || record.state.status === "terminal") {
       continue;
     }
     const conversation = await harness().commit(
-      (tx) => workConversation(tx, record),
+      (tx) => agentConversation(tx, record),
       context,
     );
     if (conversation !== undefined) {
-      live.push({ workId: record.id, conversationId: conversation });
+      live.push({ agentRunId: record.id, conversationId: conversation });
     }
   }
   await environment.reconcile(

@@ -46,10 +46,10 @@ async function started(options: { topics?: boolean } = {}) {
   });
   const core = await openKaeno({
     database: new DatabaseSync(":memory:"),
-    work: {
+    agent: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: [],
       },
       tools: [],

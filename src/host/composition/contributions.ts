@@ -1,7 +1,7 @@
 import {
   bindingSchema,
   ROUTER_EXTENSION,
-  WORK_EXTENSION,
+  AGENT_EXTENSION,
   type Binding,
   type KaenoExtension,
 } from "../../core/application/index.ts";
@@ -21,11 +21,11 @@ export interface RolePolicy {
 }
 export interface AgentPolicies {
   readonly assistant: RolePolicy;
-  readonly worker: RolePolicy;
+  readonly agent: RolePolicy;
 }
 export type ContributionPolicy = (base: {
   readonly assistant: RolePolicy;
-  readonly worker: RolePolicy;
+  readonly agent: RolePolicy;
 }) => AgentPolicies;
 
 interface Selection {
@@ -42,8 +42,8 @@ interface ResolvedContributions {
   skillBinding: Binding | undefined;
 }
 interface ResolvedExtensions {
-  workerTools: readonly string[];
-  resolve(role: "assistant" | "worker"): ResolvedContributions;
+  agentTools: readonly string[];
+  resolve(role: "assistant" | "agent"): ResolvedContributions;
 }
 const privateBindingSchema = bindingSchema.omit({ owner: true }).strict();
 
@@ -52,7 +52,7 @@ export function resolveExtensions(options: {
   standard: readonly KaenoExtension[];
   sourceSkills: SkillCatalog;
   assistantTools: readonly string[];
-  workerTools: readonly string[];
+  agentTools: readonly string[];
   policy?: ContributionPolicy;
   skills?: readonly string[];
   routerSkills?: readonly string[];
@@ -62,7 +62,7 @@ export function resolveExtensions(options: {
     (extension): extension is AgentExtension => extension.runtime !== undefined,
   );
   const names = new Set([
-    WORK_EXTENSION,
+    AGENT_EXTENSION,
     ROUTER_EXTENSION,
     "kaeno-tool-authority",
   ]);
@@ -99,7 +99,7 @@ export function resolveExtensions(options: {
   }
   for (const name of new Set([
     ...options.assistantTools,
-    ...options.workerTools,
+    ...options.agentTools,
   ])) {
     tools.add(name);
   }
@@ -107,7 +107,7 @@ export function resolveExtensions(options: {
     for (const tool of extension.runtime.durable.tools ?? []) {
       if (
         options.assistantTools.includes(tool.name) ||
-        options.workerTools.includes(tool.name)
+        options.agentTools.includes(tool.name)
       ) {
         throw new Error(`Duplicate standard tool: ${tool.name}`);
       }
@@ -189,10 +189,10 @@ export function resolveExtensions(options: {
         },
       ],
     },
-    worker: {
-      available: [{ tools: options.workerTools }, sourceSkills],
+    agent: {
+      available: [{ tools: options.agentTools }, sourceSkills],
       defaults: [
-        { tools: options.workerTools },
+        { tools: options.agentTools },
         {
           skills:
             options.skills ?? options.sourceSkills.list().map(({ id }) => id),
@@ -203,15 +203,15 @@ export function resolveExtensions(options: {
   const policy: AgentPolicies = options.policy?.(base) ?? base;
   const roles = {
     assistant: policyOf(policy.assistant, "Assistant"),
-    worker: policyOf(policy.worker, "Worker"),
+    agent: policyOf(policy.agent, "Agent"),
   };
 
   return {
-    workerTools: roles.worker.available.tools,
-    resolve(role: "assistant" | "worker"): ResolvedContributions {
+    agentTools: roles.agent.available.tools,
+    resolve(role: "assistant" | "agent"): ResolvedContributions {
       const selected = roles[role].defaults;
       const skills =
-        role === "worker"
+        role === "agent"
           ? selected.skills.filter((id) => !options.routerSkills?.includes(id))
           : selected.skills;
       const skillBinding = skillBinder(catalog)(skills);

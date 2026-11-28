@@ -16,7 +16,7 @@ it("validates exact tool selection against the host-provided surface", () => {
   };
   expect(() =>
     assertSetupFits(
-      "worker",
+      "agent",
       {
         model: { provider: "openai", modelId: "x" },
         instructions: "",
@@ -27,7 +27,7 @@ it("validates exact tool selection against the host-provided surface", () => {
   ).not.toThrow();
   expect(() =>
     assertSetupFits(
-      "worker",
+      "agent",
       {
         model: { provider: "openai", modelId: "x" },
         instructions: "",
@@ -38,7 +38,7 @@ it("validates exact tool selection against the host-provided surface", () => {
   ).toThrow(/not available/);
   expect(() =>
     assertSetupFits(
-      "worker",
+      "agent",
       {
         model: { provider: "openai", modelId: "x" },
         instructions: "",

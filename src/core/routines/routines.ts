@@ -202,7 +202,7 @@ export class Routines {
       readOnlyTools: [LIST_ROUTINES],
       start: async (core, signal) => {
         this.core = core;
-        if (!core.work) {
+        if (!core.agent) {
           return;
         }
         const tick = () => void this.tick(Date.now());
@@ -342,7 +342,7 @@ export class Routines {
     if (last && (await this.isRunning(routine, BACKGROUND_CONTEXT))) {
       if (now - last.startedAt > routine.timeoutMinutes * 60_000) {
         const core = this.attached();
-        const works = await core.harness.commit(
+        const agentRuns = await core.harness.commit(
           (tx) =>
             core.router.stopTicket(
               tx,
@@ -352,7 +352,7 @@ export class Routines {
             ),
           BACKGROUND_CONTEXT,
         );
-        await core.router.abortWorks(works, BACKGROUND_CONTEXT);
+        await core.router.abortAgentRuns(agentRuns, BACKGROUND_CONTEXT);
       }
       return;
     }
@@ -375,8 +375,8 @@ export class Routines {
     now: number,
   ): Promise<string> {
     const core = this.attached();
-    if (!core.work) {
-      throw new Error("Routines need WORK, which is not configured");
+    if (!core.agent) {
+      throw new Error("Routines need an agent runtime");
     }
     const key = `routine:${routine.id}:${slot ?? `manual:${now}`}`;
     const previous = this.store.lastRun(routine.id);
@@ -475,9 +475,9 @@ export class Routines {
 
   private validate(input: unknown): RoutineFields {
     const parsed = routineInputSchema.parse(input);
-    const work = this.attached().work;
-    if (!work) {
-      throw new Error("Routines need WORK, which is not configured");
+    const agent = this.attached().agent;
+    if (!agent) {
+      throw new Error("Routines need an agent runtime");
     }
     return parsed;
   }

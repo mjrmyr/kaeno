@@ -40,7 +40,7 @@ const workspaceExtension = {
       tools: [
         defineTool({
           name: "inspect_workspace",
-          description: "Inspect the worker workspace",
+          description: "Inspect the agent workspace",
           parameters: Type.Object({}),
           execute: async () => ({}),
         }),
@@ -49,24 +49,24 @@ const workspaceExtension = {
   },
 };
 
-it("starts with no definitions or skills and a real generic worker setup", async () => {
+it("starts with no definitions or skills and a real generic agent setup", async () => {
   const { configFile } = await fixture();
   const config = await loadEnvironment({ configFile });
   expect(config.assistant.instructions).toBe(KAENO_PERSONA);
   expect(config.assistant.instructions).toContain("You are Kaeno");
   expect(config.assistant.model).toEqual(DEFAULT_MODEL);
-  expect(config.work.setup.model).toEqual(DEFAULT_MODEL);
-  expect(config.work.setup.instructions).toBe("");
-  expect(config.work.setup.bindings).toEqual([]);
-  expect(config.work.setup.tools).toEqual(
-    expect.arrayContaining(["read", "bash", "start_work", "report"]),
+  expect(config.agent.setup.model).toEqual(DEFAULT_MODEL);
+  expect(config.agent.setup.instructions).toBe("");
+  expect(config.agent.setup.bindings).toEqual([]);
+  expect(config.agent.setup.tools).toEqual(
+    expect.arrayContaining(["read", "bash", "start_agent", "report"]),
   );
   expect(config.assistant.tools).toContain("route");
   expect(config.assistant.tools).not.toContain("bash");
-  expect(config.assistant.tools).not.toContain("start_work");
+  expect(config.assistant.tools).not.toContain("start_agent");
   for (const tool of ["memory_search", "list_routines"]) {
     expect(config.assistant.tools).toContain(tool);
-    expect(config.work.tools).not.toContain(tool);
+    expect(config.agent.tools).not.toContain(tool);
   }
   expect(config.diagnostics).toEqual([]);
 });
@@ -89,11 +89,11 @@ it("uses one shared model, with environment override before configuration before
     provider: "anthropic",
     modelId: "custom/model",
   });
-  expect(configured.work.setup.model).toEqual(configured.assistant.model);
+  expect(configured.agent.setup.model).toEqual(configured.assistant.model);
   const model = { provider: "faux", modelId: "override" };
   const overridden = await loadEnvironment({ configFile, defaultModel: model });
   expect(overridden.assistant.model).toEqual(model);
-  expect(overridden.work.setup.model).toEqual(model);
+  expect(overridden.agent.setup.model).toEqual(model);
 });
 it.each(["", "openai", "/model", "openai/"])(
   "rejects malformed model %j",
@@ -131,12 +131,12 @@ it("binds all configured skills to both roles by default, with durable snapshots
     ],
   };
   expect(assigned(config.assistant)).toEqual(expected);
-  expect(assigned(config.work.setup)).toEqual(expected);
+  expect(assigned(config.agent.setup)).toEqual(expected);
   expect(config.assistant.tools).toContain("read_skill");
-  expect(config.work.setup.tools).toContain("read_skill");
+  expect(config.agent.setup.tools).toContain("read_skill");
 });
 it.each([undefined, ["kaeno:*"]])(
-  "loads Kaeno's own skills without configuration, keeping router skills from workers (selection %j)",
+  "loads Kaeno's own skills without configuration, keeping router skills from agents (selection %j)",
   async (skills) => {
     const { configFile } = await fixture(skills ? { skills } : {});
     const config = await loadEnvironment({
@@ -150,7 +150,7 @@ it.each([undefined, ["kaeno:*"]])(
         expect.objectContaining({ id: "kaeno:github" }),
       ],
     });
-    expect(assigned(config.work.setup)).toEqual({
+    expect(assigned(config.agent.setup)).toEqual({
       skills: [expect.objectContaining({ id: "kaeno:github" })],
     });
   },
@@ -165,7 +165,7 @@ it.each([{ skills: [] }, { skills: ["local:guide"] }, { skills: ["local:*"] }])(
     };
     const expected = skills.length === 0 ? undefined : binding;
     expect(assigned(config.assistant)).toEqual(expected);
-    expect(assigned(config.work.setup)).toEqual(expected);
+    expect(assigned(config.agent.setup)).toEqual(expected);
   },
 );
 it("rejects unknown skills and malformed selected sources, not silently dropping them", async () => {
@@ -184,7 +184,7 @@ it("diagnoses malformed unselected skills without preventing an explicit valid s
   await put(join(root, "skills/broken/SKILL.md"), "invalid");
   const config = await loadEnvironment({ configFile });
   expect(config.diagnostics).toHaveLength(1);
-  expect(assigned(config.work.setup)).toEqual({
+  expect(assigned(config.agent.setup)).toEqual({
     skills: [expect.objectContaining({ id: "local:guide" })],
   });
 });
@@ -193,25 +193,25 @@ it("retains skill snapshots offline after the source directory is deleted", asyn
   const first = await loadEnvironment({ configFile });
   await rm(join(root, "skills"), { recursive: true });
   const offline = await loadEnvironment({ configFile, sourceMode: "offline" });
-  expect(assigned(offline.work.setup)).toEqual(assigned(first.work.setup));
+  expect(assigned(offline.agent.setup)).toEqual(assigned(first.agent.setup));
   expect(offline.assistant.instructions).toBe(KAENO_PERSONA);
 });
-it("keeps worker-only extension tools outside the router role", async () => {
+it("keeps agent-only extension tools outside the router role", async () => {
   const { configFile } = await fixture();
   const config = await loadEnvironment({
     configFile,
     extensions: [workspaceExtension],
     policy: (base) => ({
       ...base,
-      worker: {
-        available: [...base.worker.available, workspaceExtension],
-        defaults: [...base.worker.defaults, workspaceExtension],
+      agent: {
+        available: [...base.agent.available, workspaceExtension],
+        defaults: [...base.agent.defaults, workspaceExtension],
       },
     }),
   });
   expect(config.assistant.tools).not.toContain("inspect_workspace");
-  expect(config.work.setup.tools).toContain("inspect_workspace");
-  expect(config.work.tools).toContain("inspect_workspace");
+  expect(config.agent.setup.tools).toContain("inspect_workspace");
+  expect(config.agent.tools).toContain("inspect_workspace");
 });
 it("rejects role defaults outside their available tools", async () => {
   const { configFile } = await fixture();
@@ -220,7 +220,7 @@ it("rejects role defaults outside their available tools", async () => {
       configFile,
       policy: (base) => ({
         ...base,
-        worker: { available: [{ tools: [] }], defaults: base.worker.defaults },
+        agent: { available: [{ tools: [] }], defaults: base.agent.defaults },
       }),
     }),
   ).rejects.toThrow("outside policy availability");
@@ -349,7 +349,7 @@ it("parses explicit execution providers, defaults Docker and resolves backend fi
     { provider: "docker" },
     { provider: "docker", configFile: "" },
     { provider: "docker", configFile: "docker.json", cpus: 1 },
-    { provider: "kubernetes", configFile: "cluster.json", image: "worker:v2" },
+    { provider: "kubernetes", configFile: "cluster.json", image: "agent:v2" },
   ]) {
     expect(() =>
       parseEnvironmentConfiguration(

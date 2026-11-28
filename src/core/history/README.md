@@ -10,7 +10,7 @@ numbers come from the ticket's monotonic `nextAssignment` counter.
 Core owns a disposable projection (`history_projection*`) in the database the
 host must pass as `OpenKaenoOptions.history` (`kaeno.sqlite` in production): SQL rows, an FTS5 index and a
 checkpoint, plus every reference an event touches (`ticket:k1`, `trigger:t1`,
-`thread:KEY`, `work:123`, `assignment:k1:1`, `report:k1:KEY`). It reads the journal only through its range reader, never durable's private schema,
+`thread:KEY`, `agent:123`, `assignment:k1:1`, `report:k1:KEY`). It reads the journal only through its range reader, never durable's private schema,
 conversation entries, tool transcripts, memory tool payloads or memory prompt
 sections. Text that a trigger, input or report itself quotes is indexed as-is.
 

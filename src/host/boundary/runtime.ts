@@ -357,9 +357,9 @@ export class BoundaryRuntime {
   private answerRequest(
     instance: BoundaryInstance,
     id: number,
-    work: Promise<unknown>,
+    operation: Promise<unknown>,
   ): void {
-    work.then(
+    operation.then(
       (value) =>
         this.sendToChild(instance, {
           type: "answerRequest",

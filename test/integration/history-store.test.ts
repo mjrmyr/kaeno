@@ -14,7 +14,7 @@ function event(sequence: number, text = "Orion CI fix"): IndexEvent {
     sequence,
     at: sequence,
     kind: "ticket-report",
-    refs: ["ticket:k1", `work:${sequence}`],
+    refs: ["ticket:k1", `agent:${sequence}`],
     text,
   };
 }
@@ -77,11 +77,11 @@ describe("historical projection", () => {
         store.search({ query: "Orion", ref: "ticket:missing" }).items,
       ).toEqual([]);
       expect(
-        store.search({ query: "", ref: "work:2" }).items.map((item) => ({
+        store.search({ query: "", ref: "agent:2" }).items.map((item) => ({
           event: item.event,
           refs: item.refs,
         })),
-      ).toEqual([{ event: "history:2", refs: ["ticket:k1", "work:2"] }]);
+      ).toEqual([{ event: "history:2", refs: ["agent:2", "ticket:k1"] }]);
       expect(store.search({ query: "" }).items).toEqual([]);
     } finally {
       database.close();

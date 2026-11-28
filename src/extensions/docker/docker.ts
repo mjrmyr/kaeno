@@ -11,9 +11,9 @@ import type {
 } from "../execution/index.ts";
 
 const execFile = promisify(execFileCallback);
-const MANAGED_LABEL = "kaeno.io/managed-work";
-const ID_LABEL = "kaeno.io/work-id";
-const IMAGE_LABEL = "kaeno.io/work-image";
+const MANAGED_LABEL = "kaeno.io/managed-agent";
+const ID_LABEL = "kaeno.io/agent-id";
+const IMAGE_LABEL = "kaeno.io/agent-image";
 const TOKEN_HASH_LABEL = "kaeno.io/token-sha256";
 const ENV_PORT = 7070;
 const inspectedContainerSchema = z.array(
@@ -316,18 +316,18 @@ export class DockerSandboxProvider implements SandboxProvider {
       const id = container.labels[ID_LABEL];
       const owned =
         id?.startsWith(`${this.namespace}-`) ||
-        (!id && container.name.startsWith(`kaeno-work-${this.namespace}-`));
+        (!id && container.name.startsWith(`kaeno-agent-${this.namespace}-`));
       if (!owned) {
         continue;
       }
       if (!id || !keep.has(id)) {
-        const nameId = container.name.startsWith("kaeno-work-")
-          ? container.name.slice("kaeno-work-".length)
+        const nameId = container.name.startsWith("kaeno-agent-")
+          ? container.name.slice("kaeno-agent-".length)
           : undefined;
         const removableId = id ?? nameId;
         if (!removableId) {
           throw new Error(
-            `Managed container has no recoverable work id: ${container.name}`,
+            `Managed container has no recoverable agent run ID: ${container.name}`,
           );
         }
         await this.engine.remove(container.name, volumeName(removableId));
@@ -417,11 +417,11 @@ function containerName(id: string): string {
   if (!/^[A-Za-z0-9_.-]{1,120}$/.test(id)) {
     throw new Error(`Invalid sandbox id: ${id}`);
   }
-  return `kaeno-work-${id}`;
+  return `kaeno-agent-${id}`;
 }
 
 function volumeName(id: string): string {
-  return `kaeno-workspace-${containerName(id).slice("kaeno-work-".length)}`;
+  return `kaeno-workspace-${containerName(id).slice("kaeno-agent-".length)}`;
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {

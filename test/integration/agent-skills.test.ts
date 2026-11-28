@@ -16,8 +16,8 @@ import { openKaeno } from "../../src/core/application/index.ts";
 import { loadEnvironment } from "../../src/host/composition/index.ts";
 import { startTicket, ticketWhen, until } from "../mocks/router.ts";
 
-it("gives the generic worker lazy tools for every configured source skill", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "kaeno-worker-skills-"));
+it("gives the generic agent lazy tools for every configured source skill", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "kaeno-agenter-skills-"));
   async function put(path: string, text: string) {
     await mkdir(join(directory, path, ".."), { recursive: true });
     await writeFile(join(directory, path), text);
@@ -66,8 +66,8 @@ it("gives the generic worker lazy tools for every configured source skill", asyn
           (message) => message.role !== "system",
         );
         let role = "chat";
-        if (system.includes("You are Kaeno WORK")) {
-          role = system.includes("generic child workers") ? "parent" : "leaf";
+        if (system.includes("You are a Kaeno agent")) {
+          role = system.includes("generic child agents") ? "parent" : "leaf";
         }
         prompts.set(role, system);
         if (role === "chat") {
@@ -77,7 +77,7 @@ it("gives the generic worker lazy tools for every configured source skill", asyn
           if (last.toolName === "list_skills") {
             lists.set(role, JSON.stringify(last));
             return role === "parent"
-              ? call("start_work", {
+              ? call("start_agent", {
                   title: "Leaf",
                   brief: "Discover and read the guide if assigned.",
                 })
@@ -91,7 +91,7 @@ it("gives the generic worker lazy tools for every configured source skill", asyn
         }
         if (
           role === "parent" &&
-          JSON.stringify(last?.content).includes("Child Work")
+          JSON.stringify(last?.content).includes("Child Agent")
         ) {
           return fauxAssistantMessage("PARENT REPORT");
         }

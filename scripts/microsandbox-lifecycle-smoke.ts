@@ -13,9 +13,9 @@ import {
 } from "../src/extensions/microsandbox/index.ts";
 
 const namespace = `smoke-${randomBytes(6).toString("hex")}`;
-const name = `kaeno-work-${namespace}-work-recovery`;
+const name = `kaeno-agent-${namespace}-agent-recovery`;
 const sandbox: SandboxIdentity = {
-  id: "work-recovery",
+  id: "agent-recovery",
   token: randomBytes(32).toString("hex"),
   image: process.argv[2] ?? "kaeno:local",
 };
@@ -119,7 +119,9 @@ try {
   assert.equal((await engine.inspect(name))?.running, true);
   await restarted.reconcile([]);
   assert.equal(await engine.inspect(name), undefined);
-  console.log("reconciliation retained live work and removed the orphan VM");
+  console.log(
+    "reconciliation retained live agent runs and removed the orphan VM",
+  );
 } finally {
   await provider.remove(sandbox);
   await provider.remove(sandbox);

@@ -23,7 +23,7 @@ import { dockerExecutionProvider } from "../src/extensions/docker/index.ts";
 import { kubernetesExecutionProvider } from "../src/extensions/kubernetes/index.ts";
 import { microsandboxExecutionProvider } from "../src/extensions/microsandbox/index.ts";
 
-const directory = await mkdtemp(join(tmpdir(), "kaeno-work-smoke-"));
+const directory = await mkdtemp(join(tmpdir(), "kaeno-agent-smoke-"));
 const provider = process.argv[2] ?? "docker";
 const configFile = join(directory, "config.json");
 await writeFile(
@@ -50,9 +50,9 @@ const backend = await loadExecution(configuration.execution, [
 const faux = fauxProvider({ provider: "openai" });
 const models = createModels();
 models.setProvider(faux.provider);
-let workerListedSkills = false;
-let workerRanShell = false;
-let workerShellResult = "";
+let agentListedSkills = false;
+let agentRanShell = false;
+let agentShellResult = "";
 faux.setResponses(
   Array.from({ length: 20 }, () => async (request) => {
     const last = request.messages.findLast(
@@ -61,32 +61,32 @@ faux.setResponses(
     const system = JSON.stringify(
       request.messages.filter((message) => message.role === "system"),
     );
-    const isWork = system.includes("You are Kaeno WORK");
-    if (isWork && last?.role === "user") {
+    const isAgent = system.includes("You are a Kaeno agent");
+    if (isAgent && last?.role === "user") {
       return fauxAssistantMessage([fauxToolCall("list_skills", {})], {
         stopReason: "toolUse",
       });
     }
     if (
-      isWork &&
+      isAgent &&
       last?.role === "toolResult" &&
       last.toolName === "list_skills"
     ) {
-      workerListedSkills =
+      agentListedSkills =
         !last.isError &&
         last.content.some((item) => item.type === "text" && item.text === "[]");
       return fauxAssistantMessage(
         [
           fauxToolCall("bash", {
-            command: "echo WORK_SANDBOX_OK; uname -s; id -u; pwd",
+            command: "echo AGENT_SANDBOX_OK; uname -s; id -u; pwd",
           }),
         ],
         { stopReason: "toolUse" },
       );
     }
-    if (isWork && last?.role === "toolResult" && last.toolName === "bash") {
-      workerRanShell = !last.isError;
-      workerShellResult = JSON.stringify(last);
+    if (isAgent && last?.role === "toolResult" && last.toolName === "bash") {
+      agentRanShell = !last.isError;
+      agentShellResult = JSON.stringify(last);
       return fauxAssistantMessage([
         fauxText(`Verified command ran in the ${provider} sandbox.`),
       ]);
@@ -112,7 +112,7 @@ faux.setResponses(
         [
           fauxToolCall("reply", {
             to: report[1],
-            text: "Worker report received and summarized.",
+            text: "Agent report received and summarized.",
           }),
         ],
         { stopReason: "toolUse" },
@@ -128,7 +128,7 @@ faux.setResponses(
                 trigger: trigger[1],
                 kind: "accept",
                 title: `${provider} smoke test`,
-                ack: "Started the worker.",
+                ack: "Started the agent.",
               },
             ],
           }),
@@ -145,7 +145,7 @@ const core = await openKaeno({
   models,
   assistant: configuration.assistant,
   extensions: [...configuration.extensions, ...backend.extensions],
-  work: { ...configuration.work, environment: backend.environment },
+  agent: { ...configuration.agent, environment: backend.environment },
 });
 const server = new ApiServer(core, randomBytes(32).toString("hex")).server;
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -168,7 +168,7 @@ try {
   let replies = await core.router.readReplies(thread, 0, BACKGROUND_CONTEXT);
   while (
     !replies.replies.some((reply) =>
-      reply.text.includes("Worker report received"),
+      reply.text.includes("Agent report received"),
     ) &&
     Date.now() < end
   ) {
@@ -177,23 +177,23 @@ try {
   }
   const output = replies.replies.map((reply) => reply.text).join("\n---\n");
   console.log(output);
-  if (!output.includes("Worker report received")) {
-    throw new Error("Timed out waiting for the worker report");
+  if (!output.includes("Agent report received")) {
+    throw new Error("Timed out waiting for the agent report");
   }
-  if (!workerListedSkills) {
+  if (!agentListedSkills) {
     throw new Error(
-      "The worker did not successfully discover its empty skill list",
+      "The agent did not successfully discover its empty skill list",
     );
   }
-  console.log(workerShellResult);
+  console.log(agentShellResult);
   if (
-    !workerRanShell ||
-    !["WORK_SANDBOX_OK", "Linux", "1000", "/workspace"].every((expected) =>
-      workerShellResult.includes(expected),
+    !agentRanShell ||
+    !["AGENT_SANDBOX_OK", "Linux", "1000", "/workspace"].every((expected) =>
+      agentShellResult.includes(expected),
     )
   ) {
     throw new Error(
-      `The worker did not successfully run the verification command in ${provider}`,
+      `The agent did not successfully run the verification command in ${provider}`,
     );
   }
 } finally {
@@ -202,7 +202,7 @@ try {
     for (const { record } of (await core.harness.inspect(BACKGROUND_CONTEXT))
       .tasks) {
       if (
-        record.kind === "kaeno.work" &&
+        record.kind === "kaeno.agent" &&
         ["pending", "running"].includes(record.state.status)
       ) {
         await core.harness.abortTask(record.id, BACKGROUND_CONTEXT);

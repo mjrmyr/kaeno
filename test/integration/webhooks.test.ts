@@ -43,18 +43,18 @@ function lastInput(request: ModelContext) {
   return request.messages.findLast((message) => message.role !== "system");
 }
 
-async function fixture(pauseWorker?: () => Promise<void>) {
+async function fixture(pauseAgent?: () => Promise<void>) {
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
-  const workerRequests: ModelContext[] = [];
+  const agentRequests: ModelContext[] = [];
   faux.setResponses(
     Array.from({ length: 100 }, () => async (request: ModelContext) => {
       const last = lastInput(request);
       const text = JSON.stringify(last?.content);
-      if (getCurrentSystemPrompt(request.messages).includes("WORKER")) {
-        workerRequests.push(request);
-        await pauseWorker?.();
+      if (getCurrentSystemPrompt(request.messages).includes("AGENT")) {
+        agentRequests.push(request);
+        await pauseAgent?.();
         if (last?.role === "toolResult") {
           return answer("Nothing needed.");
         }
@@ -106,10 +106,10 @@ async function fixture(pauseWorker?: () => Promise<void>) {
       },
     ],
     onReport: (error) => console.error("REPORT", error),
-    work: {
+    agent: {
       setup: {
         model,
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: ["report", "follow_thread"],
       },
       tools: ["report", "follow_thread"],
@@ -189,7 +189,7 @@ async function fixture(pauseWorker?: () => Promise<void>) {
     ticket,
     idleAfter,
     followingTicket,
-    workerRequests,
+    agentRequests,
     close,
   };
 }
@@ -243,16 +243,16 @@ it("wakes a ticket following the source's thread with a system event", async () 
       disposition: { kind: "passed", tickets: ["k1"] },
     });
     await fx.idleAfter(2);
-    expect(JSON.stringify(fx.workerRequests.at(-1)?.messages)).toContain(
+    expect(JSON.stringify(fx.agentRequests.at(-1)?.messages)).toContain(
       "from nightly via homelab",
     );
   });
 });
 
-it("gives an untrusted actor of a verified source no access to the worker", async () => {
+it("gives an untrusted actor of a verified source no access to the agent", async () => {
   await withFixture(async (fx) => {
     await fx.followingTicket("ci:pr-12");
-    const seen = fx.workerRequests.length;
+    const seen = fx.agentRequests.length;
 
     const stranger = await fx.post(
       "ci",
@@ -275,7 +275,7 @@ it("gives an untrusted actor of a verified source no access to the worker", asyn
       (await fx.core.router.trigger(bot.body.trigger, context)).authority,
     ).toBe("system");
     await fx.idleAfter(2);
-    expect(JSON.stringify(fx.workerRequests.slice(seen))).not.toContain(
+    expect(JSON.stringify(fx.agentRequests.slice(seen))).not.toContain(
       "stranger",
     );
   });
@@ -369,15 +369,15 @@ it("aborts an active Assignment when its thread closes", async () => {
   try {
     await fx.followingTicket("homelab:backups");
     paused = true;
-    const seen = fx.workerRequests.length;
+    const seen = fx.agentRequests.length;
     await fx.post("homelab", event("e1"));
-    await until(() => fx.workerRequests.length > seen, "active Assignment");
+    await until(() => fx.agentRequests.length > seen, "active Assignment");
     const assignment = (await fx.ticket())?.assignments.at(-1);
     if (!assignment) {
       throw new Error("Missing active Assignment");
     }
     expect(assignment.endedAt).toBeUndefined();
-    const abort = vi.spyOn(fx.core.router, "abortWorks");
+    const abort = vi.spyOn(fx.core.router, "abortAgentRuns");
 
     const closing = fx.post("homelab", event("e2", { closes: true }));
     await until(
@@ -386,7 +386,7 @@ it("aborts an active Assignment when its thread closes", async () => {
     );
     resume();
     expect((await closing).status).toBe(202);
-    expect(abort).toHaveBeenCalledWith([assignment.workId], context);
+    expect(abort).toHaveBeenCalledWith([assignment.agentRunId], context);
     expect(await fx.core.router.openConversations(context)).toEqual([]);
   } finally {
     resume();

@@ -9,38 +9,38 @@ import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { z } from "zod";
 import { setupSchema, type ConversationSetup } from "../conversation/index.ts";
 
-export interface WorkPlan {
+export interface AgentPlan {
   readonly setup: ConversationSetup;
 }
 
-export interface WorkInstance {
-  readonly workId: TaskId;
+export interface AgentRun {
+  readonly agentRunId: TaskId;
   readonly conversationId: ConversationId;
 }
-export interface WorkEnvironmentRuntime extends Pick<
+export interface AgentEnvironmentRuntime extends Pick<
   Harness,
   "commit" | "snapshot"
 > {}
 
-export interface WorkEnvironment {
+export interface AgentEnvironment {
   readonly identity: string;
   readonly cwd: string;
   capacity?(context: Context): Promise<number>;
   ensure(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
     context: Context,
   ): Promise<void>;
   lostReason?(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
     context: Context,
   ): Promise<string | undefined>;
-  release(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void>;
-  suspend?(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void>;
+  release(agent: AgentRun, runtime: AgentEnvironmentRuntime): Promise<void>;
+  suspend?(agent: AgentRun, runtime: AgentEnvironmentRuntime): Promise<void>;
   reconcile(
-    live: readonly WorkInstance[],
-    runtime: WorkEnvironmentRuntime,
+    live: readonly AgentRun[],
+    runtime: AgentEnvironmentRuntime,
     retained: readonly ConversationId[],
   ): Promise<void>;
   executionEnvironment(
@@ -61,14 +61,14 @@ const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
 );
 const planSchema = z.object({ setup: setupSchema });
 
-export function readPlan(value: unknown): WorkPlan {
+export function readPlan(value: unknown): AgentPlan {
   return planSchema.parse(value);
 }
 
-export function storedPlan(plan: WorkPlan): JsonValue {
+export function storedPlan(plan: AgentPlan): JsonValue {
   return jsonValueSchema.parse(
     copyJson(plan, { omitUndefinedProperties: true }),
   );
 }
 
-export const WORKER_ID = "kaeno:worker";
+export const AGENT_ID = "kaeno:agent";

@@ -5,13 +5,13 @@ export type {
   ChannelDelivery,
   KaenoExtension,
   OpenKaenoOptions,
-  WorkOptions,
+  AgentOptions,
 } from "./kaeno.ts";
 export { readBinding, bindingSchema } from "../conversation/index.ts";
 export type { Binding, ConversationSetup } from "../conversation/index.ts";
 export { parseTaskId, parseConversationId } from "../durable/index.ts";
 export type { Stored } from "../durable/index.ts";
-export { listWork, WORK_TOOLS, WORK_EXTENSION } from "../work/index.ts";
+export { listAgents, AGENT_TOOLS, AGENT_EXTENSION } from "../agent/index.ts";
 export {
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
@@ -36,11 +36,11 @@ export { readReplies } from "../outbox/index.ts";
 export type { ChannelRoute, Reply, ReplyPage } from "../outbox/index.ts";
 export { qualifiedIdMatches } from "../conversation/index.ts";
 export type {
-  WorkEnvironment,
-  WorkEnvironmentRuntime,
-  WorkInstance,
-  WorkPlan,
-} from "../work/index.ts";
+  AgentEnvironment,
+  AgentEnvironmentRuntime,
+  AgentRun,
+  AgentPlan,
+} from "../agent/index.ts";
 export type {
   Extension,
   HarnessOptions,

@@ -37,10 +37,10 @@ it("starts channels before scheduling resumes and aborts before reverse cleanup"
   }
   const core = await openKaeno({
     database: new DatabaseSync(":memory:"),
-    work: {
+    agent: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: [],
       },
       tools: [],
@@ -67,10 +67,10 @@ it("cleans up started channels and extensions when a later channel fails to star
   await expect(
     openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],
@@ -128,10 +128,10 @@ it("recovers Telegram state after removing its empty durable extension registrat
   try {
     const original = await openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],
@@ -153,10 +153,10 @@ it("recovers Telegram state after removing its empty durable extension registrat
     }
     const recovered = await openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],

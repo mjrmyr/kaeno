@@ -156,13 +156,13 @@ export async function assignment(
   ticket: string,
   index = 0,
 ): Promise<TaskId> {
-  let workId: number | undefined;
+  let agentRunId: number | undefined;
   await until(async () => {
-    workId = (await core.router.ticket(ticket, context)).assignments[index]
-      ?.workId;
-    return workId !== undefined;
+    agentRunId = (await core.router.ticket(ticket, context)).assignments[index]
+      ?.agentRunId;
+    return agentRunId !== undefined;
   }, `assignment ${index} of ${ticket}`);
-  return parseTaskId(workId);
+  return parseTaskId(agentRunId);
 }
 
 export async function ticketConversation(

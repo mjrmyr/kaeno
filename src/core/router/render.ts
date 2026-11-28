@@ -158,7 +158,7 @@ export function recallTicket(
             .join(", ")}`,
         ]
       : []),
-    `assignments: ${ticket.assignments.map((assignment) => `work #${assignment.workId}${assignment.endedAt === undefined ? " (live)" : ""}`).join(", ") || "none yet"}`,
+    `assignments: ${ticket.assignments.map((assignment) => `agent run #${assignment.agentRunId}${assignment.endedAt === undefined ? " (live)" : ""}`).join(", ") || "none yet"}`,
     ...(ticket.pending.length
       ? [`pending inputs: ${ticket.pending.length}`]
       : []),

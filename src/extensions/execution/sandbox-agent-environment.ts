@@ -10,9 +10,9 @@ import {
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { randomBytes } from "node:crypto";
 import type {
-  WorkEnvironment,
-  WorkEnvironmentRuntime,
-  WorkInstance,
+  AgentEnvironment,
+  AgentEnvironmentRuntime,
+  AgentRun,
 } from "../../core/application/index.ts";
 import type {
   SandboxIdentity,
@@ -29,8 +29,8 @@ interface SandboxState extends JsonObject {
   identity: SandboxIdentityData | null;
   holder: number | null;
 }
-const WorkSandbox = defineDoc<SandboxState>({
-  kind: "kaeno.work-sandbox",
+const AgentSandbox = defineDoc<SandboxState>({
+  kind: "kaeno.agent-sandbox",
   version: 1,
   scope: "conversation",
   history: "latest",
@@ -38,7 +38,7 @@ const WorkSandbox = defineDoc<SandboxState>({
   initial: () => ({ identity: null, holder: null }),
 });
 
-export class SandboxWorkEnvironment implements WorkEnvironment {
+export class SandboxAgentEnvironment implements AgentEnvironment {
   readonly cwd = "/workspace";
   readonly identity: string;
   private readonly options: {
@@ -73,19 +73,19 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
   }
 
   ensure(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
     context: Context,
   ): Promise<void> {
-    return this.inOrder(work.conversationId, async () => {
+    return this.inOrder(agent.conversationId, async () => {
       const identity = await runtime.commit(async (tx) => {
-        const state = await tx.doc(WorkSandbox, work.conversationId);
+        const state = await tx.doc(AgentSandbox, agent.conversationId);
         state.identity ??= {
-          id: `work-${work.workId}`,
+          id: `agent-${agent.agentRunId}`,
           token: randomBytes(32).toString("hex"),
           image: this.options.image,
         };
-        state.holder = Number(work.workId);
+        state.holder = Number(agent.agentRunId);
         return { ...state.identity };
       }, context);
       await this.options.sandbox.ensure(
@@ -99,26 +99,26 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
     });
   }
 
-  suspend(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void> {
-    return this.inOrder(work.conversationId, async () => {
+  suspend(agent: AgentRun, runtime: AgentEnvironmentRuntime): Promise<void> {
+    return this.inOrder(agent.conversationId, async () => {
       const state = await runtime.snapshot(
-        WorkSandbox,
-        work.conversationId,
+        AgentSandbox,
+        agent.conversationId,
         BACKGROUND_CONTEXT,
       );
-      if (state?.identity && state.holder === Number(work.workId)) {
+      if (state?.identity && state.holder === Number(agent.agentRunId)) {
         await this.options.sandbox.stop(state.identity);
       }
     });
   }
 
   async release(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
   ): Promise<void> {
     const state = await runtime.snapshot(
-      WorkSandbox,
-      work.conversationId,
+      AgentSandbox,
+      agent.conversationId,
       BACKGROUND_CONTEXT,
     );
     if (state?.identity) {
@@ -127,18 +127,18 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
   }
 
   async reconcile(
-    live: readonly WorkInstance[],
-    runtime: WorkEnvironmentRuntime,
+    live: readonly AgentRun[],
+    runtime: AgentEnvironmentRuntime,
     retained: readonly ConversationId[],
   ): Promise<void> {
     const conversations = new Set([
-      ...live.map((work) => work.conversationId),
+      ...live.map((agent) => agent.conversationId),
       ...retained,
     ]);
     const identities: SandboxIdentity[] = [];
     for (const conversation of conversations) {
       const state = await runtime.snapshot(
-        WorkSandbox,
+        AgentSandbox,
         conversation,
         BACKGROUND_CONTEXT,
       );
@@ -157,7 +157,7 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
     context: Context,
   ): Promise<ExecutionEnv | undefined> {
     const state = await target.read.snapshot(
-      WorkSandbox,
+      AgentSandbox,
       target.conversationId,
       context,
     );
@@ -171,7 +171,7 @@ export class SandboxWorkEnvironment implements WorkEnvironment {
   }
 }
 async function everOwnedSandbox(
-  runtime: WorkEnvironmentRuntime,
+  runtime: AgentEnvironmentRuntime,
 ): Promise<boolean> {
   let cursor: Cursor | undefined;
   do {
@@ -181,7 +181,7 @@ async function everOwnedSandbox(
     );
     for (const conversation of page.items) {
       const state = await runtime.snapshot(
-        WorkSandbox,
+        AgentSandbox,
         conversation.id,
         BACKGROUND_CONTEXT,
       );

@@ -129,27 +129,30 @@ export class WebhookServer {
         const threads = event.threads.map(
           (thread) => `${source.name}:${thread}`,
         );
-        const { received, works } = await core.harness.commit(async (tx) => {
-          const prepared = await source.admit(tx, event, {
-            key: `${source.name}:${id}`,
-            source: source.name,
-            threads,
-            actor,
-            content: text,
-          });
-          if (!prepared) {
-            return { received: null, works: [] };
-          }
-          const result = await core.router.receive(tx, prepared);
-          const works = [];
-          if (closes && !result.duplicate) {
-            for (const thread of prepared.threads) {
-              works.push(...(await core.router.closeThread(tx, thread)));
+        const { received, agentRuns } = await core.harness.commit(
+          async (tx) => {
+            const prepared = await source.admit(tx, event, {
+              key: `${source.name}:${id}`,
+              source: source.name,
+              threads,
+              actor,
+              content: text,
+            });
+            if (!prepared) {
+              return { received: null, agentRuns: [] };
             }
-          }
-          return { received: result, works };
-        }, BACKGROUND_CONTEXT);
-        await core.router.abortWorks(works, BACKGROUND_CONTEXT);
+            const result = await core.router.receive(tx, prepared);
+            const agentRuns = [];
+            if (closes && !result.duplicate) {
+              for (const thread of prepared.threads) {
+                agentRuns.push(...(await core.router.closeThread(tx, thread)));
+              }
+            }
+            return { received: result, agentRuns };
+          },
+          BACKGROUND_CONTEXT,
+        );
+        await core.router.abortAgentRuns(agentRuns, BACKGROUND_CONTEXT);
         if (!received) {
           return json(202, { ignored: true });
         }

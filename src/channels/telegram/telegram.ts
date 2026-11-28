@@ -57,7 +57,7 @@ const imageTypes = new Set([
   "image/webp",
 ]);
 const help =
-  "Kaeno here. Send me anything as text or a photo; each task gets its own thread, and replies there go straight to its worker. /jobs lists tickets; /show <ticket> shows its latest report; /cancel <ticket> stops one; /stop stops this thread's ticket (or all tickets in the main chat); /new gives Kaeno a fresh context and leaves tickets running.";
+  "Kaeno here. Send me anything as text or a photo; each task gets its own thread, and replies there go straight to its agent. /jobs lists tickets; /show <ticket> shows its latest report; /cancel <ticket> stops one; /stop stops this thread's ticket (or all tickets in the main chat); /new gives Kaeno a fresh context and leaves tickets running.";
 
 export interface TelegramChannelOptions {
   allowedChatIds: readonly number[];
@@ -182,7 +182,7 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
     const router = core().router;
     if (text === "/stop") {
       const main = thread === mainThread(chatId);
-      const { tickets, works } = await router.stopAll(
+      const { tickets, agentRuns } = await router.stopAll(
         tx,
         main ? undefined : thread,
       );
@@ -192,7 +192,7 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
       if (tickets.length) {
         reply = `Stopped ${tickets.join(", ")}. Sandbox cleanup may still be in progress.`;
       }
-      return { reply, abort: works };
+      return { reply, abort: agentRuns };
     }
     if (text === "/new") {
       return {
@@ -215,13 +215,13 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
     if (target) {
       const id = `k${target[2]}`;
       if (target[1] === "cancel") {
-        const works = await router.stopTicket(
+        const agentRuns = await router.stopTicket(
           tx,
           id,
           "owner",
           "cancelled by the owner",
         );
-        return { reply: `Cancellation requested for ${id}.`, abort: works };
+        return { reply: `Cancellation requested for ${id}.`, abort: agentRuns };
       }
       const ticket = await router.ticket(id, context);
       const report = ticket.reports.at(-1);
@@ -304,7 +304,7 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
       }, context);
       if (outcome) {
         try {
-          await core().router.abortWorks(outcome.abort, context);
+          await core().router.abortAgentRuns(outcome.abort, context);
           if (outcome.compact) {
             await core().router.compact(context);
           }

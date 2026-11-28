@@ -16,7 +16,7 @@ import { ApiServer } from "../../src/channels/api/index.ts";
 import {
   openKaeno,
   type Kaeno,
-  type WorkEnvironment,
+  type AgentEnvironment,
 } from "../../src/core/application/index.ts";
 import {
   CREATE_ROUTINE,
@@ -46,7 +46,7 @@ function batch(request: ModelContext): string {
   return JSON.stringify(request.messages.slice(start + 1));
 }
 
-async function open(environment?: WorkEnvironment): Promise<{
+async function open(environment?: AgentEnvironment): Promise<{
   core: Kaeno;
   routines: Routines;
   listed: string[];
@@ -64,7 +64,7 @@ async function open(environment?: WorkEnvironment): Promise<{
         (message) => message.role !== "system",
       );
       const content = batch(request);
-      if (getCurrentSystemPrompt(request.messages).includes("WORKER")) {
+      if (getCurrentSystemPrompt(request.messages).includes("AGENT")) {
         if (content.includes("FAIL")) {
           return answer("partial", {
             stopReason: "error",
@@ -157,9 +157,9 @@ async function open(environment?: WorkEnvironment): Promise<{
       ],
     },
     onReport: (error) => errors.push(error),
-    work: {
+    agent: {
       ...(environment ? { environment } : {}),
-      setup: { model, instructions: "WORKER", tools: ["report"] },
+      setup: { model, instructions: "AGENT", tools: ["report"] },
       tools: ["report"],
       maxConcurrent: 2,
     },
@@ -201,8 +201,8 @@ it("serves and runs routines through the owner API without separate registration
     ]);
     const run = await fetch(`${url}/${id}/run`, { headers, method: "POST" });
     expect(run.status).toBe(202);
-    const { workId } = await run.json();
-    expect(await core.router.ticket(workId, context)).toMatchObject({
+    const { agentRunId } = await run.json();
+    expect(await core.router.ticket(agentRunId, context)).toMatchObject({
       title: "Routine: Daily reports",
     });
   } finally {
@@ -211,10 +211,10 @@ it("serves and runs routines through the owner API without separate registration
   }
 });
 
-async function works(core: Kaeno) {
+async function agentRuns(core: Kaeno) {
   return (
     await core.harness.commit(
-      (tx) => tx.scanTasks({ kind: "kaeno.work" }, 100),
+      (tx) => tx.scanTasks({ kind: "kaeno.agent" }, 100),
       context,
     )
   ).items;
@@ -222,7 +222,9 @@ async function works(core: Kaeno) {
 async function settled(core: Kaeno) {
   await until(
     async () =>
-      (await works(core)).every((record) => record.state.status === "terminal"),
+      (await agentRuns(core)).every(
+        (record) => record.state.status === "terminal",
+      ),
     "every run to finish",
   );
 }
@@ -261,8 +263,8 @@ it("runs a due routine as a ticket once per slot and relays its report to the ro
     await routines.tick(t0 + 61 * minute);
     const ticket = await lastTicket(core, routines);
     expect(ticket).toBe("k1");
-    const [run] = await works(core);
-    expect(await works(core)).toHaveLength(1);
+    const [run] = await agentRuns(core);
+    expect(await agentRuns(core)).toHaveLength(1);
     expect(run.input).toMatchObject({
       title: "Routine: PR check",
     });
@@ -288,10 +290,10 @@ it("runs a due routine as a ticket once per slot and relays its report to the ro
     await settled(core);
 
     await routines.tick(t0 + 61 * minute);
-    expect(await works(core)).toHaveLength(1);
+    expect(await agentRuns(core)).toHaveLength(1);
     await routines.tick(t0 + 121 * minute);
     expect(await lastTicket(core, routines)).toBe("k2");
-    expect(await works(core)).toHaveLength(2);
+    expect(await agentRuns(core)).toHaveLength(2);
     await ticketWhen(core, "k2", (value) => value.status === "idle");
     await settled(core);
 
@@ -350,7 +352,7 @@ it("stops a run past its deadline and refuses a manual run while one is unfinish
     );
     await routines.tick(t0 + 61 * minute);
     const ticket = await lastTicket(core, routines);
-    const workId = await assignment(core, ticket);
+    const agentRunId = await assignment(core, ticket);
     await ticketWhen(
       core,
       ticket,
@@ -362,13 +364,15 @@ it("stops a run past its deadline and refuses a manual run while one is unfinish
     );
 
     await routines.tick(t0 + 64 * minute);
-    expect((await core.harness.getTask(workId, context))?.abortRequested).toBe(
-      false,
-    );
+    expect(
+      (await core.harness.getTask(agentRunId, context))?.abortRequested,
+    ).toBe(false);
 
     await routines.tick(t0 + 67 * minute);
     await settled(core);
-    expect((await core.harness.getTask(workId, context))?.state).toMatchObject({
+    expect(
+      (await core.harness.getTask(agentRunId, context))?.state,
+    ).toMatchObject({
       status: "terminal",
       outcome: { status: "aborted" },
     });
@@ -377,7 +381,7 @@ it("stops a run past its deadline and refuses a manual run while one is unfinish
       ticket,
       status: "timed out after 5 minutes",
     });
-    expect(await works(core)).toHaveLength(1);
+    expect(await agentRuns(core)).toHaveLength(1);
     expect(errors).toEqual([]);
   } finally {
     await core.close();
@@ -399,7 +403,7 @@ it("shows a failed run as failed, although its durable task completed", async ()
     await routines.tick(t0 + 61 * minute);
     const ticket = await lastTicket(core, routines);
     await settled(core);
-    const [run] = await works(core);
+    const [run] = await agentRuns(core);
     expect(run.state).toMatchObject({ outcome: { status: "completed" } });
     await ticketWhen(core, ticket, (value) => value.status === "idle");
     const [view] = await routines.describe(t0 + 62 * minute);

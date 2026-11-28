@@ -6,12 +6,12 @@ import {
   MEMORY_TOOLS,
   ROUTER_TOOLS,
   ROUTINE_TOOLS,
-  WORK_TOOLS,
+  AGENT_TOOLS,
   type ConversationSetup,
   type KaenoExtension,
   type ModelRef,
-  type WorkEnvironment,
-  type WorkOptions,
+  type AgentEnvironment,
+  type AgentOptions,
 } from "../../core/application/index.ts";
 import { DEFAULT_MODEL, KAENO_PERSONA, parseModelRef } from "./persona.ts";
 import {
@@ -32,12 +32,12 @@ import {
   type ExecutionConfiguration,
 } from "./configuration.ts";
 
-const ORCHESTRATION = WORK_TOOLS.orchestration;
+const ORCHESTRATION = AGENT_TOOLS.orchestration;
 const CODING = (CodingTools.tools ?? []).map((tool) => tool.name);
-const WORKER_TOOLS = [
+const DEFAULT_AGENT_TOOLS = [
   ...CODING,
   ...ORCHESTRATION,
-  ...WORK_TOOLS.parent,
+  ...AGENT_TOOLS.parent,
   ...ROUTER_TOOLS.ticket,
 ];
 
@@ -71,7 +71,7 @@ export interface LoadEnvironmentOptions {
   sourceMode?: "refresh" | "offline";
   skillSources?: readonly DefinitionSource[];
   routerSkills?: readonly string[];
-  environment?: WorkEnvironment;
+  environment?: AgentEnvironment;
   maxDepth?: number;
   maxConcurrent?: number;
   defaultModel?: ModelRef;
@@ -83,7 +83,7 @@ export interface LoadedEnvironment {
   execution: ExecutionConfiguration;
   assistant: ConversationSetup;
   extensions: KaenoExtension[];
-  work: WorkOptions;
+  agent: AgentOptions;
   diagnostics: Diagnostic[];
 }
 
@@ -149,12 +149,12 @@ export async function loadEnvironment(
           ...ROUTINE_TOOLS,
           ...SKILL_TOOLS,
         ],
-        workerTools: [...WORKER_TOOLS, ...SKILL_TOOLS],
+        agentTools: [...DEFAULT_AGENT_TOOLS, ...SKILL_TOOLS],
         policy: options.policy,
         skills: config.skills,
         routerSkills: options.routerSkills,
       });
-      function setupFor(role: "assistant" | "worker"): ConversationSetup {
+      function setupFor(role: "assistant" | "agent"): ConversationSetup {
         const assigned = contributions.resolve(role);
         return {
           model,
@@ -167,7 +167,7 @@ export async function loadEnvironment(
         };
       }
       const assistant = setupFor("assistant");
-      const setup = setupFor("worker");
+      const setup = setupFor("agent");
       return {
         execution: config.execution,
         assistant,
@@ -177,10 +177,10 @@ export async function loadEnvironment(
             extension.runtime ? [extension.runtime] : [],
           ),
         ],
-        work: {
+        agent: {
           setup,
           environment: options.environment,
-          tools: contributions.workerTools,
+          tools: contributions.agentTools,
           maxDepth: options.maxDepth ?? 2,
           maxConcurrent: options.maxConcurrent ?? 4,
         },

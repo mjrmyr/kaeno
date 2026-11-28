@@ -157,7 +157,7 @@ async function routerDefault(request: ModelContext) {
   }
   return answer(text.includes("<trigger") ? "HELLO" : "noted");
 }
-async function workerDefault(request: ModelContext) {
+async function agentDefault(request: ModelContext) {
   const content = JSON.stringify(lastUserContent(request));
   if (content.includes("follow-up")) {
     return answer("SECOND");
@@ -171,7 +171,7 @@ async function workerDefault(request: ModelContext) {
 async function open(options: {
   inbox: ReturnType<typeof inbox>;
   router?: FauxResponseFactory;
-  worker?: FauxResponseFactory;
+  agent?: FauxResponseFactory;
   storage?: Storage;
   allowedChatIds?: number[];
   topics?: boolean;
@@ -180,13 +180,13 @@ async function open(options: {
   const models = createModels();
   models.setProvider(faux.provider);
   const routerRequests: ModelContext[] = [];
-  const workerRequests: ModelContext[] = [];
+  const agentRequests: ModelContext[] = [];
   faux.setResponses(
     Array.from({ length: 100 }, () => async (...args) => {
       const [request] = args;
-      if (getCurrentSystemPrompt(request.messages).includes("WORKER")) {
-        workerRequests.push(request);
-        return (options.worker ?? workerDefault)(...args);
+      if (getCurrentSystemPrompt(request.messages).includes("AGENT")) {
+        agentRequests.push(request);
+        return (options.agent ?? agentDefault)(...args);
       }
       routerRequests.push(request);
       return (options.router ?? routerDefault)(...args);
@@ -207,13 +207,13 @@ async function open(options: {
         onError: errors,
       }),
     ],
-    work: {
-      setup: { model, instructions: "WORKER", tools: ["report"] },
+    agent: {
+      setup: { model, instructions: "AGENT", tools: ["report"] },
       tools: ["report"],
       maxConcurrent: 2,
     },
   });
-  return { core, errors, routerRequests, workerRequests };
+  return { core, errors, routerRequests, agentRequests };
 }
 async function caughtUp(input: ReturnType<typeof inbox>, offset: number) {
   await vi.waitFor(() =>
@@ -298,10 +298,10 @@ it("ignores a duplicate update, in one batch or redelivered later", async () => 
   }
 });
 
-it("opens a topic for an accepted ticket and passes later messages there straight to its worker", async () => {
+it("opens a topic for an accepted ticket and passes later messages there straight to its agent", async () => {
   const input = inbox();
   input.client.createTopic.mockResolvedValue(77);
-  const { core, routerRequests, workerRequests } = await open({
+  const { core, routerRequests, agentRequests } = await open({
     inbox: input,
     topics: true,
   });
@@ -313,7 +313,7 @@ it("opens a topic for an accepted ticket and passes later messages there straigh
       "Research",
     );
     await sent(input, 111, "Done: RESULT 42", { threadId: 77 });
-    expect(JSON.stringify(workerRequests[0].messages)).toContain(
+    expect(JSON.stringify(agentRequests[0].messages)).toContain(
       "task: Research",
     );
     expect(await core.router.ticket("k1", context)).toMatchObject({
@@ -336,7 +336,7 @@ it("opens a topic for an accepted ticket and passes later messages there straigh
     const later = routerRequests.slice(routerTurns).map(batch).join("\n");
     expect(later).not.toContain('<trigger id=\\"t2\\"');
     expect(later).toContain("<passed");
-    const second = JSON.stringify(workerRequests.at(-1)?.messages);
+    const second = JSON.stringify(agentRequests.at(-1)?.messages);
     expect(second).toContain("RESULT 42");
     expect(second).toContain("follow-up question");
     expect((await core.router.ticket("k1", context)).assignments).toHaveLength(
@@ -349,7 +349,7 @@ it("opens a topic for an accepted ticket and passes later messages there straigh
 
 it("falls back to a reply chain when no topic can be created; a reply to the ack reaches the same ticket", async () => {
   const input = inbox();
-  const { core, errors, workerRequests } = await open({
+  const { core, errors, agentRequests } = await open({
     inbox: input,
     topics: true,
   });
@@ -375,7 +375,7 @@ it("falls back to a reply chain when no topic can be created; a reply to the ack
       quote: "On it: Research.",
       disposition: { kind: "passed", tickets: ["k1"] },
     });
-    expect(JSON.stringify(workerRequests.at(-1)?.messages)).toContain(
+    expect(JSON.stringify(agentRequests.at(-1)?.messages)).toContain(
       "follow-up on the ack",
     );
     input.push(

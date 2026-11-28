@@ -36,7 +36,7 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
   const models = createModels();
   models.setProvider(faux.provider);
   const model = { provider: "faux", modelId: "faux-1" };
-  const setup = { model, instructions: "PARENT", tools: ["start_work"] };
+  const setup = { model, instructions: "PARENT", tools: ["start_agent"] };
   const prompts: string[] = [];
   faux.setResponses(
     Array.from({ length: 30 }, () => async (request) => {
@@ -48,14 +48,14 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
         return fauxAssistantMessage("ok");
       }
       if (
-        system.includes("generic child workers") &&
+        system.includes("generic child agents") &&
         last?.role === "user" &&
-        !JSON.stringify(last.content).includes("Child Work")
+        !JSON.stringify(last.content).includes("Child Agent")
       ) {
         setup.instructions = "CHANGED";
         return fauxAssistantMessage(
           [
-            fauxToolCall("start_work", {
+            fauxToolCall("start_agent", {
               title: "Leaf",
               brief: "Answer",
             }),
@@ -63,12 +63,12 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
           { stopReason: "toolUse" },
         );
       }
-      if (system.includes("generic child workers")) {
+      if (system.includes("generic child agents")) {
         return fauxAssistantMessage(
           last?.role === "toolResult" ? "Waiting for child." : "PARENT REPORT",
         );
       }
-      if (system.includes("You are Kaeno WORK")) {
+      if (system.includes("You are a Kaeno agent")) {
         prompts.push(system);
         return fauxAssistantMessage("LEAF REPORT");
       }
@@ -84,9 +84,9 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
       instructions: "ROUTER",
       tools: [...ROUTER_ASSISTANT_TOOLS],
     },
-    work: {
+    agent: {
       setup,
-      tools: ["start_work"],
+      tools: ["start_agent"],
       maxDepth: 2,
       maxConcurrent: 3,
     },
@@ -128,7 +128,7 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
     ).toBe(true);
     const record = (
       await core.harness.commit((tx) => tx.scanTasks({}, 100), context)
-    ).items.find((task) => task.kind === "kaeno.work");
+    ).items.find((task) => task.kind === "kaeno.agent");
     expect(record?.version).toBe(4);
     expect(record?.input).toMatchObject({
       parent: { kind: "ticket", ticket },
@@ -137,7 +137,7 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
         setup: {
           model,
           instructions: expect.any(String),
-          tools: ["start_work"],
+          tools: ["start_agent"],
         },
       },
     });
@@ -153,7 +153,7 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
   }
 });
 
-it("rejects a generic worker setup that selects unavailable tools", async () => {
+it("rejects a generic agent setup that selects unavailable tools", async () => {
   const model = { provider: "faux", modelId: "faux-1" };
   await expect(
     openKaeno({
@@ -165,16 +165,16 @@ it("rejects a generic worker setup that selects unavailable tools", async () => 
         instructions: "ROUTER",
         tools: [...ROUTER_ASSISTANT_TOOLS],
       },
-      work: {
-        setup: { model, instructions: "WORKER", tools: ["missing_tool"] },
+      agent: {
+        setup: { model, instructions: "AGENT", tools: ["missing_tool"] },
         tools: [],
       },
     }),
   ).rejects.toThrow('tool "missing_tool" is not available here');
 });
 
-it.each(["message_parent", "report", "start_work", "list_work"])(
-  "keeps the WORK tool %s out of the assistant's selectable tools",
+it.each(["message_parent", "report", "start_agent", "list_agents"])(
+  "keeps the AGENT tool %s out of the assistant's selectable tools",
   async (tool) => {
     await expect(
       openKaeno({
@@ -186,10 +186,10 @@ it.each(["message_parent", "report", "start_work", "list_work"])(
           instructions: "ROUTER",
           tools: [tool],
         },
-        work: {
+        agent: {
           setup: {
             model: { provider: "faux", modelId: "faux-1" },
-            instructions: "WORKER",
+            instructions: "AGENT",
             tools: [],
           },
           tools: [],
@@ -199,7 +199,7 @@ it.each(["message_parent", "report", "start_work", "list_work"])(
   },
 );
 
-it("resumes a saved unfinished tree without a removed tool and its extension, including child work from the saved plan", async () => {
+it("resumes a saved unfinished tree without a removed tool and its extension, including child agents from the saved plan", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-plan-recovery-"));
   const path = join(directory, "db.sqlite");
   const faux = fauxProvider();
@@ -226,15 +226,15 @@ it("resumes a saved unfinished tree without a removed tool and its extension, in
       const last = request.messages.findLast(
         (message) => message.role !== "system",
       );
-      if (!system.includes("generic child workers")) {
+      if (!system.includes("generic child agents")) {
         return fauxAssistantMessage("LEAF REPORT");
       }
       if (
         last?.role === "user" &&
-        !JSON.stringify(last.content).includes("Child Work")
+        !JSON.stringify(last.content).includes("Child Agent")
       ) {
         return fauxAssistantMessage(
-          [fauxToolCall("start_work", { title: "Leaf", brief: "Answer" })],
+          [fauxToolCall("start_agent", { title: "Leaf", brief: "Answer" })],
           { stopReason: "toolUse" },
         );
       }
@@ -247,7 +247,7 @@ it("resumes a saved unfinished tree without a removed tool and its extension, in
   const pending = {
     identity: "test:pending",
     cwd: "/workspace",
-    ensure: async (_work: unknown, _runtime: unknown, ctx: typeof context) => {
+    ensure: async (_agent: unknown, _runtime: unknown, ctx: typeof context) => {
       ensuring = true;
       await new Promise<void>((_resolve, reject) => {
         if (ctx.abortSignal?.aborted) {
@@ -276,13 +276,13 @@ it("resumes a saved unfinished tree without a removed tool and its extension, in
     models,
     assistant,
     extensions: [extension],
-    work: {
+    agent: {
       setup: {
         model,
-        instructions: "WORKER",
-        tools: ["start_work", read.name],
+        instructions: "AGENT",
+        tools: ["start_agent", read.name],
       },
-      tools: ["start_work", read.name],
+      tools: ["start_agent", read.name],
       maxDepth: 2,
       environment: pending,
     },
@@ -299,9 +299,9 @@ it("resumes a saved unfinished tree without a removed tool and its extension, in
     storage: await openNodeSqliteStorage(path),
     models,
     assistant,
-    work: {
-      setup: { model, instructions: "WORKER", tools: ["start_work"] },
-      tools: ["start_work"],
+    agent: {
+      setup: { model, instructions: "AGENT", tools: ["start_agent"] },
+      tools: ["start_agent"],
       maxDepth: 2,
       environment: { ...pending, ensure: async () => {} },
     },
@@ -314,7 +314,7 @@ it("resumes a saved unfinished tree without a removed tool and its extension, in
       "the parent's report",
     );
     expect(done.reports.at(-1)).toMatchObject({ summary: "PARENT REPORT" });
-    expect(offered.flat()).toContain("start_work");
+    expect(offered.flat()).toContain("start_agent");
     expect(offered.flat()).not.toContain(read.name);
   } finally {
     await reopened.close();

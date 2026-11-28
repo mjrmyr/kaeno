@@ -88,7 +88,7 @@ async function gatewayFor(
     log: (line) => logs.push(line),
   });
   const base = await listen(gateway.server);
-  const token = gateway.urlFor("work-7").slice("http://placeholder".length);
+  const token = gateway.urlFor("agent-7").slice("http://placeholder".length);
   return { store, sandbox: `${base}${token}`, logs };
 }
 
@@ -121,7 +121,7 @@ it("forwards to the configured upstream, injecting credentials over the sandbox'
       }),
     }),
   ]);
-  expect(logs).toEqual(["work-7 POST zotero/api/users/1/items -> 200"]);
+  expect(logs).toEqual(["agent-7 POST zotero/api/users/1/items -> 200"]);
 });
 
 it("lists endpoints without their secrets", async () => {
@@ -210,7 +210,7 @@ it("follows a created thread for the sandbox before the sandbox sees the respons
       followed.push(`${sandbox} ${thread}`);
     },
   });
-  const sandbox = `${await listen(gateway.server)}${gateway.urlFor("work-3").slice("http://placeholder".length)}`;
+  const sandbox = `${await listen(gateway.server)}${gateway.urlFor("agent-3").slice("http://placeholder".length)}`;
 
   await fetch(`${sandbox}/github/repos/owner/repo/pulls/12`);
   const created = await fetch(`${sandbox}/github/repos/owner/repo/pulls`, {
@@ -218,7 +218,7 @@ it("follows a created thread for the sandbox before the sandbox sees the respons
     body: "{}",
   });
 
-  expect(followed).toEqual(["work-3 github:Owner/Repo#12"]);
+  expect(followed).toEqual(["agent-3 github:Owner/Repo#12"]);
   expect(created.status).toBe(201);
   expect(await created.json()).toEqual({
     number: 12,
@@ -244,14 +244,14 @@ it("still answers the sandbox when following a created thread fails", async () =
       throw new Error("no ticket");
     },
   });
-  const sandbox = `${await listen(gateway.server)}${gateway.urlFor("work-3").slice("http://placeholder".length)}`;
+  const sandbox = `${await listen(gateway.server)}${gateway.urlFor("agent-3").slice("http://placeholder".length)}`;
 
   const created = await fetch(`${sandbox}/github/repos/o/r/pulls`, {
     method: "POST",
   });
 
   expect(created.status).toBe(201);
-  expect(logs).toContain("work-3 could not follow github:o/r#1: no ticket");
+  expect(logs).toContain("agent-3 could not follow github:o/r#1: no ticket");
 });
 
 it("rejects upstreams with credentials, queries or other protocols", () => {
@@ -273,10 +273,10 @@ it("rejects upstreams with credentials, queries or other protocols", () => {
 it("lets the owner manage endpoints through the API without reading secrets back", async () => {
   const core = await openKaeno({
     database: new DatabaseSync(":memory:"),
-    work: {
+    agent: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: [],
       },
       tools: [],

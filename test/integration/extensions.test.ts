@@ -162,10 +162,10 @@ it("composes native tools/tasks/docs, transactional channel ingress and delivery
   try {
     core = await openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],
@@ -229,10 +229,10 @@ it("composes native tools/tasks/docs, transactional channel ingress and delivery
     await expect(
       openKaeno({
         database: new DatabaseSync(":memory:"),
-        work: {
+        agent: {
           setup: {
             model: { provider: "faux", modelId: "faux-1" },
-            instructions: "WORKER",
+            instructions: "AGENT",
             tools: [],
           },
           tools: [],
@@ -248,10 +248,10 @@ it("composes native tools/tasks/docs, transactional channel ingress and delivery
 
     core = await openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],
@@ -293,10 +293,10 @@ it("rejects a removed delivery capability before resuming its pending delivery",
     await expect(
       openKaeno({
         database: new DatabaseSync(":memory:"),
-        work: {
+        agent: {
           setup: {
             model: { provider: "faux", modelId: "faux-1" },
-            instructions: "WORKER",
+            instructions: "AGENT",
             tools: [],
           },
           tools: [],
@@ -333,10 +333,10 @@ it("rejects a removed delivery capability before resuming its pending delivery",
     await expect(
       openKaeno({
         database: new DatabaseSync(":memory:"),
-        work: {
+        agent: {
           setup: {
             model: { provider: "faux", modelId: "faux-1" },
-            instructions: "WORKER",
+            instructions: "AGENT",
             tools: [],
           },
           tools: [],
@@ -394,10 +394,10 @@ it.each(["extension", "task", "tool", "channel", "environment", "read-only"])(
     await expect(
       openKaeno({
         database: new DatabaseSync(":memory:"),
-        work: {
+        agent: {
           setup: {
             model: { provider: "faux", modelId: "faux-1" },
-            instructions: "WORKER",
+            instructions: "AGENT",
             tools: [],
           },
           tools: [],
@@ -434,10 +434,10 @@ it("rejects duplicate saved binding owners before any service restarts", async (
     await expect(
       openKaeno({
         database: new DatabaseSync(":memory:"),
-        work: {
+        agent: {
           setup: {
             model: { provider: "faux", modelId: "faux-1" },
-            instructions: "WORKER",
+            instructions: "AGENT",
             tools: [],
           },
           tools: [],
@@ -469,10 +469,10 @@ it("rejects duplicate saved binding owners before any service restarts", async (
     await expect(
       openKaeno({
         database: new DatabaseSync(":memory:"),
-        work: {
+        agent: {
           setup: {
             model: { provider: "faux", modelId: "faux-1" },
-            instructions: "WORKER",
+            instructions: "AGENT",
             tools: [],
           },
           tools: [],
@@ -514,10 +514,10 @@ it("aborts all started services and cleans them up when a later service fails", 
   await expect(
     openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],

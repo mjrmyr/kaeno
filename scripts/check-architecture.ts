@@ -106,9 +106,9 @@ function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
     clause.namedBindings.elements.every((element) => element.isTypeOnly)
   );
 }
-const workToolsFile = resolve(root, "src/core/work/tools.ts");
-const workToolNames = new Set<string>();
-for (const statement of program.getSourceFile(workToolsFile)?.statements ??
+const agentToolsFile = resolve(root, "src/core/agent/tools.ts");
+const agentToolNames = new Set<string>();
+for (const statement of program.getSourceFile(agentToolsFile)?.statements ??
   []) {
   if (
     ts.isVariableStatement(statement) &&
@@ -119,12 +119,12 @@ for (const statement of program.getSourceFile(workToolsFile)?.statements ??
         declaration.initializer &&
         ts.isStringLiteral(declaration.initializer)
       ) {
-        workToolNames.add(declaration.initializer.text);
+        agentToolNames.add(declaration.initializer.text);
       }
     }
   }
 }
-const workDirectory = resolve(root, "src/core/work") + sep;
+const agentDirectory = resolve(root, "src/core/agent") + sep;
 const coreForbiddenModules = new Set([
   "fs",
   "fs/promises",
@@ -247,14 +247,14 @@ for (const path of paths) {
     if (
       layer !== undefined &&
       !path.endsWith(".test.ts") &&
-      !path.startsWith(workDirectory) &&
+      !path.startsWith(agentDirectory) &&
       (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
-      workToolNames.has(node.text)
+      agentToolNames.has(node.text)
     ) {
       report(
         file,
         node,
-        `Use the WORK name constants from core instead of the literal "${node.text}".`,
+        `Use the AGENT name constants from core instead of the literal "${node.text}".`,
       );
     }
     if (path.endsWith(".test.ts")) {

@@ -26,7 +26,7 @@ export function historyExtension(history: History): Extension {
       defineTool({
         name: "search_history",
         description:
-          "Find typed historical evidence by literal words (AND), filtered by kind and/or ref (ticket:ID, trigger:ID, thread:KEY, work:ID, assignment:TICKET:NUMBER, report:TICKET:KEY). With a ref or kind, query may be empty to list every matching event. Stable sequence order, not relevance ranking. Hits cite immutable events; fetch exact text separately. Index lag is reported in status; no conversation transcripts.",
+          "Find typed historical evidence by literal words (AND), filtered by kind and/or ref (ticket:ID, trigger:ID, thread:KEY, agent:ID, assignment:TICKET:NUMBER, report:TICKET:KEY). With a ref or kind, query may be empty to list every matching event. Stable sequence order, not relevance ranking. Hits cite immutable events; fetch exact text separately. Index lag is reported in status; no conversation transcripts.",
         parameters: Type.Object({
           query: Type.String({ maxLength: 512 }),
           kind: Type.Optional(Type.String({ maxLength: 100 })),

@@ -45,7 +45,7 @@ it("retrieves bounded contextual memory from the live owner request but not syst
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "ROUTER", tools: [...MEMORY_TOOLS] },
-    work: { setup: { model, instructions: "WORKER", tools: [] }, tools: [] },
+    agent: { setup: { model, instructions: "AGENT", tools: [] }, tools: [] },
   });
   try {
     await receive(core, "Orion?", { key: "owner-request" });
@@ -59,7 +59,7 @@ it("retrieves bounded contextual memory from the live owner request but not syst
           key: "test:system-evidence",
           source: "test",
           threads: ["test:evidence"],
-          actor: "worker",
+          actor: "agent",
           authority: "system",
           content: "Lyra",
         }),

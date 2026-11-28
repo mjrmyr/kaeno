@@ -12,21 +12,21 @@ import {
 import { z } from "zod";
 import type { ConversationSetup, SetupSurface } from "../conversation/index.ts";
 import { parseConversationId, type Stored } from "../durable/index.ts";
-import type { WorkEnvironment } from "./plan.ts";
-const workParentSchema = z.discriminatedUnion("kind", [
+import type { AgentEnvironment } from "./plan.ts";
+const agentParentSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ticket"),
     ticket: z.string().regex(/^k[0-9]+$/),
   }),
   z.object({
-    kind: z.literal("work"),
+    kind: z.literal("agent"),
     conversationId: z.number().int().positive(),
   }),
 ]);
-export type WorkParent =
+export type AgentParent =
   | { kind: "ticket"; ticket: string }
-  | { kind: "work"; conversationId: ConversationId };
-export const workBriefSchema = z.union([
+  | { kind: "agent"; conversationId: ConversationId };
+export const agentBriefSchema = z.union([
   z.string(),
   z.array(
     z.union([
@@ -39,31 +39,31 @@ export const workBriefSchema = z.union([
     ]),
   ),
 ]);
-export type WorkBrief = z.infer<typeof workBriefSchema>;
-export const workConversationSchema = z.discriminatedUnion("kind", [
+export type AgentBrief = z.infer<typeof agentBriefSchema>;
+export const agentConversationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("owned") }),
   z.object({
     kind: z.literal("ticket"),
     id: z.number().int().positive(),
   }),
 ]);
-export type WorkConversation = z.infer<typeof workConversationSchema>;
-export interface WorkInput extends JsonObject {
+export type AgentConversation = z.infer<typeof agentConversationSchema>;
+export interface AgentInput extends JsonObject {
   title: string;
-  brief: WorkBrief;
+  brief: AgentBrief;
   agent: string;
   depth: number;
   maxDepth: number;
   parent: JsonValue;
   plan: JsonValue;
   environment: string | null;
-  conversation: WorkConversation;
+  conversation: AgentConversation;
 }
-export interface WorkResult {
+export interface AgentResult {
   status: "completed" | "failed";
   text: string;
 }
-export type WorkState =
+export type AgentState =
   | {
       phase: "start";
     }
@@ -88,35 +88,35 @@ export type WorkState =
       text: string;
       failed: boolean;
     };
-export type WorkTaskRuntime = TaskRuntime<
-  WorkInput,
-  WorkState,
-  Stored<WorkResult>,
+export type AgentTaskRuntime = TaskRuntime<
+  AgentInput,
+  AgentState,
+  Stored<AgentResult>,
   object
 >;
-export interface WorkRuntime extends Pick<
+export interface AgentRuntime extends Pick<
   Harness,
   "snapshot" | "getTask" | "commit" | "abortTask" | "inspect"
 > {}
-export const WorkIndex = defineDoc<{
-  launches: Record<string, TaskId<WorkResult>>;
+export const AgentIndex = defineDoc<{
+  launches: Record<string, TaskId<AgentResult>>;
   sentMessages?: Record<string, TaskId>;
 }>({
-  kind: "kaeno.work-index",
+  kind: "kaeno.agent-index",
   version: 1,
   scope: "conversation",
   history: "latest",
   fork: "initial",
   initial: () => ({ launches: {} }),
 });
-export interface WorkScopeState extends JsonObject {
-  workId: TaskId | null;
+export interface AgentScopeState extends JsonObject {
+  agentRunId: TaskId | null;
   depth: number;
   maxDepth: number | null;
   agent: string | null;
   plan: JsonValue | null;
   mailbox: ParentMessage | null;
-  question: WorkQuestion | null;
+  question: AgentQuestion | null;
   progress: string | null;
   outcome: "dropped" | "quiet" | null;
 }
@@ -124,20 +124,20 @@ interface ParentMessage extends JsonObject {
   text: string;
   state: "waiting" | "blocked";
 }
-interface WorkQuestion extends JsonObject {
+interface AgentQuestion extends JsonObject {
   id: number;
   text: string;
   askedAt: number;
   answered: boolean;
 }
-export const WorkScope = defineDoc<WorkScopeState>({
-  kind: "kaeno.work-node",
+export const AgentScope = defineDoc<AgentScopeState>({
+  kind: "kaeno.agent-node",
   version: 1,
   scope: "conversation",
   history: "latest",
   fork: "initial",
   initial: () => ({
-    workId: null,
+    agentRunId: null,
     depth: 0,
     maxDepth: null,
     agent: null,
@@ -148,34 +148,34 @@ export const WorkScope = defineDoc<WorkScopeState>({
     outcome: null,
   }),
 });
-export interface WorkView {
+export interface AgentView {
   id: TaskId;
   title: string;
   agent: string;
   status: string;
 }
-export interface WorkDetails extends WorkView {
+export interface AgentDetails extends AgentView {
   message?: string;
   pendingQuestion?: { id: number; text: string; askedAt: number };
   progress?: string;
   latest?: string;
-  children: WorkView[];
+  children: AgentView[];
 }
-export interface WorkSettings {
+export interface AgentSettings {
   setup: ConversationSetup;
-  environment?: WorkEnvironment;
+  environment?: AgentEnvironment;
   onReport?: (error: unknown) => void;
   surface: () => SetupSurface;
   maxDepth: number;
   maxConcurrent: number;
   maxActive?: number;
 }
-export interface WorkReports {
+export interface AgentReports {
   report(
     tx: Tx,
     reported: {
       ticket: string;
-      workId: TaskId;
+      agentRunId: TaskId;
       key: string;
       state:
         | "progress"
@@ -189,10 +189,15 @@ export interface WorkReports {
       handedOff?: boolean;
     },
   ): Promise<void>;
-  ended(tx: Tx, ticket: string, workId: TaskId): Promise<void>;
+  ended(tx: Tx, ticket: string, agentRunId: TaskId): Promise<void>;
   retainedConversations(context: Context): Promise<ConversationId[]>;
 }
-export type WorkTask = Task<WorkInput, WorkState, Stored<WorkResult>, object>;
+export type AgentTask = Task<
+  AgentInput,
+  AgentState,
+  Stored<AgentResult>,
+  object
+>;
 export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.string(),
@@ -203,11 +208,11 @@ export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
     z.record(z.string(), jsonValueSchema),
   ]),
 );
-export function briefRequestId(workId: number): string {
-  return `work:${workId}`;
+export function briefRequestId(agentRunId: number): string {
+  return `agent:${agentRunId}`;
 }
-export function readParent(value: JsonValue): WorkParent {
-  const parent = workParentSchema.parse(value);
+export function readParent(value: JsonValue): AgentParent {
+  const parent = agentParentSchema.parse(value);
   return parent.kind === "ticket"
     ? parent
     : { ...parent, conversationId: parseConversationId(parent.conversationId) };

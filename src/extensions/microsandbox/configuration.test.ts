@@ -88,7 +88,7 @@ it("uses extension-owned defaults and a stable local store identity without boot
 it("passes explicit settings to the shared lifecycle adapter", async () => {
   const loaded = await loadMicrosandboxConfiguration(
     await configFile({
-      image: "worker:v2",
+      image: "agent:v2",
       cpus: 1.5,
       memoryBytes: 536870912,
     }),
@@ -96,7 +96,7 @@ it("passes explicit settings to the shared lifecycle adapter", async () => {
   );
   expect(createSandboxEnvironment).toHaveBeenLastCalledWith({
     sandbox: expect.objectContaining({ identity: loaded.environment.identity }),
-    image: "worker:v2",
+    image: "agent:v2",
     limits: { cpus: 1.5, memoryBytes: 536870912 },
   });
 });

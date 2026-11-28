@@ -26,7 +26,7 @@ import {
 } from "../../src/core/application/index.ts";
 import { parseTaskId } from "../../src/core/durable/index.ts";
 import {
-  SandboxWorkEnvironment,
+  SandboxAgentEnvironment,
   type SandboxProvider,
 } from "../../src/extensions/execution/index.ts";
 
@@ -92,7 +92,7 @@ function fakeSandboxes() {
 }
 
 async function fixture(options: {
-  worker: FauxResponseFactory;
+  agent: FauxResponseFactory;
   maxConcurrent?: number;
 }) {
   const faux = fauxProvider();
@@ -101,8 +101,8 @@ async function fixture(options: {
   faux.setResponses(
     Array.from({ length: 200 }, () => async (...args) => {
       const [request] = args;
-      if (getCurrentSystemPrompt(request.messages).includes("WORKER")) {
-        return options.worker(...args);
+      if (getCurrentSystemPrompt(request.messages).includes("AGENT")) {
+        return options.agent(...args);
       }
       const last = request.messages.findLast(
         (message) => message.role !== "system",
@@ -126,7 +126,7 @@ async function fixture(options: {
     }),
   );
   const fake = fakeSandboxes();
-  const environment = new SandboxWorkEnvironment({
+  const environment = new SandboxAgentEnvironment({
     sandbox: fake.provider,
     image: "sandbox:test",
     limits: { cpus: 1, memoryBytes: 268435456 },
@@ -156,8 +156,8 @@ async function fixture(options: {
       },
     ],
     onReport: (error) => console.error("REPORT", error),
-    work: {
-      setup: { model, instructions: "WORKER", tools: ["report"] },
+    agent: {
+      setup: { model, instructions: "AGENT", tools: ["report"] },
       tools: ["report"],
       maxDepth: 1,
       maxConcurrent: options.maxConcurrent ?? 2,
@@ -197,10 +197,10 @@ function asksFirst(request: ModelContext) {
 
 it("never contacts the sandbox backend before this database owned a sandbox", async () => {
   const { core, reconciled } = await fixture({
-    worker: async () => answer("done"),
+    agent: async () => answer("done"),
   });
   try {
-    await core.work?.reconcileEnvironment(context);
+    await core.agent?.reconcileEnvironment(context);
     expect(reconciled).toEqual([]);
   } finally {
     await core.close();
@@ -209,7 +209,7 @@ it("never contacts the sandbox backend before this database owned a sandbox", as
 
 it("keeps a ticket's files across Assignments and removes them after the ticket ends", async () => {
   const { core, say, sandboxes, events } = await fixture({
-    worker: async (request) =>
+    agent: async (request) =>
       answer(JSON.stringify(request.messages).includes("again") ? "2" : "1"),
   });
   try {
@@ -230,24 +230,24 @@ it("keeps a ticket's files across Assignments and removes them after the ticket 
     expect([...sandboxes.keys()]).toEqual([id]);
     expect(sandboxes.get(id)?.files).toEqual(["checkout"]);
 
-    await core.work?.reconcileEnvironment(context);
+    await core.agent?.reconcileEnvironment(context);
     expect(sandboxes.has(id)).toBe(true);
 
     await core.harness.commit(
       (tx) => core.router.stopTicket(tx, "k1", "owner", "done"),
       context,
     );
-    await core.work?.reconcileEnvironment(context);
+    await core.agent?.reconcileEnvironment(context);
     expect(sandboxes.has(id)).toBe(false);
   } finally {
     await core.close();
   }
 });
 
-it("frees the slot of a worker waiting on the owner, and resumes it on the answer", async () => {
+it("frees the slot of a agent waiting on the owner, and resumes it on the answer", async () => {
   const { core, say } = await fixture({
     maxConcurrent: 1,
-    worker: async (request) =>
+    agent: async (request) =>
       JSON.stringify(request.messages).includes("second task")
         ? answer("Second done")
         : asksFirst(request),
@@ -282,7 +282,7 @@ it("frees the slot of a worker waiting on the owner, and resumes it on the answe
 
 it("ignores a suspend from an Assignment that no longer holds the sandbox", async () => {
   const { core, environment, sandboxes, events } = await fixture({
-    worker: async () => answer("unused"),
+    agent: async () => answer("unused"),
   });
   try {
     const conversationId: ConversationId = await core.harness.commit(
@@ -290,8 +290,8 @@ it("ignores a suspend from an Assignment that no longer holds the sandbox", asyn
         (await tx.createConversation({ ownership: { kind: "ownerless" } })).id,
       context,
     );
-    const first = { workId: parseTaskId(1), conversationId };
-    const second = { workId: parseTaskId(2), conversationId };
+    const first = { agentRunId: parseTaskId(1), conversationId };
+    const second = { agentRunId: parseTaskId(2), conversationId };
     await environment.ensure(first, core.harness, context);
     await environment.ensure(second, core.harness, context);
 
@@ -308,7 +308,7 @@ it("ignores a suspend from an Assignment that no longer holds the sandbox", asyn
 
 it("runs an ensure after a suspend already in progress", async () => {
   const { core, environment, sandboxes } = await fixture({
-    worker: async () => answer("unused"),
+    agent: async () => answer("unused"),
   });
   try {
     const conversationId: ConversationId = await core.harness.commit(
@@ -316,8 +316,8 @@ it("runs an ensure after a suspend already in progress", async () => {
         (await tx.createConversation({ ownership: { kind: "ownerless" } })).id,
       context,
     );
-    const first = { workId: parseTaskId(1), conversationId };
-    const second = { workId: parseTaskId(2), conversationId };
+    const first = { agentRunId: parseTaskId(1), conversationId };
+    const second = { agentRunId: parseTaskId(2), conversationId };
     await environment.ensure(first, core.harness, context);
 
     await Promise.all([

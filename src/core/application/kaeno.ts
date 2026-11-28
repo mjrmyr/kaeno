@@ -57,11 +57,11 @@ import {
 } from "../router/index.ts";
 import { ROUTINE_TOOLS, RoutineStore, Routines } from "../routines/index.ts";
 import {
-  WORK_TOOLS,
-  Work,
-  type WorkEnvironment,
-  type WorkReports,
-} from "../work/index.ts";
+  AGENT_TOOLS,
+  Agents,
+  type AgentEnvironment,
+  type AgentReports,
+} from "../agent/index.ts";
 
 export interface Kaeno {
   harness: Harness;
@@ -69,7 +69,7 @@ export interface Kaeno {
   history: History;
   memory: Memory;
   routines: Routines;
-  work: Work;
+  agent: Agents;
   close(): Promise<void>;
 }
 
@@ -108,9 +108,9 @@ export interface KaenoChannel {
   ): Promise<void | (() => Promise<void>)>;
 }
 
-export interface WorkOptions {
+export interface AgentOptions {
   setup: ConversationSetup;
-  environment?: WorkEnvironment;
+  environment?: AgentEnvironment;
   tools: readonly string[];
   maxDepth?: number;
   maxConcurrent?: number;
@@ -124,7 +124,7 @@ export interface OpenKaenoOptions {
   sources?: Readonly<Record<string, GateMode>>;
   extensions?: readonly KaenoExtension[];
   channels?: readonly KaenoChannel[];
-  work: WorkOptions;
+  agent: AgentOptions;
   onReport?: HarnessOptions["onReport"];
 }
 
@@ -221,37 +221,38 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
 
   const delivery = defineDelivery(() => notifier);
 
-  const workOptions = {
-    ...options.work,
-    setup: structuredClone(options.work.setup),
+  const agentOptions = {
+    ...options.agent,
+    setup: structuredClone(options.agent.setup),
   };
 
   z.object({
     maxDepth: z.number().int().min(1).max(8).optional(),
     maxConcurrent: z.number().int().min(1).optional(),
     environment: z.object({ identity: z.string().min(1) }).optional(),
-  }).parse(workOptions);
+  }).parse(agentOptions);
 
-  let workerSurface: SetupSurface | undefined;
+  let agentSurface: SetupSurface | undefined;
 
-  const reportsToRouter: WorkReports = {
+  const reportsToRouter: AgentReports = {
     report: (tx, reported) => engine.report(tx, reported),
-    ended: (tx, ticket, workId) => engine.assignmentEnded(tx, ticket, workId),
+    ended: (tx, ticket, agentRunId) =>
+      engine.assignmentEnded(tx, ticket, agentRunId),
     retainedConversations: (context) => engine.openConversations(context),
   };
 
-  const work = new Work(reference.getHarness, reportsToRouter, {
-    setup: workOptions.setup,
-    environment: workOptions.environment,
+  const agent = new Agents(reference.getHarness, reportsToRouter, {
+    setup: agentOptions.setup,
+    environment: agentOptions.environment,
     onReport: options.onReport,
     surface: () => {
-      if (!workerSurface) {
-        throw new Error("WORK used before Kaeno was composed");
+      if (!agentSurface) {
+        throw new Error("Agent tools used before Kaeno was composed");
       }
-      return workerSurface;
+      return agentSurface;
     },
-    maxDepth: workOptions.maxDepth ?? 2,
-    maxConcurrent: workOptions.maxConcurrent ?? 4,
+    maxDepth: agentOptions.maxDepth ?? 2,
+    maxConcurrent: agentOptions.maxConcurrent ?? 4,
   });
 
   const engine = new Engine({
@@ -263,7 +264,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     channel: (name) => deliveries.get(name),
     notifier: () => notifier,
     delivery,
-    work,
+    agent,
     onReport: options.onReport,
   });
 
@@ -280,7 +281,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     options.onReport,
   );
 
-  const workEnvironment = workOptions.environment;
+  const agentEnvironment = agentOptions.environment;
 
   const routerExtension = defineExtension({
     name: ROUTER_EXTENSION,
@@ -295,14 +296,14 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     routines.extension(),
     ...(options.extensions ?? []),
     {
-      durable: work.extension,
-      readOnlyTools: WORK_TOOLS.readOnly,
-      ...(workEnvironment
+      durable: agent.extension,
+      readOnlyTools: AGENT_TOOLS.readOnly,
+      ...(agentEnvironment
         ? {
             environment: (
-              target: Parameters<WorkEnvironment["executionEnvironment"]>[0],
+              target: Parameters<AgentEnvironment["executionEnvironment"]>[0],
               context: Context,
-            ) => workEnvironment.executionEnvironment(target, context),
+            ) => agentEnvironment.executionEnvironment(target, context),
           }
         : {}),
     },
@@ -355,15 +356,15 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
 
   const durable = extensions.map((extension) => extension.durable);
   const tools = durable.flatMap((extension) => extension.tools ?? []);
-  const workTools = new Set<string>([
-    ...WORK_TOOLS.orchestration,
-    ...WORK_TOOLS.parent,
+  const agentTools = new Set<string>([
+    ...AGENT_TOOLS.orchestration,
+    ...AGENT_TOOLS.parent,
   ]);
 
   const ticketToolNames = new Set<string>(ROUTER_TOOLS.ticket);
   const routerSurface = surfaceOf(
     durable,
-    (name) => !workTools.has(name) && !ticketToolNames.has(name),
+    (name) => !agentTools.has(name) && !ticketToolNames.has(name),
   );
 
   const policy = ownerBasisPolicy(
@@ -384,21 +385,21 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     byName.get(binding.owner)?.validateBinding?.(binding);
   }
 
-  for (const name of workOptions.tools) {
+  for (const name of agentOptions.tools) {
     if (routerOnlyTools.has(name)) {
-      throw new Error(`Worker tool "${name}" is reserved for the router`);
+      throw new Error(`Agent tool "${name}" is reserved for the router`);
     }
     if (!installed.tools.has(name)) {
-      throw new Error(`Approved worker tool "${name}" is not installed`);
+      throw new Error(`Approved agent tool "${name}" is not installed`);
     }
   }
 
-  const approved = new Set(workOptions.tools);
+  const approved = new Set(agentOptions.tools);
   const surface = surfaceOf(durable, (name) => approved.has(name));
-  workerSurface = surface;
+  agentSurface = surface;
 
-  assertSetupFits("Worker", workOptions.setup, surface);
-  for (const binding of workOptions.setup.bindings ?? []) {
+  assertSetupFits("Agent", agentOptions.setup, surface);
+  for (const binding of agentOptions.setup.bindings ?? []) {
     byName.get(binding.owner)?.validateBinding?.(binding);
   }
 
@@ -450,7 +451,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     history,
     memory,
     routines,
-    work,
+    agent,
     close() {
       closing ??= (async () => {
         stopping.abort();
@@ -505,21 +506,21 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     }
 
     await assertBindingsValid(harness, byName, BACKGROUND_CONTEXT);
-    await work.assertSavedWorkFits(BACKGROUND_CONTEXT);
-    await work.validateSavedBindings((binding) => {
+    await agent.assertSavedAgentFits(BACKGROUND_CONTEXT);
+    await agent.validateSavedBindings((binding) => {
       byName.get(binding.owner)?.validateBinding?.(binding);
     }, BACKGROUND_CONTEXT);
 
     await engine.open(configureRouter, BACKGROUND_CONTEXT);
 
-    if (workEnvironment) {
-      await work
+    if (agentEnvironment) {
+      await agent
         .reconcileEnvironment(BACKGROUND_CONTEXT)
         .catch((error: unknown) => {
           options.onReport?.(error);
         });
       const timer = setInterval(() => {
-        void work
+        void agent
           .reconcileEnvironment(BACKGROUND_CONTEXT)
           .catch((error: unknown) => {
             options.onReport?.(error);

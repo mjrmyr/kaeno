@@ -1,6 +1,6 @@
 import {
   RemoteExecutionEnv,
-  SandboxWorkEnvironment,
+  SandboxAgentEnvironment,
   type ConfiguredExecution,
   type ExecutionProvider,
 } from "../../extensions/execution/index.ts";
@@ -24,7 +24,7 @@ export async function loadExecution(
     );
   }
   return provider.loadConfiguration(config.configFile, {
-    createSandboxEnvironment: (options) => new SandboxWorkEnvironment(options),
+    createSandboxEnvironment: (options) => new SandboxAgentEnvironment(options),
     createEnvironment: ({ url, token, id, cwd }) =>
       new RemoteExecutionEnv(url, token, id, cwd, fetch),
   });
