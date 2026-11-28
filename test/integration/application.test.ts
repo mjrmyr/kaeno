@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 
-async function bootHost(token: string | undefined) {
+async function bootHost(
+  token: string | undefined,
+  failure: "configuration" | "listener" | undefined,
+) {
   const root = await mkdtemp(join(tmpdir(), "kaeno-application-"));
   const reservation = createServer();
   reservation.listen(0, "127.0.0.1");
@@ -26,7 +29,8 @@ async function bootHost(token: string | undefined) {
   }
   await new Promise<void>((done) => reservation.close(() => done()));
   await new Promise<void>((done) => hooks.close(() => done()));
-  await mkdir(join(root, ".kaeno"));
+  const temporaryDirectory = join(root, "tmp");
+  await mkdir(temporaryDirectory);
   const configFile = join(root, "config.json");
   await writeFile(
     configFile,
@@ -39,7 +43,7 @@ async function bootHost(token: string | undefined) {
   await writeFile(
     join(root, "webhooks.json"),
     JSON.stringify({
-      port: hooksAddress.port,
+      port: failure === "listener" ? address.port : hooksAddress.port,
       sources: [
         {
           name: "homelab",
@@ -53,14 +57,16 @@ async function bootHost(token: string | undefined) {
     env: {
       ...process.env,
       HOME: root,
+      TMPDIR: temporaryDirectory,
       KAENO_CONFIG: configFile,
       KAENO_DATA_DIR: join(root, "data"),
       KAENO_TOKEN: token,
       KAENO_WEBHOOKS_CONFIG: join(root, "webhooks.json"),
-      PORT: String(address.port),
+      PORT: failure === "configuration" ? "0" : String(address.port),
     },
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
+    timeout: 12000,
   });
   let output = "";
   child.stdout.on("data", (chunk) => {
@@ -69,9 +75,21 @@ async function bootHost(token: string | undefined) {
   child.stderr.on("data", (chunk) => {
     output += String(chunk);
   });
-  const exited = once(child, "exit");
+  const exited = once(child, "close");
   const base = `http://127.0.0.1:${address.port}`;
   try {
+    if (failure) {
+      const [code, signal] = await exited;
+      expect({ code, signal }).toEqual({ code: 1, signal: null });
+      if (failure === "listener") {
+        expect(output).toContain(`kaeno listening on :${address.port}`);
+        expect(output).toContain("EADDRINUSE");
+      } else {
+        expect(output).toContain("Too small: expected number to be >=1");
+        expect(output).not.toContain("kaeno listening");
+      }
+      return await readdir(temporaryDirectory);
+    }
     await vi.waitFor(
       async () => {
         if (child.exitCode !== null) {
@@ -117,6 +135,7 @@ async function bootHost(token: string | undefined) {
         name.endsWith(".sqlite"),
       ),
     ).toEqual(["durable.sqlite", "kaeno.sqlite"]);
+    return await readdir(temporaryDirectory);
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       child.kill("SIGKILL");
@@ -128,6 +147,12 @@ async function bootHost(token: string | undefined) {
 
 it.each([undefined, "", "short"])(
   "boots and shuts down cleanly with KAENO_TOKEN=%j",
-  bootHost,
+  async (token) => expect(await bootHost(token, undefined)).toEqual([]),
+  15000,
+);
+
+it.each(["configuration", "listener"] as const)(
+  "cleans up host resources after a %s failure",
+  async (failure) => expect(await bootHost(undefined, failure)).toEqual([]),
   15000,
 );

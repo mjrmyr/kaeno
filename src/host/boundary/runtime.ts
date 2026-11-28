@@ -108,18 +108,17 @@ export class BoundaryRuntime {
         `Boundaries need a Node.js whose permission model restricts network access (26 or later); this is ${process.version}`,
       );
     }
-    const sourceDirectory = await realpath(
-      await mkdtemp(join(tmpdir(), "kaeno-boundaries-")),
-    );
     const readablePaths = await listReadablePaths([
       RUNNER_DIRECTORY,
       NODE_MODULES,
-      sourceDirectory,
     ]);
+    const sourceDirectory = await mkdtemp(
+      join(await realpath(tmpdir()), "kaeno-boundaries-"),
+    );
     return new BoundaryRuntime(
       storage,
       sourceDirectory,
-      readablePaths,
+      [...readablePaths, sourceDirectory],
       options,
     );
   }
