@@ -42,12 +42,6 @@ import { withCommandEnv } from "../extensions/execution/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
 import { microsandboxExecutionProvider } from "../extensions/microsandbox/index.ts";
 
-const token = process.env.KAENO_TOKEN ?? "";
-if (token.length < 32) {
-  throw new Error(
-    "Set KAENO_TOKEN to a secret of at least 32 characters; API clients send it as a bearer token",
-  );
-}
 const data = await openDataDirectory(process.env.KAENO_DATA_DIR ?? "/data");
 const memory = new MemoryStore(data.kaeno);
 const memoryTools = composeMemory(memory);
@@ -308,7 +302,7 @@ try {
   });
 
   await listen(
-    new ApiServer(core, token, {
+    new ApiServer(core, process.env.KAENO_TOKEN, {
       memory: new Memory(memory),
       routines,
       egress: endpoints,
