@@ -6,21 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 
-it("refuses to start without a token", async () => {
-  const child = spawn(process.execPath, [resolve("src/host/main.ts")], {
-    env: { ...process.env, KAENO_TOKEN: "short" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let output = "";
-  child.stderr.on("data", (chunk) => {
-    output += String(chunk);
-  });
-  const [code] = await once(child, "exit");
-  expect(code).not.toBe(0);
-  expect(output).toContain("Set KAENO_TOKEN");
-}, 15000);
-
-it("boots the actual host with zero agent definitions and shuts down cleanly", async () => {
+async function bootHost(token: string | undefined) {
   const root = await mkdtemp(join(tmpdir(), "kaeno-application-"));
   const reservation = createServer();
   reservation.listen(0, "127.0.0.1");
@@ -63,7 +49,6 @@ it("boots the actual host with zero agent definitions and shuts down cleanly", a
       ],
     }),
   );
-  const token = "test-token-with-at-least-32-characters";
   const child = spawn(process.execPath, [resolve("src/host/main.ts")], {
     env: {
       ...process.env,
@@ -104,26 +89,26 @@ it("boots the actual host with zero agent definitions and shuts down cleanly", a
         })
       ).status,
     ).toBe(401);
-    const response = await fetch(`${base}/v1/tickets`, {
-      headers: { authorization: `Bearer ${token}` },
-    });
+    const headers = token ? { authorization: `Bearer ${token}` } : undefined;
+    const response = await fetch(`${base}/v1/tickets`, { headers });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([]);
-    expect((await fetch(`${base}/v1/tickets`)).status).toBe(401);
+    if (token) {
+      expect((await fetch(`${base}/v1/tickets`)).status).toBe(401);
+      expect(
+        (
+          await fetch(`${base}/v1/tickets`, {
+            headers: { authorization: `Bearer ${token}x` },
+          })
+        ).status,
+      ).toBe(401);
+    }
     expect(
-      (
-        await fetch(`${base}/v1/tickets`, {
-          headers: { authorization: `Bearer ${token}x` },
-        })
-      ).status,
-    ).toBe(401);
-    expect(
-      await (
-        await fetch(`${base}/v1/memory`, {
-          headers: { authorization: `Bearer ${token}` },
-        })
-      ).json(),
-    ).toEqual({ items: [], revision: 0 });
+      await (await fetch(`${base}/v1/memory`, { headers })).json(),
+    ).toEqual({
+      items: [],
+      revision: 0,
+    });
     child.kill("SIGTERM");
     const [code, signal] = await exited;
     expect({ code, signal }).toEqual({ code: 0, signal: null });
@@ -139,4 +124,10 @@ it("boots the actual host with zero agent definitions and shuts down cleanly", a
     await exited;
     await rm(root, { recursive: true, force: true });
   }
-}, 15000);
+}
+
+it.each([undefined, "", "short"])(
+  "boots and shuts down cleanly with KAENO_TOKEN=%j",
+  bootHost,
+  15000,
+);

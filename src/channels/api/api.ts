@@ -38,7 +38,7 @@ export class ApiServer {
   readonly server: Server;
   constructor(
     core: Kaeno,
-    token: string,
+    token: string | undefined,
     features: {
       memory?: MemoryAccess;
       routines?: RoutineAccess;
@@ -48,7 +48,8 @@ export class ApiServer {
     } = {},
   ) {
     const { memory, routines, egress, webhooks, boundaries } = features;
-    const expected = digest(`Bearer ${token}`);
+    const authToken = token ? digest(`Bearer ${token}`) : undefined;
+
     this.server = createServer(async (req, res) => {
       function json(status: number, value: unknown) {
         res.writeHead(status, { "content-type": "application/json" });
@@ -61,7 +62,8 @@ export class ApiServer {
           return json(200, { ok: true });
         }
         if (
-          !timingSafeEqual(digest(req.headers.authorization ?? ""), expected)
+          authToken &&
+          !timingSafeEqual(digest(req.headers.authorization ?? ""), authToken)
         ) {
           return json(401, {
             error: "Unauthorized: send Kaeno's token as a bearer token",
