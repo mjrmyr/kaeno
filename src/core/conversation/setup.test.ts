@@ -1,5 +1,5 @@
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { expect, it } from "vitest";
 import { assertSetupFits } from "./index.ts";
 const tool = defineTool({
