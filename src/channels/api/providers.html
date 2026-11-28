@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kaeno · Providers</title>
+    <script type="module" src="./providers.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Model providers</h1>
+      <form id="access">
+        <label
+          >Kaeno API token <input id="token" type="password" autocomplete="off"
+        /></label>
+        <button>Load providers</button>
+      </form>
+      <p id="status" role="status"></p>
+      <section id="login" aria-label="Provider sign-in" hidden>
+        <h2>Sign-in</h2>
+        <div id="events"></div>
+        <form id="prompt" autocomplete="off"></form>
+        <button id="cancel" type="button">Cancel sign-in</button>
+      </section>
+      <ul id="providers"></ul>
+    </main>
+  </body>
+</html>

@@ -4,7 +4,8 @@ import {
   withAbortSignal,
 } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { getCurrentSystemPrompt, Type } from "@earendil-works/pi-ai";
+import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import {
   fauxAssistantMessage,
   fauxProvider,
