@@ -154,15 +154,11 @@ const egress = process.env.KAENO_EGRESS_URL
         .parse(process.env.KAENO_EGRESS_PORT ?? 8090),
     }
   : undefined;
-const execution = await loadExecution(
-  configuration.execution,
-  data.durableFile,
-  [
-    dockerExecutionProvider,
-    kubernetesExecutionProvider,
-    microsandboxExecutionProvider,
-  ],
-);
+const execution = await loadExecution(configuration.execution, [
+  dockerExecutionProvider,
+  kubernetesExecutionProvider,
+  microsandboxExecutionProvider,
+]);
 const workSetup = configuration.work.setup;
 const credentials = new FileCredentialStore(
   process.env.KAENO_AUTH_FILE ?? DEFAULT_AUTH_FILE,

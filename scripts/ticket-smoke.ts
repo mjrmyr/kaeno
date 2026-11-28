@@ -213,7 +213,7 @@ async function runPhase(name: string, directory: string): Promise<void> {
     maxConcurrent: 1,
     policy: (base) => base,
   });
-  const execution = await loadExecution(configuration.execution, database, [
+  const execution = await loadExecution(configuration.execution, [
     dockerExecutionProvider,
     microsandboxExecutionProvider,
   ]);

@@ -125,6 +125,10 @@ Back up both together.
 
 ## Durability and scope
 
+Docker and microsandbox use one fixed sandbox namespace (`default`) per backend. Run `scripts/work-smoke.ts` and `scripts/ticket-smoke.ts` against a disposable backend, not one used by a running Kaeno instance.
+
+Before upgrading from a path-derived or explicitly configured namespace, finish or cancel unfinished work and clean up leftover sandboxes in the old namespace. Remove `namespace` from Docker or microsandbox config files; Kubernetes still requires it.
+
 Definitions used by admitted work are frozen. On restart, missing task definitions or a changed execution environment identity fail closed rather than silently changing running work. Removed tools, extensions and binding owners do not: saved conversations and work continue without them. Finish or cancel work with its original backend before switching. Take a consistent SQLite backup before opening a changed release; opening the harness writes recovery reconciliation state. External side effects are not transactional with SQLite and may be uncertain after a crash.
 
 Kaeno always includes both the router and WORK. Programmatic callers must supply `work` with the generic setup and approved tools. Worker plans contain that single setup, not an agent catalog. This is a development-time schema change: there is no migration for previous multi-agent WORK plans or agent-bearing routine tables/proposals; use a fresh development database. Configuration is skills-only, and unknown keys are rejected by the normal schema validator.

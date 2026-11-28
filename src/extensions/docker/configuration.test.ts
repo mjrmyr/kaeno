@@ -7,7 +7,6 @@ import { loadDockerConfiguration } from "./index.ts";
 
 const roots: string[] = [];
 const context = {
-  defaultNamespace: "application",
   createSandboxEnvironment: vi.fn<
     ExecutionConfigurationContext["createSandboxEnvironment"]
   >(({ sandbox }) => ({
@@ -38,7 +37,7 @@ afterEach(async () => {
 it.each([
   { cpus: 0 },
   { memoryBytes: -1 },
-  { namespace: "bad namespace" },
+  { namespace: "owner" },
   { image: "" },
   { unexpected: true },
 ])(
@@ -78,13 +77,12 @@ it("constructs the common configured result with extension-owned defaults and ho
   expect(configured.environment.cwd).toBe("/workspace");
   expect(JSON.parse(configured.environment.identity)).toEqual({
     provider: "docker",
-    namespace: "application",
+    namespace: "default",
     apiHost: "127.0.0.1",
   });
 
   const explicit = await loadDockerConfiguration(
     await configFile({
-      namespace: "owner",
       apiHost: "sandbox-host",
       image: "worker:v2",
       cpus: 2,
@@ -101,7 +99,7 @@ it("constructs the common configured result with extension-owned defaults and ho
   });
   expect(JSON.parse(explicit.environment.identity)).toEqual({
     provider: "docker",
-    namespace: "owner",
+    namespace: "default",
     apiHost: "sandbox-host",
   });
 });

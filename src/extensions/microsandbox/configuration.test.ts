@@ -17,7 +17,6 @@ const createSandboxEnvironment = vi.fn<
   executionEnvironment: async () => undefined,
 }));
 const context: ExecutionConfigurationContext = {
-  defaultNamespace: "application",
   createSandboxEnvironment,
   createEnvironment: () => {
     throw new Error("Configuration must not execute work");
@@ -43,7 +42,7 @@ it.each([
   { memoryBytes: 0 },
   { memoryBytes: 1048575 },
   { memoryBytes: 1048576.5 },
-  { namespace: "bad namespace" },
+  { namespace: "owner" },
   { image: " " },
   { apiHost: "0.0.0.0" },
   { unexpected: true },
@@ -72,7 +71,7 @@ it("uses extension-owned defaults and a stable local store identity without boot
   expect(loaded.extensions).toEqual([]);
   expect(JSON.parse(loaded.environment.identity)).toEqual({
     provider: "microsandbox",
-    namespace: "application",
+    namespace: "default",
     target: resolve(process.env.MSB_HOME ?? join(homedir(), ".microsandbox")),
   });
   expect(createSandboxEnvironment).toHaveBeenLastCalledWith({
@@ -89,14 +88,12 @@ it("uses extension-owned defaults and a stable local store identity without boot
 it("passes explicit settings to the shared lifecycle adapter", async () => {
   const loaded = await loadMicrosandboxConfiguration(
     await configFile({
-      namespace: "owner",
       image: "worker:v2",
       cpus: 1.5,
       memoryBytes: 536870912,
     }),
     context,
   );
-  expect(JSON.parse(loaded.environment.identity).namespace).toBe("owner");
   expect(createSandboxEnvironment).toHaveBeenLastCalledWith({
     sandbox: expect.objectContaining({ identity: loaded.environment.identity }),
     image: "worker:v2",

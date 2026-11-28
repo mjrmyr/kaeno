@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { resolve } from "node:path";
 import {
   RemoteExecutionEnv,
   SandboxWorkEnvironment,
@@ -10,7 +8,6 @@ import type { ExecutionConfiguration } from "./configuration.ts";
 
 export async function loadExecution(
   config: ExecutionConfiguration,
-  databaseFile: string,
   providers: readonly ExecutionProvider[],
 ): Promise<ConfiguredExecution> {
   const installed = new Map<string, ExecutionProvider>();
@@ -27,10 +24,6 @@ export async function loadExecution(
     );
   }
   return provider.loadConfiguration(config.configFile, {
-    defaultNamespace: createHash("sha256")
-      .update(resolve(databaseFile))
-      .digest("hex")
-      .slice(0, 16),
     createSandboxEnvironment: (options) => new SandboxWorkEnvironment(options),
     createEnvironment: ({ url, token, id, cwd }) =>
       new RemoteExecutionEnv(url, token, id, cwd, fetch),

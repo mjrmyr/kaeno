@@ -53,15 +53,11 @@ const configuration = await loadEnvironment({
     },
   }),
 });
-const backend = await loadExecution(
-  configuration.execution,
-  join(directory, "core.sqlite"),
-  [
-    dockerExecutionProvider,
-    kubernetesExecutionProvider,
-    microsandboxExecutionProvider,
-  ],
-);
+const backend = await loadExecution(configuration.execution, [
+  dockerExecutionProvider,
+  kubernetesExecutionProvider,
+  microsandboxExecutionProvider,
+]);
 const faux = fauxProvider({ provider: "openai" });
 const models = createModels();
 models.setProvider(faux.provider);

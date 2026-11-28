@@ -7,7 +7,6 @@ import { expect, it } from "vitest";
 import {
   loadExecution,
   parseEnvironmentConfiguration,
-  type ExecutionConfiguration,
 } from "../../src/host/composition/index.ts";
 import { dockerExecutionProvider } from "../../src/extensions/docker/index.ts";
 import { kubernetesExecutionProvider } from "../../src/extensions/kubernetes/index.ts";
@@ -36,7 +35,7 @@ it("installs and configures providers without loading the native SDK", async () 
       const { microsandboxExecutionProvider } = await import(${JSON.stringify(resolve("src/extensions/microsandbox/index.ts"))});
       const installed = [dockerExecutionProvider, kubernetesExecutionProvider, microsandboxExecutionProvider];
       for (const provider of ["docker", "microsandbox"]) {
-        await loadExecution({provider, configFile: process.argv[1]}, "db.sqlite", installed);
+        await loadExecution({provider, configFile: process.argv[1]}, installed);
       }
       console.log("Configured without native SDK");
     `;
@@ -53,49 +52,19 @@ it("installs and configures providers without loading the native SDK", async () 
 
 it("constructs interchangeable installed backends with native extensions and stable target identities", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-execution-config-"));
-  function load(config: ExecutionConfiguration, databaseFile: string) {
-    return loadExecution(config, databaseFile, providers);
-  }
   try {
     const configFile = join(directory, "config.json");
-    const databaseFile = join(directory, "db.sqlite");
     const base = { sourceDirectory: "sources" };
     const dockerConfig = parseEnvironmentConfiguration(
       base,
       configFile,
     ).execution;
     await writeFile(join(directory, "docker.json"), "{}");
-    const docker = await load(dockerConfig, databaseFile);
-    const repeated = await load(dockerConfig, databaseFile);
-    const otherDatabase = await load(
-      dockerConfig,
-      join(directory, "other.sqlite"),
-    );
+    const docker = await loadExecution(dockerConfig, providers);
     expect(docker.environment.cwd).toBe("/workspace");
     expect(docker.extensions).toEqual([]);
-    expect(docker.environment.identity).toBe(repeated.environment.identity);
-    expect(docker.environment.identity).not.toBe(
-      otherDatabase.environment.identity,
-    );
-    await writeFile(
-      join(directory, "docker-owner.json"),
-      JSON.stringify({
-        namespace: "owner",
-        image: "worker:v2",
-        cpus: 2,
-        memoryBytes: 536870912,
-      }),
-    );
-    const explicit = parseEnvironmentConfiguration(
-      {
-        ...base,
-        execution: { provider: "docker", configFile: "docker-owner.json" },
-      },
-      configFile,
-    ).execution;
-    const owned = await load(explicit, databaseFile);
-    expect(owned.environment.identity).toBe(
-      (await load(explicit, "another-db")).environment.identity,
+    expect(docker.environment.identity).toBe(
+      (await loadExecution(dockerConfig, providers)).environment.identity,
     );
 
     await writeFile(join(directory, "microsandbox.json"), "{}");
@@ -109,23 +78,12 @@ it("constructs interchangeable installed backends with native extensions and sta
       },
       configFile,
     ).execution;
-    const microvm = await load(vmConfig, databaseFile);
+    const microvm = await loadExecution(vmConfig, providers);
     expect(microvm.environment.cwd).toBe(docker.environment.cwd);
     expect(microvm.extensions).toEqual([]);
     expect(microvm.environment.identity).not.toBe(docker.environment.identity);
     expect(microvm.environment.identity).toBe(
-      (await load(vmConfig, databaseFile)).environment.identity,
-    );
-    expect(microvm.environment.identity).not.toBe(
-      (await load(vmConfig, join(directory, "other.sqlite"))).environment
-        .identity,
-    );
-    await writeFile(
-      join(directory, "microsandbox.json"),
-      JSON.stringify({ namespace: "owner", cpus: 1.5, memoryBytes: 536870912 }),
-    );
-    expect((await load(vmConfig, databaseFile)).environment.identity).toBe(
-      (await load(vmConfig, "another-db")).environment.identity,
+      (await loadExecution(vmConfig, providers)).environment.identity,
     );
 
     await writeFile(
@@ -148,7 +106,7 @@ it("constructs interchangeable installed backends with native extensions and sta
       },
       configFile,
     ).execution;
-    const kubernetes = await load(kubernetesConfig, databaseFile);
+    const kubernetes = await loadExecution(kubernetesConfig, providers);
     expect(kubernetes.environment.cwd).toBe(docker.environment.cwd);
     expect(kubernetes.environment.identity).not.toBe(
       docker.environment.identity,
@@ -157,7 +115,7 @@ it("constructs interchangeable installed backends with native extensions and sta
       microvm.environment.identity,
     );
     expect(kubernetes.environment.identity).toBe(
-      (await load(kubernetesConfig, databaseFile)).environment.identity,
+      (await loadExecution(kubernetesConfig, providers)).environment.identity,
     );
     expect(
       kubernetes.extensions.map((extension) => extension.durable.name),
