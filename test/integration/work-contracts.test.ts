@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import { getCurrentSystemPrompt, Type } from "@earendil-works/pi-ai";
+import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
   fauxAssistantMessage,

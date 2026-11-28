@@ -1,8 +1,4 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createModels } from "@earendil-works/pi-ai/models";
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
-import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { Server } from "node:http";
 import { inspect } from "node:util";
@@ -15,7 +11,6 @@ import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { withCommandEnv } from "../extensions/execution/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
 import { microsandboxExecutionProvider } from "../extensions/microsandbox/index.ts";
-import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import { BoundaryRuntime, BoundaryStore } from "./boundary/index.ts";
 import {
   KAENO_ROUTER_SKILLS,
@@ -32,6 +27,7 @@ import {
   egressCaller,
   followForCaller,
 } from "./egress/index.ts";
+import { openProviders } from "./providers/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
 import { logTaskGraph } from "./trace.ts";
 import { WebhookSecretStore } from "./webhooks/index.ts";
@@ -122,18 +118,8 @@ export async function startHost(
     microsandboxExecutionProvider,
   ]);
   const workSetup = configuration.work.setup;
-  const credentials = new FileCredentialStore(
-    env.KAENO_AUTH_FILE ?? DEFAULT_AUTH_FILE,
-  );
-  if (env.KAENO_AUTH_SEED_FILE) {
-    console.log(
-      `credential seed: ${await credentials.importSeed(env.KAENO_AUTH_SEED_FILE)}`,
-    );
-  }
-  const models = createModels({ credentials });
-  models.setProvider(anthropicProvider());
-  models.setProvider(openaiProvider());
-  models.setProvider(openrouterProvider());
+  const { models, management: providers } = await openProviders(env);
+  startup.defer(() => providers.close());
   const telegram = await loadTelegram(env);
   let webhooks = await loadWebhooks(env);
   if (github.webhooks) {
@@ -187,6 +173,7 @@ export async function startHost(
       egress: endpoints,
       webhooks: webhookSecrets,
       boundaries: boundaryStore,
+      providers,
     }).server,
     port,
   );
