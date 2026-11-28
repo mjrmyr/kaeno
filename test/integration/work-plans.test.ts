@@ -1,8 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
-import { Type } from "typebox";
+import {
+  getCurrentSystemPrompt,
+  getCurrentTools,
+  Type,
+} from "@earendil-works/pi-ai";
 import {
   fauxAssistantMessage,
   fauxProvider,

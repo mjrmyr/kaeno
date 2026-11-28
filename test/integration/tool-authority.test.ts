@@ -3,9 +3,9 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
   getCurrentSystemPrompt,
   getCurrentTools,
+  Type,
   type Context as ModelContext,
 } from "@earendil-works/pi-ai";
-import { Type } from "typebox";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
   fauxAssistantMessage as answer,

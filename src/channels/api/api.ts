@@ -8,8 +8,6 @@ import type {
   EgressAccess,
   WebhookSecretAccess,
 } from "./ports.ts";
-import type { ProviderAccess } from "./provider-access.ts";
-import { serveProviderApi, serveProviderSettings } from "./providers.ts";
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
@@ -43,11 +41,10 @@ export class ApiServer {
       egress?: EgressAccess;
       webhooks?: WebhookSecretAccess;
       boundaries?: BoundaryAccess;
-      providers?: ProviderAccess;
     } = {},
   ) {
     const { memory, routines } = core;
-    const { egress, webhooks, boundaries, providers } = features;
+    const { egress, webhooks, boundaries } = features;
     const authToken = token ? digest(`Bearer ${token}`) : undefined;
 
     this.server = createServer(async (req, res) => {
@@ -62,26 +59,12 @@ export class ApiServer {
           return json(200, { ok: true });
         }
         if (
-          providers &&
-          req.method === "GET" &&
-          (await serveProviderSettings(url.pathname, res))
-        ) {
-          return;
-        }
-        if (
           authToken &&
           !timingSafeEqual(digest(req.headers.authorization ?? ""), authToken)
         ) {
           return json(401, {
             error: "Unauthorized: send Kaeno's token as a bearer token",
           });
-        }
-
-        if (
-          providers &&
-          (await serveProviderApi(providers, req, res, url.pathname, readJson))
-        ) {
-          return;
         }
 
         if (req.method === "GET" && url.pathname === "/v1/tickets") {

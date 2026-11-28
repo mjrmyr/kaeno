@@ -60,8 +60,6 @@ async function bootHost(
       TMPDIR: temporaryDirectory,
       KAENO_CONFIG: configFile,
       KAENO_DATA_DIR: join(root, "data"),
-      KAENO_AUTH_FILE: join(root, "auth.json"),
-      KAENO_AUTH_SEED_FILE: undefined,
       KAENO_TOKEN: token,
       KAENO_WEBHOOKS_CONFIG: join(root, "webhooks.json"),
       PORT: failure === "configuration" ? "0" : String(address.port),
@@ -110,11 +108,6 @@ async function bootHost(
       ).status,
     ).toBe(401);
     const headers = token ? { authorization: `Bearer ${token}` } : undefined;
-    const providers = await fetch(`${base}/v1/providers`, { headers });
-    expect(providers.status).toBe(200);
-    expect(await providers.json()).toContainEqual(
-      expect.objectContaining({ id: "openai", stored: null }),
-    );
     const response = await fetch(`${base}/v1/tickets`, { headers });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([]);

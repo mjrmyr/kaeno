@@ -1,5 +1,5 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { Type } from "typebox";
+import { Type } from "@earendil-works/pi-ai";
 import {
   defineExtension,
   defineTool,

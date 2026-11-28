@@ -1,5 +1,5 @@
 import { copyJson, type Context } from "@earendil-works/chord";
-import { Type } from "typebox";
+import { Type } from "@earendil-works/pi-ai";
 import {
   defineTool,
   type ConversationId,

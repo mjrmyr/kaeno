@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
-import { Type } from "typebox";
+import { Type } from "@earendil-works/pi-ai";
 import { loadEnvironment, parseEnvironmentConfiguration } from "./index.ts";
 import {
   DEFAULT_MODEL,

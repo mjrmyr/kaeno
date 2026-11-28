@@ -1,4 +1,4 @@
-import { Type, type TSchema } from "typebox";
+import { Type, type TSchema } from "@earendil-works/pi-ai";
 import {
   defineExtension,
   wrapTool,
