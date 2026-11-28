@@ -195,7 +195,7 @@ async function open(options: {
   const model = { provider: "faux", modelId: "faux-1" };
   const errors = vi.fn<(error: unknown) => void>();
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: options.storage ?? new MemoryStorage(),
     models,
     assistant: { model, instructions: "ROUTER", tools: ["route", "reply"] },

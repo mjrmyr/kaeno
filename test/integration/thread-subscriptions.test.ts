@@ -20,7 +20,7 @@ it("joins thread subscriptions to the caller's transaction without granting exte
   models.setProvider(provider.provider);
   const model = { provider: "faux", modelId: "faux-1" };
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: { model, instructions: "Router", tools: ["route", "reply"] },

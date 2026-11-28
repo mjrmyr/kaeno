@@ -85,7 +85,7 @@ async function fixture(pauseWorker?: () => Promise<void>) {
     }),
   );
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {

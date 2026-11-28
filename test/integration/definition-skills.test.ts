@@ -110,7 +110,7 @@ it.each([{ tools: [] }, { tools: ["read_skill"] }])(
       ]);
     }
     const core = await openKaeno({
-      history: new DatabaseSync(":memory:"),
+      database: new DatabaseSync(":memory:"),
       work: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },

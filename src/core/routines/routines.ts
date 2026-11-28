@@ -2,11 +2,8 @@ import type { Context } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Type } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
-import type {
-  Kaeno,
-  KaenoExtension,
-  TicketRecord,
-} from "../../core/application/index.ts";
+import type { Kaeno, KaenoExtension } from "../application/index.ts";
+import type { TicketRecord } from "../router/index.ts";
 import { catchUpSlot, nextSlot } from "./schedule.ts";
 import {
   routineInputSchema,
@@ -21,6 +18,12 @@ export const LIST_ROUTINES = "list_routines";
 export const CREATE_ROUTINE = "create_routine";
 export const UPDATE_ROUTINE = "update_routine";
 export const DELETE_ROUTINE = "delete_routine";
+export const ROUTINE_TOOLS = [
+  LIST_ROUTINES,
+  CREATE_ROUTINE,
+  UPDATE_ROUTINE,
+  DELETE_ROUTINE,
+] as const;
 
 const scheduleParameter = Type.Union([
   Type.Object({

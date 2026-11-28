@@ -30,6 +30,8 @@ export type {
 } from "../router/index.ts";
 export { HISTORY_TOOLS, readHistory } from "../history/index.ts";
 export type { HistoryEvent } from "../history/index.ts";
+export { MEMORY_TOOLS } from "../memory/index.ts";
+export { ROUTINE_TOOLS } from "../routines/index.ts";
 export { readReplies } from "../outbox/index.ts";
 export type { ChannelRoute, Reply, ReplyPage } from "../outbox/index.ts";
 export { qualifiedIdMatches } from "../conversation/index.ts";

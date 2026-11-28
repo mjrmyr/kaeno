@@ -76,7 +76,7 @@ it("runs generic delegation through resolved setups, keeps child setup, exact to
     }),
   );
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {
@@ -157,7 +157,7 @@ it("rejects a generic worker setup that selects unavailable tools", async () => 
   const model = { provider: "faux", modelId: "faux-1" };
   await expect(
     openKaeno({
-      history: new DatabaseSync(":memory:"),
+      database: new DatabaseSync(":memory:"),
       storage: new MemoryStorage(),
       models: createModels(),
       assistant: {
@@ -178,7 +178,7 @@ it.each(["message_parent", "report", "start_work", "list_work"])(
   async (tool) => {
     await expect(
       openKaeno({
-        history: new DatabaseSync(":memory:"),
+        database: new DatabaseSync(":memory:"),
         storage: new MemoryStorage(),
         models: createModels(),
         assistant: {
@@ -271,7 +271,7 @@ it("resumes a saved unfinished tree without a removed tool and its extension, in
     tools: [...ROUTER_ASSISTANT_TOOLS],
   };
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: await openNodeSqliteStorage(path),
     models,
     assistant,
@@ -295,7 +295,7 @@ it("resumes a saved unfinished tree without a removed tool and its extension, in
     await core.close();
   }
   const reopened = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: await openNodeSqliteStorage(path),
     models,
     assistant,

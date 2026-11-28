@@ -122,7 +122,7 @@ async function fixture(options: { suspend?: boolean } = {}) {
   );
   const sent: string[] = [];
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {

@@ -87,7 +87,7 @@ async function open(
   };
   return openKaeno({
     storage,
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     models,
     assistant: setup,
     channels: [channel],

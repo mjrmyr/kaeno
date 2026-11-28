@@ -219,7 +219,7 @@ async function runPhase(name: string, directory: string): Promise<void> {
   ]);
   const core = await openKaeno({
     storage: await openNodeSqliteStorage(database),
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     models,
     assistant: configuration.assistant,
     extensions: [...configuration.extensions, ...execution.extensions],

@@ -6,8 +6,6 @@ import { recall, type Kaeno } from "../../core/application/index.ts";
 import type {
   BoundaryAccess,
   EgressAccess,
-  MemoryAccess,
-  RoutineAccess,
   WebhookSecretAccess,
 } from "./ports.ts";
 
@@ -40,14 +38,13 @@ export class ApiServer {
     core: Kaeno,
     token: string | undefined,
     features: {
-      memory?: MemoryAccess;
-      routines?: RoutineAccess;
       egress?: EgressAccess;
       webhooks?: WebhookSecretAccess;
       boundaries?: BoundaryAccess;
     } = {},
   ) {
-    const { memory, routines, egress, webhooks, boundaries } = features;
+    const { memory, routines } = core;
+    const { egress, webhooks, boundaries } = features;
     const authToken = token ? digest(`Bearer ${token}`) : undefined;
 
     this.server = createServer(async (req, res) => {
@@ -111,7 +108,7 @@ export class ApiServer {
           return json(202, { compacting: true });
         }
 
-        if (routines && url.pathname === "/v1/routines") {
+        if (url.pathname === "/v1/routines") {
           if (req.method === "GET") {
             return json(200, await routines.describe(Date.now()));
           }
@@ -119,19 +116,14 @@ export class ApiServer {
             return json(201, routines.create(await readJson(req)));
           }
         }
-        if (
-          routines &&
-          req.method === "GET" &&
-          url.pathname === "/v1/routines/changes"
-        ) {
+        if (req.method === "GET" && url.pathname === "/v1/routines/changes") {
           return json(200, routines.changes());
         }
-        const decision = routines
-          ? /^\/v1\/routines\/changes\/(c[0-9]{1,20})\/(approve|reject)$/.exec(
-              url.pathname,
-            )
-          : null;
-        if (routines && decision && req.method === "POST") {
+        const decision =
+          /^\/v1\/routines\/changes\/(c[0-9]{1,20})\/(approve|reject)$/.exec(
+            url.pathname,
+          );
+        if (decision && req.method === "POST") {
           return json(
             200,
             decision[2] === "approve"
@@ -139,10 +131,10 @@ export class ApiServer {
               : routines.reject(decision[1]),
           );
         }
-        const routine = routines
-          ? /^\/v1\/routines\/([0-9]{1,15})(\/run)?$/.exec(url.pathname)
-          : null;
-        if (routines && routine) {
+        const routine = /^\/v1\/routines\/([0-9]{1,15})(\/run)?$/.exec(
+          url.pathname,
+        );
+        if (routine) {
           const routineId = Number(routine[1]);
           if (routine[2] && req.method === "POST") {
             return json(202, { workId: await routines.runNow(routineId) });
@@ -258,7 +250,7 @@ export class ApiServer {
           return json(404, { error: "Not found" });
         }
 
-        if (memory && req.method === "GET" && url.pathname === "/v1/memory") {
+        if (req.method === "GET" && url.pathname === "/v1/memory") {
           const query = z
             .object({
               kind: z.enum(["preference", "memory"]).optional(),
@@ -277,10 +269,8 @@ export class ApiServer {
           );
         }
 
-        const entry = memory
-          ? /^\/v1\/memory\/(m[0-9]{1,20})$/.exec(url.pathname)
-          : null;
-        if (memory && entry) {
+        const entry = /^\/v1\/memory\/(m[0-9]{1,20})$/.exec(url.pathname);
+        if (entry) {
           const memoryId = entry[1];
           if (req.method === "GET") {
             const options = z

@@ -76,7 +76,7 @@ async function fixture(options: {
   const sent: { route: ChannelRoute; text: string; thread: string }[] = [];
   const extra = options.extraTools ?? [];
   const core = await openKaeno({
-    history: new DatabaseSync(":memory:"),
+    database: new DatabaseSync(":memory:"),
     storage: new MemoryStorage(),
     models,
     assistant: {
