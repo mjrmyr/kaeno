@@ -25,10 +25,6 @@ import {
 import type { AgentExtension } from "../../src/extensions/contributions/index.ts";
 import { SkillCatalog } from "../../src/extensions/skills/index.ts";
 import {
-  browserExtension,
-  BROWSER_TOOLS,
-} from "../../src/extensions/browser/index.ts";
-import {
   loadEnvironment,
   type LoadEnvironmentOptions,
 } from "../../src/host/composition/index.ts";
@@ -606,40 +602,6 @@ it("rejects changed private scope in frozen WORK before provisioning, reconcilia
   } finally {
     await core.close();
   }
-});
-
-it("derives real discovered Browser worker contributions and rejects an assistant self-grant", async () => {
-  const { configFile } = await fixture();
-  const { extension: browser, live } = await browserExtension();
-  const options: LoadEnvironmentOptions = {
-    configFile,
-    extensions: [browser],
-    policy: (base) => ({
-      ...base,
-      worker: {
-        available: [...base.worker.available, browser],
-        defaults: [...base.worker.defaults, live],
-      },
-    }),
-  };
-  const config = await loadEnvironment(options);
-  expect(config.work.tools).toEqual(expect.arrayContaining([...BROWSER_TOOLS]));
-  expect(config.work.setup.tools).toEqual(
-    expect.arrayContaining([...BROWSER_TOOLS]),
-  );
-  expect(config.assistant.tools).not.toContain("browser_snapshot");
-  await expect(
-    loadEnvironment({
-      ...options,
-      policy: (base) => ({
-        ...base,
-        assistant: {
-          ...base.assistant,
-          defaults: [{ tools: ["browser_snapshot"] }],
-        },
-      }),
-    }),
-  ).rejects.toThrow('tool "browser_snapshot" is outside policy availability');
 });
 
 it("recovers a pending router run's native skill snapshot without its producer or source files", async () => {

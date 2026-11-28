@@ -33,10 +33,8 @@ import { ApiServer } from "../channels/api/index.ts";
 import { loadTelegram } from "../channels/telegram/index.ts";
 import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 
-import { loadMcpConfiguration } from "../extensions/mcp/index.ts";
 import { Memory, MemoryStore } from "../extensions/memory/index.ts";
 import { Routines, RoutineStore } from "../extensions/routines/index.ts";
-import { browserExtension } from "../extensions/browser/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { withCommandEnv } from "../extensions/execution/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
@@ -49,16 +47,6 @@ const routines = new Routines(new RoutineStore(data.kaeno), (error) =>
   console.error("routines:", inspect(error, { depth: null })),
 );
 const routineTools = { runtime: routines.extension() };
-const mcp = process.env.KAENO_MCP_CONFIG
-  ? await loadMcpConfiguration(process.env.KAENO_MCP_CONFIG)
-  : undefined;
-for (const diagnostic of mcp?.diagnostics ?? []) {
-  console.error(`mcp: ${diagnostic}`);
-}
-const browser = await browserExtension();
-for (const diagnostic of browser.diagnostics) {
-  console.error(`mcp: ${diagnostic}`);
-}
 const endpoints = new EndpointStore(data.kaeno);
 const webhookSecrets = new WebhookSecretStore(data.kaeno);
 const boundaryStore = new BoundaryStore(data.kaeno);
@@ -71,29 +59,12 @@ const github = await loadGitHub(
   () => webhookSecrets.get("github"),
 );
 const configuration = await loadEnvironment({
-  extensions: [
-    github.extension,
-    browser.extension,
-    memoryTools,
-    routineTools,
-    ...(mcp?.extensions ?? []),
-  ],
+  extensions: [github.extension, memoryTools, routineTools],
   policy: (base) => ({
+    ...base,
     assistant: {
       available: [...base.assistant.available, memoryTools, routineTools],
       defaults: [...base.assistant.defaults, memoryTools, routineTools],
-    },
-    worker: {
-      available: [
-        ...base.worker.available,
-        browser.extension,
-        ...(mcp?.policy.worker.available ?? []),
-      ],
-      defaults: [
-        ...base.worker.defaults,
-        browser.live,
-        ...(mcp?.policy.worker.defaults ?? []),
-      ],
     },
   }),
   configFile: process.env.KAENO_CONFIG ?? ".kaeno/config.json",

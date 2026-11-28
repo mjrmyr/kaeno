@@ -33,14 +33,14 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
-const browser = {
+const workspaceExtension = {
   runtime: {
     durable: defineExtension({
-      name: "browser",
+      name: "workspace",
       tools: [
         defineTool({
-          name: "browser_snapshot",
-          description: "Discovery",
+          name: "inspect_workspace",
+          description: "Inspect the worker workspace",
           parameters: Type.Object({}),
           execute: async () => ({}),
         }),
@@ -196,18 +196,18 @@ it("keeps worker-only extension tools outside the router role", async () => {
   const { configFile } = await fixture();
   const config = await loadEnvironment({
     configFile,
-    extensions: [browser],
+    extensions: [workspaceExtension],
     policy: (base) => ({
       ...base,
       worker: {
-        available: [...base.worker.available, browser],
-        defaults: [...base.worker.defaults, browser],
+        available: [...base.worker.available, workspaceExtension],
+        defaults: [...base.worker.defaults, workspaceExtension],
       },
     }),
   });
-  expect(config.assistant.tools).not.toContain("browser_snapshot");
-  expect(config.work.setup.tools).toContain("browser_snapshot");
-  expect(config.work.tools).toContain("browser_snapshot");
+  expect(config.assistant.tools).not.toContain("inspect_workspace");
+  expect(config.work.setup.tools).toContain("inspect_workspace");
+  expect(config.work.tools).toContain("inspect_workspace");
 });
 it("rejects role defaults outside their available tools", async () => {
   const { configFile } = await fixture();

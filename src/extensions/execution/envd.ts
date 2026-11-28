@@ -36,10 +36,6 @@ const requestSchema = z.object({
 });
 export class EnvironmentServer {
   readonly server: Server;
-  private readonly mcp?: {
-    call(input: unknown, signal?: AbortSignal): Promise<unknown>;
-    close(): Promise<void>;
-  };
   private readonly clients = new Map<string, Client>();
   private readonly running = new Map<string, AbortController>();
   private readonly token: string | (() => string);
@@ -49,9 +45,7 @@ export class EnvironmentServer {
     token: string | (() => string),
     createEnvironment: (cwd: string) => ExecutionEnv,
     root = process.cwd(),
-    mcp?: EnvironmentServer["mcp"],
   ) {
-    this.mcp = mcp;
     this.token = token;
     this.createEnvironment = createEnvironment;
     this.root = root;
@@ -100,12 +94,8 @@ export class EnvironmentServer {
       req.setEncoding("utf8");
       for await (const chunk of req) {
         raw += String(chunk);
-        if (req.url === "/mcp" && Buffer.byteLength(raw) > 1_000_000) {
-          throw new Error("Environment request too large");
-        }
       }
-      const input: unknown = JSON.parse(raw);
-      const body = requestSchema.parse(input);
+      const body = requestSchema.parse(JSON.parse(raw));
       const clientId = String(req.headers["x-env-client"] ?? "");
       if (req.url === "/cancel") {
         this.running
@@ -136,31 +126,7 @@ export class EnvironmentServer {
           }),
         }),
       );
-      if (req.url === "/mcp") {
-        if (!this.mcp) {
-          throw new Error("WORK MCP unavailable in this environment");
-        }
-        const {
-          server,
-          name,
-          arguments: args,
-        } = z
-          .object({
-            server: z.unknown(),
-            name: z.unknown(),
-            arguments: z.unknown(),
-          })
-          .parse(input);
-        const result = await this.mcp.call(
-          { server, name, arguments: args },
-          abort.signal,
-        );
-        write({ ret: encode(result) });
-        res.end();
-        return;
-      }
       if (req.url === "/cleanup") {
-        await this.mcp?.close();
         const client = this.clients.get(clientId);
         if (client) {
           for (const handle of client.handles.values()) {
