@@ -3,10 +3,12 @@ import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type {
   KaenoExtension,
   AgentEnvironment,
+  AgentOptions,
 } from "../../core/application/index.ts";
 
 export interface ConfiguredExecution {
   readonly environment: AgentEnvironment;
+  readonly namedEnvironments?: NonNullable<AgentOptions["namedEnvironments"]>;
   readonly extensions: readonly KaenoExtension[];
 }
 

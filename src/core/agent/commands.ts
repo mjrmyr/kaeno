@@ -20,6 +20,7 @@ import {
 import {
   AgentIndex,
   AgentScope,
+  agentEnvironment,
   jsonValueSchema,
   readParent,
   agentBriefSchema,
@@ -65,6 +66,7 @@ interface AgentCommands {
       title: string;
       content: UserInput;
       conversation: ConversationId;
+      environmentId?: string;
       reserve: number;
     },
     context: Context,
@@ -87,18 +89,20 @@ export function createAgentCommands(
       title: string;
       brief: UserInput;
       conversation: AgentConversation;
+      environmentId: string | undefined;
       reserve: number;
     },
     context: Context,
   ): Promise<TaskId<AgentResult>> {
     const { conversationId, parent, caller, key, title, brief } = request;
     const isRoot = parent.kind === "ticket";
+    const { environmentId } = request;
     const launched = (
       await runtime.snapshot(AgentIndex, conversationId, context)
     )?.launches[key];
     const capacity =
       launched === undefined
-        ? await settings.environment?.capacity?.(context)
+        ? await agentEnvironment(settings, environmentId)?.capacity?.(context)
         : undefined;
     const limit =
       Math.min(settings.maxConcurrent, capacity ?? settings.maxConcurrent) +
@@ -162,7 +166,9 @@ export function createAgentCommands(
             copyJson(parent, { omitUndefinedProperties: true }),
           ),
           plan: storedPlan(plan),
-          environment: settings.environment?.identity ?? null,
+          environment:
+            agentEnvironment(settings, environmentId)?.identity ?? null,
+          environmentId: environmentId ?? null,
           conversation: request.conversation,
         },
         {
@@ -206,6 +212,7 @@ export function createAgentCommands(
           title,
           brief,
           conversation: { kind: "owned" },
+          environmentId: caller.environmentId ?? undefined,
           reserve: 0,
         },
         context,
@@ -502,6 +509,7 @@ export function createAgentCommands(
           title: request.title,
           brief: request.content,
           conversation: { kind: "ticket", id: request.conversation },
+          environmentId: request.environmentId,
           reserve: request.reserve,
         },
         context,

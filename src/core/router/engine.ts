@@ -87,6 +87,7 @@ export interface TicketAgent {
       title: string;
       content: UserInput;
       conversation: ConversationId;
+      environmentId?: string;
       reserve: number;
     },
     context: Context,
@@ -99,6 +100,8 @@ export interface ChannelInfo {
 export interface EngineOptions {
   harness: () => Harness;
   gate?: (trigger: TriggerDraft) => GateMode;
+  defaultEnvironmentId?: string;
+  environmentIds?: ReadonlySet<string>;
   channel: (name: string) => ChannelInfo | undefined;
   notifier: () => Notifier;
   delivery: DeliveryTask;
@@ -245,6 +248,12 @@ export class Engine {
       const known = await tx.doc(TriggerDoc, key.id, null);
       return { id: key.id, duplicate: true, path: pathOf(known) };
     }
+    if (
+      draft.environmentId !== undefined &&
+      !this.options.environmentIds?.has(draft.environmentId)
+    ) {
+      throw new Error(`Unknown execution environment "${draft.environmentId}"`);
+    }
     const router = await tx.doc(RouterDoc);
     const id = `t${router.nextTrigger++}`;
     key.id = id;
@@ -283,6 +292,7 @@ export class Engine {
     }
     if (followers.length) {
       for (const ticket of followers) {
+        this.assertTicketEnvironment(ticket, draft.environmentId);
         await this.deliverInput(tx, ticket, {
           id,
           trigger: id,
@@ -474,6 +484,7 @@ export class Engine {
     if (ticket.status === "ended") {
       throw new Error(`${ticket.id} has ended; accept a new ticket instead`);
     }
+    this.assertTicketEnvironment(ticket, trigger.environmentId);
     await this.deliverInput(tx, ticket, {
       id: trigger.id,
       trigger: trigger.id,
@@ -982,6 +993,7 @@ export class Engine {
             title: ticket.title,
             content: await this.briefing(ticket, context),
             conversation: parseConversationId(ticket.conversation),
+            environmentId: ticket.environmentId,
             reserve: ticket.assignments.length > 0 ? 1 : 0,
           },
           context,
@@ -1108,6 +1120,16 @@ export class Engine {
     }
     return tickets;
   }
+  private assertTicketEnvironment(
+    ticket: Ticket,
+    environmentId: string | undefined,
+  ): void {
+    if (environmentId !== undefined && environmentId !== ticket.environmentId) {
+      throw new Error(
+        `Ticket ${ticket.id} cannot switch to execution environment "${environmentId}"`,
+      );
+    }
+  }
   private async createTicket(
     tx: Tx,
     request: {
@@ -1124,6 +1146,8 @@ export class Engine {
       ownership: { kind: "ownerless" },
     });
     (await tx.doc(TicketRef, conversation.id)).ticket = id;
+    const environmentId =
+      request.trigger.environmentId ?? this.options.defaultEnvironmentId;
     const ticket = await tx.doc(TicketDoc, id, {
       id,
       title: request.title,
@@ -1131,6 +1155,7 @@ export class Engine {
       createdAt: now,
       updatedAt: now,
       origin: request.trigger.id,
+      ...(environmentId === undefined ? {} : { environmentId }),
       conversation: conversation.id,
       followed: [],
       replyThread: request.replyThread,

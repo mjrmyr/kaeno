@@ -8,7 +8,13 @@ export type {
 } from "./plan.ts";
 export { Agents } from "./agents.ts";
 export { NoAgentSlot } from "./commands.ts";
-export { briefRequestId, readParent, AgentIndex, AgentScope } from "./model.ts";
+export {
+  agentEnvironment,
+  briefRequestId,
+  readParent,
+  AgentIndex,
+  AgentScope,
+} from "./model.ts";
 export type {
   AgentParent,
   AgentRuntime,
