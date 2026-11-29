@@ -4,12 +4,6 @@ export interface EgressEndpoint {
   headers: readonly string[];
 }
 
-export interface WebhookSecretAccess {
-  describe(): string[];
-  put(source: string, input: unknown): { source: string };
-  remove(source: string): boolean;
-}
-
 export interface EgressAccess {
   describe(): EgressEndpoint[];
   put(name: string, input: unknown): EgressEndpoint;

@@ -67,12 +67,6 @@ curl -X POST localhost:8080/v1/routines -d '{
 
 `schedule` is `{ "every": <minutes> }` or `{ "at": "HH:MM", "timeZone": "<IANA zone>", "days"?: [1-7] }` (1 = Monday). Optional: `thread`, where reports go (default `routines`; Kaeno's proposals default to the thread you asked in), `timeoutMinutes` (default 60; a longer run is cancelled) and `enabled`. Runs never overlap, and after downtime only the latest missed run starts. Runs never overlap; a new run ends the previous run's ticket. `GET /v1/routines` lists them; `PUT` and `DELETE /v1/routines/:id` change or remove one; `POST /v1/routines/:id/run` starts a run now.
 
-## Telegram
-
-Set `TELEGRAM_BOT_TOKEN` and point `KAENO_TELEGRAM_CONFIG` at a file with `{ "allowedChatIds": [<your chat ID>] }`. Each allowed private chat is your main thread with Kaeno. Send text, a photo (with an optional caption) or an image sent as a file (JPEG, PNG, GIF or WebP, up to 5 MB). Images go to the router's and the agent's models as they are, so those models must accept images.
-
-Kaeno replies in the chat or topic where you wrote. It does not open a topic for each ticket. Kaeno's messages stay under 100 words. Commands: `/jobs` lists tickets, `/show k3` shows the latest report, `/cancel k3` stops one, `/stop` stops tickets associated with this thread (in the main chat: all of them), `/new` gives Kaeno a fresh context and leaves tickets running.
-
 ## Webhooks
 
 Your own systems can report to Kaeno through webhooks, on a listener separate from the API. Set `KAENO_WEBHOOKS_CONFIG` to an owner-controlled file:
@@ -98,8 +92,6 @@ sig=$(printf %s "$body" | node -e 'const { readFileSync } = require("node:fs"); 
 curl -X POST localhost:8081/hooks/homelab -H "X-Kaeno-Signature-256: sha256=$sig" -d "$body"
 ```
 
-GitHub is not a webhook source but a channel of its own, configured in `KAENO_GITHUB_CONFIG` and served at `/hooks/github` on the same listener. Its secret is set through the owner API (`PUT /v1/webhooks/github`) and kept in `kaeno.sqlite`; see [Conversation on GitHub](docs/github.md#conversation-on-github).
-
 `trust` decides who counts as one of your systems: `"all"` for a source only you send to, or `{ "actors": [...] }` for a source that also relays other people's events. Your systems' events reach and wake the tickets following their thread (`homelab:backups`), labelled as data: they grant nothing and answer no question. Anyone else's never reach a agent. `id` deduplicates redeliveries; `"closes": true` ends every ticket's subscription to the thread after delivering the event. See [who can reach a agent](docs/routing.md#who-can-reach-a-agent).
 
 ## Embed and extend
@@ -112,7 +104,7 @@ Native extensions are trusted process code, fixed before the harness opens. Ther
 
 ## Private repository work
 
-Kaeno works on [GitHub](docs/github.md) as a bot user account. Put the bot's token in the `github` and `github-git` [egress endpoints](#egress-endpoints) and agents use plain `git` and the REST API from their sandbox, guided by the `kaeno:github` skill: clone, push branches, open ready-for-review PRs and diagnose CI. Set `KAENO_GITHUB_CONFIG` to an owner-controlled file to make GitHub a conversation channel too: verified owner mentions request work, review comments steer it, and Kaeno replies in the exact issue or review discussion. GitHub's collaborator permissions and repository rules control what the bot may do, with no duplicated per-agent policies.
+Kaeno works on [GitHub](docs/github.md) as a bot user account. Put the bot's token in the `github` and `github-git` [egress endpoints](#egress-endpoints) and agents use plain `git` and the REST API from their sandbox, guided by the `kaeno:github` skill: clone, push branches, open ready-for-review PRs and diagnose CI. GitHub's collaborator permissions and repository rules control what the bot may do, with no duplicated per-agent policies.
 
 ## Data directory
 
@@ -152,9 +144,9 @@ curl -X PUT localhost:8080/v1/egress/linear -H "authorization: Bearer $KAENO_TOK
 }'
 ```
 
-`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`. The host uses them too: the [GitHub channel](docs/github.md#conversation-on-github) posts its replies through the `github` endpoint.
+`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`.
 
-Every sandbox command gets `KAENO_EGRESS_URL` with a token for its agent conversation, on every execution backend. A agent calls `$KAENO_EGRESS_URL/linear/graphql` and the gateway forwards it to `https://api.linear.app/graphql` with the configured headers, replacing any the sandbox sent. Agents cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its conversation. An extension can declare which responses create a thread, such as GitHub's `201` on opening a pull request; the gateway then has that conversation's ticket follow that thread before the sandbox sees the response, so events on it wake the ticket without the agent subscribing. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
+Every sandbox command gets `KAENO_EGRESS_URL` with a token for its agent conversation, on every execution backend. An agent calls `$KAENO_EGRESS_URL/linear/graphql` and the gateway forwards it to `https://api.linear.app/graphql` with the configured headers, replacing any the sandbox sent. Agents cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its conversation. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
 
 Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows the host pod on 8090. Docker sandboxes reach a host running Kaeno at `host.docker.internal`, so locally set `KAENO_EGRESS_URL=http://host.docker.internal:8090`. Microsandbox sandboxes don't have a route to the host yet.
 

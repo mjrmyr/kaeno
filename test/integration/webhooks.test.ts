@@ -430,16 +430,11 @@ it("loads sources with secrets next to the config and refuses unsafe ones", asyn
     await expect(
       load([{ ...homelab, secretFile: "short.secret" }]),
     ).rejects.toThrow("at least 32 characters");
-    await expect(load([{ ...homelab, name: "telegram" }])).rejects.toThrow(
+    await expect(load([{ ...homelab, name: "http" }])).rejects.toThrow(
       "belong to Kaeno's channels",
     );
     await expect(load([homelab, homelab])).rejects.toThrow("unique");
-    await expect(load([{ ...homelab, name: "github" }])).rejects.toThrow(
-      "belong to Kaeno's channels",
-    );
-    await expect(
-      load([{ ...homelab, kind: "github", name: "gh" }]),
-    ).rejects.toThrow();
+    await expect(load([{ ...homelab, kind: "other" }])).rejects.toThrow();
     await expect(
       load([{ name: "homelab", secretFile: "homelab.secret" }]),
     ).rejects.toThrow();

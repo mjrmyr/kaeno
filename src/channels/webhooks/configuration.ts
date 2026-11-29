@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import { genericAdapter, trusted, type WebhookSource } from "./webhooks.ts";
 
-const RESERVED = ["telegram", "pi", "http", "github"];
+const RESERVED = ["pi", "http"];
 
 const configSchema = z
   .object({

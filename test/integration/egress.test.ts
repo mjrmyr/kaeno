@@ -11,7 +11,6 @@ import { MemoryStorage } from "@earendil-works/pi-durable";
 import { afterEach, expect, it } from "vitest";
 import { ApiServer } from "../../src/channels/api/index.ts";
 import { openKaeno } from "../../src/core/application/index.ts";
-import { GITHUB_CREATED_THREADS } from "../../src/extensions/github/index.ts";
 import { EgressGateway, EndpointStore } from "../../src/host/egress/index.ts";
 
 const SECRET = "zotero-secret-0123456789";
@@ -182,76 +181,6 @@ it("redacts a secret split across response chunks", async () => {
   const response = await fetch(`${sandbox}/zotero/items`);
 
   expect(await response.text()).toBe("before [redacted] after");
-});
-
-it("follows a created thread for the sandbox before the sandbox sees the response", async () => {
-  const target = await upstream((req, res) => {
-    res.writeHead(req.url === "/repos/owner/repo/pulls" ? 201 : 200, {
-      "content-type": "application/json",
-    });
-    res.end(
-      JSON.stringify({
-        number: 12,
-        base: { repo: { full_name: "Owner/Repo" } },
-        token: SECRET,
-      }),
-    );
-  });
-  const store = new EndpointStore(new DatabaseSync(":memory:"));
-  store.put("github", {
-    upstream: target.url,
-    headers: { Authorization: `Bearer ${SECRET}` },
-  });
-  const followed: string[] = [];
-  const gateway = new EgressGateway(store, "http://placeholder", {
-    created: GITHUB_CREATED_THREADS,
-    follow: async (sandbox, thread) => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      followed.push(`${sandbox} ${thread}`);
-    },
-  });
-  const sandbox = `${await listen(gateway.server)}${gateway.urlFor("agent-3").slice("http://placeholder".length)}`;
-
-  await fetch(`${sandbox}/github/repos/owner/repo/pulls/12`);
-  const created = await fetch(`${sandbox}/github/repos/owner/repo/pulls`, {
-    method: "POST",
-    body: "{}",
-  });
-
-  expect(followed).toEqual(["agent-3 github:Owner/Repo#12"]);
-  expect(created.status).toBe(201);
-  expect(await created.json()).toEqual({
-    number: 12,
-    base: { repo: { full_name: "Owner/Repo" } },
-    token: "[redacted]",
-  });
-});
-
-it("still answers the sandbox when following a created thread fails", async () => {
-  const target = await upstream((_req, res) => {
-    res.writeHead(201);
-    res.end(
-      JSON.stringify({ number: 1, base: { repo: { full_name: "o/r" } } }),
-    );
-  });
-  const store = new EndpointStore(new DatabaseSync(":memory:"));
-  store.put("github", { upstream: target.url, headers: {} });
-  const logs: string[] = [];
-  const gateway = new EgressGateway(store, "http://placeholder", {
-    log: (line) => logs.push(line),
-    created: GITHUB_CREATED_THREADS,
-    follow: async () => {
-      throw new Error("no ticket");
-    },
-  });
-  const sandbox = `${await listen(gateway.server)}${gateway.urlFor("agent-3").slice("http://placeholder".length)}`;
-
-  const created = await fetch(`${sandbox}/github/repos/o/r/pulls`, {
-    method: "POST",
-  });
-
-  expect(created.status).toBe(201);
-  expect(logs).toContain("agent-3 could not follow github:o/r#1: no ticket");
 });
 
 it("rejects upstreams with credentials, queries or other protocols", () => {

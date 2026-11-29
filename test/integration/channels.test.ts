@@ -2,16 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { defineExtension, MemoryStorage } from "@earendil-works/pi-durable";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, it } from "vitest";
 import {
   openKaeno,
   type KaenoChannel,
 } from "../../src/core/application/index.ts";
-import { TelegramState } from "../../src/channels/telegram/index.ts";
 
 const assistant = {
   model: { provider: "faux", modelId: "faux-1" },
@@ -118,63 +113,4 @@ it("cleans up started channels and extensions when a later channel fails to star
     "close:channel",
     "close:extension",
   ]);
-});
-
-it("recovers Telegram state after removing its empty durable extension registration", async () => {
-  const directory = await mkdtemp(
-    join(tmpdir(), "kaeno-channel-registration-"),
-  );
-  const path = join(directory, "core.sqlite");
-  try {
-    const original = await openKaeno({
-      database: new DatabaseSync(":memory:"),
-      agent: {
-        setup: {
-          model: { provider: "faux", modelId: "faux-1" },
-          instructions: "AGENT",
-          tools: [],
-        },
-        tools: [],
-      },
-      storage: await openNodeSqliteStorage(path),
-      models: createModels(),
-      assistant,
-      extensions: [{ durable: defineExtension({ name: "kaeno-telegram" }) }],
-    });
-    try {
-      await original.harness.commit(async (tx) => {
-        const state = await tx.doc(TelegramState);
-        state.offset = 42;
-        state.pending = { chatId: 111, text: "Acknowledged" };
-      }, context);
-    } finally {
-      await original.close();
-    }
-    const recovered = await openKaeno({
-      database: new DatabaseSync(":memory:"),
-      agent: {
-        setup: {
-          model: { provider: "faux", modelId: "faux-1" },
-          instructions: "AGENT",
-          tools: [],
-        },
-        tools: [],
-      },
-      storage: await openNodeSqliteStorage(path),
-      models: createModels(),
-      assistant,
-    });
-    try {
-      expect(
-        await recovered.harness.snapshot(TelegramState, context),
-      ).toMatchObject({
-        offset: 42,
-        pending: { chatId: 111, text: "Acknowledged" },
-      });
-    } finally {
-      await recovered.close();
-    }
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
 });
