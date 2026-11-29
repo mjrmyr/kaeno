@@ -8,7 +8,7 @@ import type { Server } from "node:http";
 import { inspect } from "node:util";
 import { z } from "zod";
 import { ApiServer } from "../channels/api/index.ts";
-import { openKaeno } from "../core/application/index.ts";
+import { openKaeno, type AgentEnvironment } from "../core/application/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import {
   remoteExecutionProvider,
@@ -96,6 +96,15 @@ export async function startHost(
     microsandboxExecutionProvider,
     remoteExecutionProvider,
   ]);
+  function commandEnvironment(environment: AgentEnvironment): AgentEnvironment {
+    if (!egress) {
+      return environment;
+    }
+    return withCommandEnv(environment, (conversation) => ({
+      KAENO_EGRESS_URL: egress.gateway.urlFor(`conversation-${conversation}`),
+    }));
+  }
+  const namedEnvironments = execution.namedEnvironments;
   const agentSetup = configuration.agent.setup;
   const credentials = new FileCredentialStore(
     env.KAENO_AUTH_FILE ?? DEFAULT_AUTH_FILE,
@@ -128,13 +137,19 @@ export async function startHost(
               .join("\n\n"),
           }
         : agentSetup,
-      environment: egress
-        ? withCommandEnv(execution.environment, (conversation) => ({
-            KAENO_EGRESS_URL: egress.gateway.urlFor(
-              `conversation-${conversation}`,
-            ),
-          }))
-        : execution.environment,
+      ...(namedEnvironments
+        ? {
+            namedEnvironments: {
+              defaultId: namedEnvironments.defaultId,
+              byId: new Map(
+                [...namedEnvironments.byId].map(([id, environment]) => [
+                  id,
+                  commandEnvironment(environment),
+                ]),
+              ),
+            },
+          }
+        : { environment: commandEnvironment(execution.environment) }),
     },
     onReport: (error) =>
       console.error("harness:", inspect(error, { depth: null })),

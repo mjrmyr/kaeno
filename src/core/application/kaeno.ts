@@ -57,7 +57,9 @@ import {
 import { ROUTINE_TOOLS, RoutineStore, Routines } from "../routines/index.ts";
 import {
   AGENT_TOOLS,
+  AgentScope,
   Agents,
+  agentEnvironment,
   type AgentEnvironment,
   type AgentReports,
 } from "../agent/index.ts";
@@ -106,6 +108,10 @@ export interface KaenoChannel {
 export interface AgentOptions {
   setup: ConversationSetup;
   environment?: AgentEnvironment;
+  namedEnvironments?: {
+    readonly defaultId: string;
+    readonly byId: ReadonlyMap<string, AgentEnvironment>;
+  };
   tools: readonly string[];
   maxDepth?: number;
   maxConcurrent?: number;
@@ -227,6 +233,19 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     environment: z.object({ identity: z.string().min(1) }).optional(),
   }).parse(agentOptions);
 
+  const namedEnvironments = agentOptions.namedEnvironments;
+  const defaultEnvironment = namedEnvironments
+    ? namedEnvironments.byId.get(namedEnvironments.defaultId)
+    : agentOptions.environment;
+  if (namedEnvironments && !defaultEnvironment) {
+    throw new Error(
+      `Default execution environment "${namedEnvironments.defaultId}" is not configured`,
+    );
+  }
+  const executionEnvironments = {
+    environment: defaultEnvironment,
+    namedEnvironments: namedEnvironments?.byId,
+  };
   let agentSurface: SetupSurface | undefined;
 
   const reportsToRouter: AgentReports = {
@@ -238,7 +257,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
 
   const agent = new Agents(reference.getHarness, reportsToRouter, {
     setup: agentOptions.setup,
-    environment: agentOptions.environment,
+    ...executionEnvironments,
     onReport: options.onReport,
     surface: () => {
       if (!agentSurface) {
@@ -256,6 +275,8 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
       fromOwner(trigger)
         ? "addressed"
         : (options.sources?.[trigger.source] ?? "addressed"),
+    defaultEnvironmentId: namedEnvironments?.defaultId,
+    environmentIds: namedEnvironments && new Set(namedEnvironments.byId.keys()),
     channel: (name) => deliveries.get(name),
     notifier: () => notifier,
     delivery,
@@ -276,8 +297,6 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     options.onReport,
   );
 
-  const agentEnvironment = agentOptions.environment;
-
   const routerExtension = defineExtension({
     name: ROUTER_EXTENSION,
     tools: [...routerTools(engine), ...ticketTools(engine)],
@@ -293,12 +312,21 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     {
       durable: agent.extension,
       readOnlyTools: AGENT_TOOLS.readOnly,
-      ...(agentEnvironment
+      ...(defaultEnvironment
         ? {
-            environment: (
-              target: Parameters<AgentEnvironment["executionEnvironment"]>[0],
-              context: Context,
-            ) => agentEnvironment.executionEnvironment(target, context),
+            async environment(target, context) {
+              const scope = namedEnvironments
+                ? await target.read.snapshot(
+                    AgentScope,
+                    target.conversationId,
+                    context,
+                  )
+                : undefined;
+              return agentEnvironment(
+                executionEnvironments,
+                scope?.environmentId,
+              )?.executionEnvironment(target, context);
+            },
           }
         : {}),
     },
@@ -507,7 +535,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
 
     await engine.open(configureRouter, BACKGROUND_CONTEXT);
 
-    if (agentEnvironment) {
+    if (defaultEnvironment) {
       await agent
         .reconcileEnvironment(BACKGROUND_CONTEXT)
         .catch((error: unknown) => {

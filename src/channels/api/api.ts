@@ -297,12 +297,18 @@ export class ApiServer {
           return json(404, { error: "Not found" });
         }
 
-        let input: { text: string; requestId: string } | undefined;
+        let input:
+          | { text: string; requestId: string; environmentId?: string }
+          | undefined;
         if (match[2] === "turn") {
           input = z
             .object({
               text: z.string().trim().min(1),
               requestId: z.string().regex(/^[A-Za-z0-9:_.-]{8,200}$/),
+              environmentId: z
+                .string()
+                .regex(/^[a-z][a-z0-9-]{0,63}$/)
+                .optional(),
             })
             .parse(await readJson(req));
 
@@ -354,6 +360,9 @@ export class ApiServer {
               authority: "owner",
               content: message.text,
               requestId: message.requestId,
+              ...(message.environmentId === undefined
+                ? {}
+                : { environmentId: message.environmentId }),
             }),
           BACKGROUND_CONTEXT,
         );

@@ -57,6 +57,7 @@ export interface AgentInput extends JsonObject {
   parent: JsonValue;
   plan: JsonValue;
   environment: string | null;
+  environmentId: string | null;
   conversation: AgentConversation;
 }
 export interface AgentResult {
@@ -111,6 +112,7 @@ export const AgentIndex = defineDoc<{
 });
 export interface AgentScopeState extends JsonObject {
   agentRunId: TaskId | null;
+  environmentId: string | null;
   depth: number;
   maxDepth: number | null;
   agent: string | null;
@@ -138,6 +140,7 @@ export const AgentScope = defineDoc<AgentScopeState>({
   fork: "initial",
   initial: () => ({
     agentRunId: null,
+    environmentId: null,
     depth: 0,
     maxDepth: null,
     agent: null,
@@ -164,12 +167,29 @@ export interface AgentDetails extends AgentView {
 export interface AgentSettings {
   setup: ConversationSetup;
   environment?: AgentEnvironment;
+  namedEnvironments?: ReadonlyMap<string, AgentEnvironment>;
   onReport?: (error: unknown) => void;
   surface: () => SetupSurface;
   maxDepth: number;
   maxConcurrent: number;
   maxActive?: number;
 }
+export function agentEnvironment(
+  settings: Pick<AgentSettings, "environment" | "namedEnvironments">,
+  environmentId: string | null | undefined,
+): AgentEnvironment | undefined {
+  if (environmentId === undefined || environmentId === null) {
+    return settings.environment;
+  }
+  const environment = settings.namedEnvironments?.get(environmentId);
+  if (!environment) {
+    throw new Error(
+      `Execution environment "${environmentId}" is not configured`,
+    );
+  }
+  return environment;
+}
+
 export interface AgentReports {
   report(
     tx: Tx,

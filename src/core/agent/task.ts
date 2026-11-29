@@ -26,6 +26,7 @@ import {
 } from "./directory.ts";
 import {
   AgentScope,
+  agentEnvironment,
   briefRequestId,
   readParent,
   type AgentInput,
@@ -38,7 +39,13 @@ import {
   type AgentTask,
   type AgentTaskRuntime,
 } from "./model.ts";
-import { readPlan, storedPlan, type AgentRun, type AgentPlan } from "./plan.ts";
+import {
+  readPlan,
+  storedPlan,
+  type AgentEnvironment,
+  type AgentRun,
+  type AgentPlan,
+} from "./plan.ts";
 import { MESSAGE_PARENT, REPORT, START_AGENT } from "./tools.ts";
 async function latestResponse(
   tx: Tx,
@@ -75,6 +82,7 @@ export function createAgentTask(
     plan: AgentPlan,
     orchestrate: boolean,
     ticket: boolean,
+    environment: AgentEnvironment | undefined,
   ): Promise<void> {
     const setup = fitSetup(plan.setup, settings.surface());
     let instructions = `${setup.instructions}\n\n${preamble(ticket, setup.tools ?? [])}`;
@@ -86,18 +94,19 @@ export function createAgentTask(
       surface: settings.surface(),
       extraExtensions: [],
       instructions,
-      cwd: settings.environment?.cwd ?? null,
+      cwd: environment?.cwd ?? null,
     });
   }
   async function superviseAgent(
     agentRunId: TaskId,
     brief: UserInput,
     conversationId: ConversationId,
+    environment: AgentEnvironment | undefined,
     runtime: AgentTaskRuntime,
     context: Context,
   ): Promise<void> {
     try {
-      await settings.environment?.ensure(
+      await environment?.ensure(
         { agentRunId, conversationId },
         harness(),
         context,
@@ -120,8 +129,7 @@ export function createAgentTask(
       );
       return;
     }
-    const lostReason = settings.environment?.lostReason;
-    if (!lostReason) {
+    if (!environment?.lostReason) {
       return watchAgent(agentRunId, brief, conversationId, runtime, context);
     }
     const stopping = new AbortController();
@@ -141,8 +149,7 @@ export function createAgentTask(
         signal.throwIfAborted();
         let reason: string | undefined;
         try {
-          reason = await lostReason.call(
-            settings.environment,
+          reason = await environment.lostReason?.(
             { agentRunId, conversationId },
             harness(),
             scoped,
@@ -306,9 +313,12 @@ export function createAgentTask(
       await runtime.sleep(runtime.now() + 250, context);
     }
   }
-  async function releaseEnvironment(agent: AgentRun): Promise<void> {
+  async function releaseEnvironment(
+    agent: AgentRun,
+    environment: AgentEnvironment | undefined,
+  ): Promise<void> {
     try {
-      await settings.environment?.release(agent, harness());
+      await environment?.release(agent, harness());
     } catch (error) {
       settings.onReport?.(
         new Error(
@@ -323,10 +333,10 @@ export function createAgentTask(
   async function freeEnvironment(
     agent: AgentRun,
     parent: AgentParent,
+    environment: AgentEnvironment | undefined,
   ): Promise<void> {
-    const environment = settings.environment;
     if (parent.kind !== "ticket" || !environment?.suspend) {
-      await releaseEnvironment(agent);
+      await releaseEnvironment(agent, environment);
       return;
     }
     try {
@@ -415,7 +425,9 @@ export function createAgentTask(
             plan,
             task.input.depth < task.input.maxDepth,
             ticket,
+            agentEnvironment(settings, task.input.environmentId),
           );
+          scope.environmentId = task.input.environmentId ?? null;
           scope.depth = task.input.depth;
           scope.maxDepth = task.input.maxDepth;
           scope.agent = task.input.agent;
@@ -441,6 +453,7 @@ export function createAgentTask(
           task.id,
           task.input.brief,
           task.state.checkpoint.conversation,
+          agentEnvironment(settings, task.input.environmentId),
           runtime,
           context,
         ),
@@ -450,9 +463,13 @@ export function createAgentTask(
         const { title } = task.input;
         const parent = readParent(task.input.parent);
         const label = `Agent #${task.id} (${title})`;
+        const environment = agentEnvironment(
+          settings,
+          task.input.environmentId,
+        );
         const handedOff =
           parent.kind === "ticket" &&
-          settings.environment?.suspend !== undefined &&
+          environment?.suspend !== undefined &&
           (
             await harness().commit(
               (tx) => liveAgentRuns(tx, conversation),
@@ -493,6 +510,7 @@ export function createAgentTask(
           await freeEnvironment(
             { agentRunId: task.id, conversationId: conversation },
             parent,
+            environment,
           );
         }
       },
@@ -534,6 +552,7 @@ export function createAgentTask(
         await freeEnvironment(
           { agentRunId: task.id, conversationId: conversation },
           parent,
+          agentEnvironment(settings, task.input.environmentId),
         );
       },
     },
@@ -559,6 +578,7 @@ export function createAgentTask(
         await freeEnvironment(
           { agentRunId: task.id, conversationId: conversation },
           parent,
+          agentEnvironment(settings, task.input.environmentId),
         );
       }
     },

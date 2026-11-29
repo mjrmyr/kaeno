@@ -1,8 +1,20 @@
 import type { Context } from "@earendil-works/chord";
+import type { ConversationId } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import type { Binding } from "../conversation/index.ts";
-import type { AgentReports, AgentRuntime, AgentSettings } from "./model.ts";
-import { readPlan, type AgentRun } from "./plan.ts";
+import {
+  AgentScope,
+  agentEnvironment,
+  type AgentReports,
+  type AgentRuntime,
+  type AgentSettings,
+} from "./model.ts";
+import { readPlan, type AgentEnvironment, type AgentRun } from "./plan.ts";
+
+const savedEnvironmentSchema = z.object({
+  environment: z.string().nullable(),
+  environmentId: z.string().nullish(),
+});
 import { agentConversation } from "./directory.ts";
 export async function assertAgentRunEnvironmentsUnchanged(
   harness: () => AgentRuntime,
@@ -15,10 +27,9 @@ export async function assertAgentRunEnvironmentsUnchanged(
       continue;
     }
     try {
-      const saved = z
-        .object({ environment: z.string().nullable() })
-        .parse(record.input);
-      if (saved.environment !== (settings.environment?.identity ?? null)) {
+      const saved = savedEnvironmentSchema.parse(record.input);
+      const environment = agentEnvironment(settings, saved.environmentId);
+      if (saved.environment !== (environment?.identity ?? null)) {
         throw new Error(
           "Execution environment changed; restore the previous backend/target and finish or cancel this work before switching",
         );
@@ -62,11 +73,21 @@ export async function reconcileEnvironment(
   settings: AgentSettings,
   context: Context,
 ): Promise<void> {
-  const environment = settings.environment;
-  if (!environment) {
+  const environments = new Map<
+    AgentEnvironment,
+    { live: AgentRun[]; retained: ConversationId[] }
+  >();
+  for (const environment of [
+    settings.environment,
+    ...(settings.namedEnvironments?.values() ?? []),
+  ]) {
+    if (environment) {
+      environments.set(environment, { live: [], retained: [] });
+    }
+  }
+  if (environments.size === 0) {
     return;
   }
-  const live: AgentRun[] = [];
   for (const { record } of (await harness().inspect(context)).tasks) {
     if (record.kind !== "kaeno.agent" || record.state.status === "terminal") {
       continue;
@@ -76,12 +97,25 @@ export async function reconcileEnvironment(
       context,
     );
     if (conversation !== undefined) {
-      live.push({ agentRunId: record.id, conversationId: conversation });
+      const { environmentId } = savedEnvironmentSchema.parse(record.input);
+      const environment = agentEnvironment(settings, environmentId);
+      if (environment) {
+        environments
+          .get(environment)
+          ?.live.push({ agentRunId: record.id, conversationId: conversation });
+      }
     }
   }
-  await environment.reconcile(
-    live,
-    harness(),
-    await reports.retainedConversations(context),
-  );
+  for (const conversation of await reports.retainedConversations(context)) {
+    const scope = await harness().snapshot(AgentScope, conversation, context);
+    const environment = scope?.environmentId
+      ? settings.namedEnvironments?.get(scope.environmentId)
+      : settings.environment;
+    if (environment) {
+      environments.get(environment)?.retained.push(conversation);
+    }
+  }
+  for (const [environment, { live, retained }] of environments) {
+    await environment.reconcile(live, harness(), retained);
+  }
 }

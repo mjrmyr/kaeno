@@ -75,6 +75,7 @@ export class Agents {
       title: string;
       content: UserInput;
       conversation: ConversationId;
+      environmentId?: string;
       reserve: number;
     },
     context: Context,

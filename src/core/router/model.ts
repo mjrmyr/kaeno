@@ -25,6 +25,7 @@ export interface TriggerDraft {
   content: UserInput;
   route?: ChannelRoute;
   requestId?: string;
+  environmentId?: string;
   quote?: string;
 }
 export type DispositionKind =
@@ -77,6 +78,7 @@ export interface TicketRecord {
   createdAt: number;
   updatedAt: number;
   origin: string;
+  environmentId?: string;
   conversation: number;
   followed: string[];
   replyThread: string;

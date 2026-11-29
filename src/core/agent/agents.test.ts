@@ -111,6 +111,7 @@ it("preserves the durable task and document identities behind the public API", (
   });
   expect(AgentScope.definition.initial()).toEqual({
     agentRunId: null,
+    environmentId: null,
     depth: 0,
     maxDepth: null,
     agent: null,
