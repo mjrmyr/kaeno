@@ -9,7 +9,7 @@
 
 Kaeno is a small, self-hosted durable agent host. One long-lived **router** conversation receives every event from every channel and keeps the owner's work continuous; each task runs as a **ticket** in its own isolated agent conversation, and follow-ups in a thread a ticket follows go straight to its agent. Routing, tickets, deliveries and agent orchestration use one pi-durable runtime; see [routing](docs/routing.md). Kaeno has one repository-owned persona and delegates to generic pi-durable agents. Skills supply specialization; no external agent definitions or named agent personalities are required. The runtime freezes agent setup at root admission, and the durable core never reads skill source files.
 
-The CLI loads one owner configuration using `KAENO_CONFIG` (default `.kaeno/config.json`). It names skill repositories and optional local skill directories. All configured skills are assigned to Kaeno and generic agents by default; `skills: ["source:name", "source:*"]` selects a subset, and `skills: []` selects none. Source acquisition and the immutable cache are host-side. Kaeno's identity and instructions live in [`src/host/composition/persona.ts`](src/host/composition/persona.ts), not Myriad. The model defaults to `openai/gpt-6.1-sol`; `defaultModel` overrides it, and `KAENO_DEFAULT_MODEL` takes precedence.
+The CLI loads one owner configuration using `KAENO_CONFIG` (default `.kaeno/config.json`). It can name local skill directories. All configured skills are assigned to Kaeno and generic agents by default; `skills: ["source:name", "source:*"]` selects a subset, and `skills: []` selects none. Source acquisition and the immutable cache are host-side. Kaeno's identity and instructions live in [`src/host/composition/persona.ts`](src/host/composition/persona.ts). The model defaults to `openai/gpt-6.1-sol`; `defaultModel` overrides it, and `KAENO_DEFAULT_MODEL` takes precedence.
 
 By default, the router and every agent have `list_skills` and `read_skill`, even with no assigned skills. They discover assigned skill IDs and descriptions with `list_skills`, then load relevant instructions with `read_skill`. An empty list means none are available for automatic use.
 
@@ -27,9 +27,9 @@ export KAENO_DATA_DIR="$PWD/.kaeno/data"
 npm start
 ```
 
-Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: GitHub and coding tools belong to agents, and role policy keeps execution tools out of its setup. A generic agent is always configured by the CLI, even with no skills or source definitions.
+Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: role policy keeps execution tools out of its setup. A generic agent is always configured by the CLI, even with no skills or source definitions.
 
-Edit `kaeno.config.example.json` to choose skill repositories and a model. The example pins Myriad skills; update the pin intentionally. Copy the configuration locally and use a persistent source cache. Each repository declaration explicitly selects a skill reader `provider`; `github` reads public repositories and needs no credentials or agent tools. See [definition readers](docs/extensions.md#definition-readers).
+Copy `kaeno.config.example.json` locally to configure Kaeno. The CLI supports local skill directories. When embedding Kaeno, you can also install a definition reader and select it by `provider` in a `skillRepositories` entry.
 
 The CLI uses Docker for agent environments by default. Select Docker, [microsandbox microVMs](docs/microsandbox.md), or the optional [Kubernetes extension](docs/kubernetes.md) through `execution.provider` and `execution.configFile` in `KAENO_CONFIG`; see [execution backend configuration and safe switching](docs/execution.md). A generic agent can delegate independent tasks to another generic agent, subject to the configured `KAENO_AGENT_MAX_DEPTH` and `KAENO_AGENT_MAX_CONCURRENT` limit. Agent settings are frozen when the root agent starts. File changes only affect agents started after a restart.
 
@@ -74,10 +74,6 @@ The embedding entry point is `openKaeno` in `src/core/application/index.ts`. Cal
 Agent-facing extensions expose tools and skills through an [extension contribution boundary](docs/extensions.md), backed by a small native runtime projection. The application installs extensions and separately sets availability and defaults; role defaults determine the resolved assignments. Private binding production and skill snapshots are handled by composition, not extension-specific host wiring.
 
 Native extensions are trusted process code, fixed before the harness opens. There is no hot loader or plugin marketplace. Skill Markdown is data, not executable extension code. An agent may author a patch or a future native extension, but adopting that code into the running process remains an owner-controlled release decision.
-
-## Private repository work
-
-Kaeno works on [GitHub](docs/github.md) as a bot user account. Put the bot's token in the `github` and `github-git` [egress endpoints](#egress-endpoints) and agents use plain `git` and the REST API from their sandbox, guided by the `kaeno:github` skill: clone, push branches, open ready-for-review PRs and diagnose CI. GitHub's collaborator permissions and repository rules control what the bot may do, with no duplicated per-agent policies.
 
 ## Data directory
 
@@ -155,7 +151,7 @@ The owner manages boundaries, secrets and identities through the API:
 ```sh
 curl -X PUT localhost:8080/v1/boundaries/zotero -H "authorization: Bearer $KAENO_TOKEN" --data-binary @zotero.mjs
 curl -X PUT localhost:8080/v1/secrets/zotero -H "authorization: Bearer $KAENO_TOKEN" -d '{"value":"..."}'
-curl -X PUT localhost:8080/v1/identities -H "authorization: Bearer $KAENO_TOKEN" -d '{"owner":["github:1234"],"trusted":[]}'
+curl -X PUT localhost:8080/v1/identities -H "authorization: Bearer $KAENO_TOKEN" -d '{"owner":["mailto:owner@example.org"],"trusted":[]}'
 ```
 
 `GET /v1/boundaries` lists names and content hashes, `GET /v1/secrets` lists names only, and `DELETE` removes either.
@@ -169,5 +165,3 @@ Each boundary version runs in its own Node.js process under the permission model
 Skills that depend on Kaeno itself, such as its egress endpoints, live in this repository's `skills/` directory and ship in the image, so they always match the running code. Kaeno always loads them as the `kaeno` skill source; no configuration is needed, and `skills` selectors in the owner configuration apply to them like any other source. General skills belong in shared skill repositories instead.
 
 `kaeno:egress` is for the router only: it explains egress endpoints to the owner and turns a agent's report of a missing service into the exact `PUT /v1/egress/<name>` request, with the blanks marked. Agents learn how to call endpoints from their prompt.
-
-`kaeno:github` works on repositories as the bot account through the `github` and `github-git` endpoints: plain `git` for clone, fetch and push, and the REST API for pull requests and CI. See [GitHub](docs/github.md).

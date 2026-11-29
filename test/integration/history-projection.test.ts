@@ -48,7 +48,7 @@ it("projects public journal records, survives both databases reopening, and neve
             agentRunId: 1,
             report: {
               state: "ready",
-              summary: `Orion CI fix https://github.com/example/repo/pull/${index}`,
+              summary: `Orion CI fix https://forge.example.org/example/repo/pull/${index}`,
               at: index,
             },
           },
@@ -100,7 +100,9 @@ it("projects public journal records, survives both databases reopening, and neve
     if (!exact.found) {
       throw new Error("Missing immutable report");
     }
-    expect(exact.text).toContain("https://github.com/example/repo/pull/0");
+    expect(exact.text).toContain(
+      "https://forge.example.org/example/repo/pull/0",
+    );
     const next = await history.search({
       query: "Orion CI",
       kind: "ticket-report",

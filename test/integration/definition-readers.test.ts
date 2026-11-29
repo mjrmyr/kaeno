@@ -10,7 +10,6 @@ import {
   type DefinitionReader,
   type DefinitionSource,
 } from "../../src/extensions/definitions/index.ts";
-import { githubExtension } from "../../src/extensions/github/index.ts";
 import {
   loadEnvironment,
   type LoadEnvironmentOptions,
@@ -89,17 +88,12 @@ afterEach(async () => {
   );
 });
 
-it("composes custom source capabilities without importing GitHub implementations", async () => {
+it("composes custom source capabilities in a standalone host process", async () => {
   const { configFile, configure } = await fixture();
   await configure(repositories("custom"));
   const script = `
-    import { registerHooks } from "node:module";
     import { mkdir, writeFile } from "node:fs/promises";
     import { join } from "node:path";
-    registerHooks({ load(url, context, next) {
-      if (url.includes("/extensions/github/")) throw new Error("GitHub must not be imported by composition");
-      return next(url, context);
-    }});
     const { loadEnvironment } = await import(${JSON.stringify(resolve("src/host/composition/index.ts"))});
     const configuration = await loadEnvironment({
       configFile: process.argv[1],
@@ -164,18 +158,14 @@ it("deduplicates acquisition across kinds and discovery paths only within the se
   expect(campus.read).toHaveBeenCalledTimes(1);
 });
 
-it("permits a source-only GitHub installation without native runtime, bindings or tool grants", async () => {
+it("permits a source-only extension without native runtime, bindings or tool grants", async () => {
   const { configFile } = await fixture();
   const baseline = await loadEnvironment({ configFile });
-  const github = githubExtension();
-  expect(github.runtime).toBeUndefined();
-  expect(github.definitionReaders?.map((reader) => reader.name)).toEqual([
-    "github",
-  ]);
+  const extension = install(reader("custom"));
   const composed = await loadEnvironment({
     configFile,
-    extensions: [github],
-    policy: offer(github),
+    extensions: [extension],
+    policy: offer(extension),
   });
   expect(composed.extensions.map((runtime) => runtime.durable.name)).toEqual(
     baseline.extensions.map((runtime) => runtime.durable.name),
@@ -186,14 +176,14 @@ it("permits a source-only GitHub installation without native runtime, bindings o
 
 it("rejects uninstalled source-only policy selectors instead of treating them as named selectors", async () => {
   const { configFile } = await fixture();
-  const installed = githubExtension();
+  const installed = install(reader("custom"));
   await expect(
     loadEnvironment({
       configFile,
       extensions: [installed],
-      policy: offer(githubExtension()),
+      policy: offer(install(reader("custom"))),
     }),
-  ).rejects.toThrow("uninstalled extension: github");
+  ).rejects.toThrow("uninstalled extension: custom");
 });
 
 it.each(["refresh", "offline"] as const)(

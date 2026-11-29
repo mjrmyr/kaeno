@@ -69,7 +69,7 @@ function agent(request: ModelContext) {
     return answer("", { stopReason: "error", errorMessage: "broken" });
   }
   if (text.includes("FOLLOW-PR")) {
-    return call("follow_thread", { thread: "github:owner/repo#12" });
+    return call("follow_thread", { thread: "review:owner/repo#12" });
   }
   return answer("Done.");
 }
@@ -478,10 +478,10 @@ it("lets a agent follow a thread with no events yet, and its events then reach i
   await withFixture({}, async (fx) => {
     await fx.receive("FOLLOW-PR now", "owner", ["test:main"]);
     await fx.idleAfter(1);
-    expect((await fx.ticket())?.followed).toEqual(["github:owner/repo#12"]);
+    expect((await fx.ticket())?.followed).toEqual(["review:owner/repo#12"]);
 
     const event = await fx.receive("GO-QUIET build passed", "system", [
-      "github:owner/repo#12",
+      "review:owner/repo#12",
     ]);
 
     expect(event.path).toBe("tickets");

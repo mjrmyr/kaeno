@@ -56,8 +56,8 @@ function createLineReader(socket: Duplex): LineReader {
 }
 
 const identities: Identities = {
-  owner: ["github:1", "mailto:owner@example.org", "mailto:owner@work.example"],
-  trusted: ["github:2"],
+  owner: ["forge:1", "mailto:owner@example.org", "mailto:owner@work.example"],
+  trusted: ["forge:2"],
 };
 
 function createFakeHost(options: {
@@ -342,11 +342,11 @@ const pullCommentSchema = z.object({
   repository: z.object({ full_name: z.string() }),
   sender: z.object({ id: z.number() }),
 });
-const github: Boundary = {
-  name: "github",
+const forge: Boundary = {
+  name: "forge",
   description: "Works on repositories as the bot account over /http/<path>.",
-  secrets: ["github", "github-webhook"],
-  upstreams: ["https://api.github.com"],
+  secrets: ["forge", "forge-delivery"],
+  upstreams: ["https://forge.example.org"],
   decide(action) {
     const input = parseHttpInput(action);
     const route = `${input.method} ${input.path.split("?")[0]}`;
@@ -364,17 +364,17 @@ const github: Boundary = {
     return { verdict: "allow" };
   },
   perform: forwardHttp({
-    upstream: "https://api.github.com",
+    upstream: "https://forge.example.org",
     buildHeaders: (context) => ({
-      authorization: `Bearer ${context.readSecret("github")}`,
+      authorization: `Bearer ${context.readSecret("forge")}`,
     }),
   }),
   readDelivery(delivery, context) {
-    const expectedSignature = `sha256=${createHmac("sha256", context.readSecret("github-webhook")).update(delivery.body).digest("hex")}`;
-    if (delivery.headers["x-hub-signature-256"] !== expectedSignature) {
+    const expectedSignature = `sha256=${createHmac("sha256", context.readSecret("forge-delivery")).update(delivery.body).digest("hex")}`;
+    if (delivery.headers["x-forge-signature"] !== expectedSignature) {
       throw new BoundaryViolation("invalid signature");
     }
-    if (delivery.headers["x-github-event"] !== "issue_comment") {
+    if (delivery.headers["x-forge-event"] !== "issue_comment") {
       return [];
     }
     const payload = pullCommentSchema.parse(
@@ -382,9 +382,9 @@ const github: Boundary = {
     );
     return [
       {
-        id: `github:${delivery.headers["x-github-delivery"]}`,
-        thread: `github:${payload.repository.full_name}#${payload.issue.number}`,
-        actor: `github:${payload.sender.id}`,
+        id: `forge:${delivery.headers["x-forge-delivery"]}`,
+        thread: `forge:${payload.repository.full_name}#${payload.issue.number}`,
+        actor: `forge:${payload.sender.id}`,
         text: payload.comment.body,
       },
     ];
@@ -609,7 +609,7 @@ describe("oauth refresh inside perform", () => {
   });
 });
 
-describe("github outbound decision", () => {
+describe("forge outbound decision", () => {
   function createHttpAction(method: string, path: string, body?: unknown) {
     return {
       operation: "http",
@@ -624,7 +624,7 @@ describe("github outbound decision", () => {
   it("comments, refuses merges and escalates retargeting by body", async () => {
     const requests: string[] = [];
     const host = createFakeHost({
-      secrets: { github: "ghp_token" },
+      secrets: { forge: "forge-token" },
       fetch: (url, init) => {
         const authorization = new Headers(init.headers).get("authorization");
         requests.push(`${init.method} ${url} ${authorization}`);
@@ -633,7 +633,7 @@ describe("github outbound decision", () => {
     });
     await expect(
       performAction(
-        github,
+        forge,
         createHttpAction("POST", "/repos/o/r/issues/3/comments", {
           body: "hi",
         }),
@@ -642,21 +642,21 @@ describe("github outbound decision", () => {
     ).resolves.toMatchObject({ verdict: "allow", output: { status: 201 } });
     await expect(
       performAction(
-        github,
+        forge,
         createHttpAction("PUT", "/repos/o/r/pulls/3/merge"),
         host,
       ),
     ).resolves.toEqual({ verdict: "deny", reason: "only the owner merges" });
     await expect(
       performAction(
-        github,
+        forge,
         createHttpAction("PATCH", "/repos/o/r/pulls/3", { title: "x" }),
         host,
       ),
     ).resolves.toMatchObject({ verdict: "allow" });
     await expect(
       performAction(
-        github,
+        forge,
         createHttpAction("PATCH", "/repos/o/r/pulls/3", { base: "release" }),
         host,
       ),
@@ -666,21 +666,21 @@ describe("github outbound decision", () => {
     });
     await expect(
       performAction(
-        github,
+        forge,
         createHttpAction("GET", "/repos/o/r/%2e%2e/%2e%2e/user"),
         host,
       ),
     ).rejects.toThrow("escapes the upstream");
     expect(requests).toEqual([
-      "POST https://api.github.com/repos/o/r/issues/3/comments Bearer ghp_token",
-      "PATCH https://api.github.com/repos/o/r/pulls/3 Bearer ghp_token",
+      "POST https://forge.example.org/repos/o/r/issues/3/comments Bearer forge-token",
+      "PATCH https://forge.example.org/repos/o/r/pulls/3 Bearer forge-token",
     ]);
   });
 });
 
-describe("github inbound through readDelivery", () => {
+describe("forge inbound through readDelivery", () => {
   const host = createFakeHost({
-    secrets: { github: "ghp_token", "github-webhook": "hook-secret" },
+    secrets: { forge: "forge-token", "forge-delivery": "hook-secret" },
   });
   function createCommentDelivery(
     senderId: number,
@@ -699,16 +699,16 @@ describe("github inbound through readDelivery", () => {
       .digest("hex");
     return {
       headers: {
-        "x-github-event": "issue_comment",
-        "x-github-delivery": `d${senderId}`,
-        "x-hub-signature-256": `sha256=${signature}`,
+        "x-forge-event": "issue_comment",
+        "x-forge-delivery": `d${senderId}`,
+        "x-forge-signature": `sha256=${signature}`,
       },
       body,
     };
   }
   async function admitComment(senderId: number) {
     const events = await readDelivery(
-      github,
+      forge,
       createCommentDelivery(senderId),
       host,
     );
@@ -717,7 +717,7 @@ describe("github inbound through readDelivery", () => {
 
   it("lets the host, not readDelivery, decide authority", async () => {
     await expect(admitComment(1)).resolves.toMatchObject([
-      { thread: "github:o/r#12", actor: "github:1", authority: "owner" },
+      { thread: "forge:o/r#12", actor: "forge:1", authority: "owner" },
     ]);
     await expect(admitComment(2)).resolves.toMatchObject([
       { authority: "trusted" },
@@ -727,13 +727,13 @@ describe("github inbound through readDelivery", () => {
     ]);
   });
 
-  it("rejects forged deliveries and undeclared webhook secrets", async () => {
+  it("rejects forged deliveries and undeclared signing secrets", async () => {
     await expect(
-      readDelivery(github, createCommentDelivery(1, "guess"), host),
+      readDelivery(forge, createCommentDelivery(1, "guess"), host),
     ).rejects.toThrow("invalid signature");
-    const withoutWebhookSecret: Boundary = { ...github, secrets: ["github"] };
+    const withoutDeliverySecret: Boundary = { ...forge, secrets: ["forge"] };
     await expect(
-      readDelivery(withoutWebhookSecret, createCommentDelivery(1), host),
-    ).rejects.toThrow("did not declare secret github-webhook");
+      readDelivery(withoutDeliverySecret, createCommentDelivery(1), host),
+    ).rejects.toThrow("did not declare secret forge-delivery");
   });
 });

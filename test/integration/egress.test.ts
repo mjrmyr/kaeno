@@ -144,7 +144,7 @@ it("refuses forged tokens, unknown endpoints and paths that leave the upstream",
   const forged = sandbox.replace(/\.[^.]+$/, ".forged");
 
   expect((await fetch(`${forged}/zotero/items`)).status).toBe(401);
-  expect((await fetch(`${sandbox}/github/repos`)).status).toBe(404);
+  expect((await fetch(`${sandbox}/unknown/repos`)).status).toBe(404);
   for (const path of ["..", "%2e%2e", "a%2Fb", "%5c", "%zz"]) {
     expect({
       path,

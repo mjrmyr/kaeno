@@ -8,7 +8,6 @@ import type { Server } from "node:http";
 import { inspect } from "node:util";
 import { z } from "zod";
 import { ApiServer } from "../channels/api/index.ts";
-import { githubExtension } from "../extensions/github/index.ts";
 import { openKaeno } from "../core/application/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { withCommandEnv } from "../extensions/execution/index.ts";
@@ -42,7 +41,6 @@ export async function startHost(
   startup.defer(() => boundaries.close());
 
   const configuration = await loadEnvironment({
-    extensions: [githubExtension()],
     configFile: env.KAENO_CONFIG ?? ".kaeno/config.json",
     skillSources: [KAENO_SKILLS],
     routerSkills: KAENO_ROUTER_SKILLS,
