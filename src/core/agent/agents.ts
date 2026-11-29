@@ -11,7 +11,7 @@ import type { Binding } from "../conversation/index.ts";
 import { createAgentCommands, NoAgentSlot } from "./commands.ts";
 import type { AgentReports, AgentRuntime, AgentSettings } from "./model.ts";
 import {
-  assertSavedAgentFits,
+  assertAgentRunEnvironmentsUnchanged,
   reconcileEnvironment,
   validateSavedBindings,
 } from "./recovery.ts";
@@ -46,8 +46,12 @@ export class Agents {
       tasks: [task],
     });
   }
-  async assertSavedAgentFits(context: Context): Promise<void> {
-    await assertSavedAgentFits(this.harness, this.settings, context);
+  async assertAgentRunEnvironmentsUnchanged(context: Context): Promise<void> {
+    await assertAgentRunEnvironmentsUnchanged(
+      this.harness,
+      this.settings,
+      context,
+    );
   }
   async validateSavedBindings(
     validate: (binding: Binding) => void,

@@ -4,7 +4,7 @@ import type { Binding } from "../conversation/index.ts";
 import type { AgentReports, AgentRuntime, AgentSettings } from "./model.ts";
 import { readPlan, type AgentRun } from "./plan.ts";
 import { agentConversation } from "./directory.ts";
-export async function assertSavedAgentFits(
+export async function assertAgentRunEnvironmentsUnchanged(
   harness: () => AgentRuntime,
   settings: AgentSettings,
   context: Context,

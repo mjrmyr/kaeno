@@ -500,7 +500,7 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
     }
 
     await assertBindingsValid(harness, byName, BACKGROUND_CONTEXT);
-    await agent.assertSavedAgentFits(BACKGROUND_CONTEXT);
+    await agent.assertAgentRunEnvironmentsUnchanged(BACKGROUND_CONTEXT);
     await agent.validateSavedBindings((binding) => {
       byName.get(binding.owner)?.validateBinding?.(binding);
     }, BACKGROUND_CONTEXT);
