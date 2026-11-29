@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { directorySource, parseManifest, readManifestFile } from "./index.ts";
+import { discoverSkills, parseManifest, readManifestFile } from "./index.ts";
 const roots: string[] = [];
 async function temp(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "kaeno-defs-"));
+  const root = await mkdtemp(join(tmpdir(), "kaeno-skills-"));
   roots.push(root);
   return root;
 }
@@ -14,7 +14,7 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
-it("loads one manifest per package directory and treats missing roots as empty", async () => {
+it("loads one skill per package directory and rejects missing roots", async () => {
   const root = await temp();
   const pkg = join(root, "reviewer");
   await mkdir(pkg);
@@ -22,7 +22,7 @@ it("loads one manifest per package directory and treats missing roots as empty",
     join(pkg, "SKILL.md"),
     "---\nname: reviewer\ndescription: Reviews code\n---\nReview carefully.\n",
   );
-  const found = await directorySource("home", root).snapshot("SKILL.md");
+  const found = await discoverSkills("home", root);
   expect(found.diagnostics).toEqual([]);
   expect(found.packages).toEqual([
     {
@@ -31,13 +31,29 @@ it("loads one manifest per package directory and treats missing roots as empty",
       manifest: expect.stringContaining("name: reviewer"),
     },
   ]);
-  expect(
-    (
-      await directorySource("missing", join(root, "absent")).snapshot(
-        "SKILL.md",
-      )
-    ).packages,
-  ).toEqual([]);
+  await expect(discoverSkills("missing", join(root, "absent"))).rejects.toThrow(
+    "ENOENT",
+  );
+});
+it.each([
+  { content: undefined, reason: "missing" },
+  { content: "", reason: "empty" },
+  { content: " \n\t", reason: "empty" },
+])("diagnoses a $reason skill manifest (%j)", async ({ content, reason }) => {
+  const root = await temp();
+  const directory = join(root, "guide");
+  await mkdir(directory);
+  if (content !== undefined) {
+    await writeFile(join(directory, "SKILL.md"), content);
+  }
+  const discovered = await discoverSkills("kaeno", root);
+  expect(discovered.packages).toEqual([]);
+  expect(discovered.diagnostics).toEqual([
+    {
+      location: directory,
+      message: `${directory}/SKILL.md: ${reason} skill manifest`,
+    },
+  ]);
 });
 it("rejects package directory symlinks and manifest symlinks instead of following them", async () => {
   const root = await temp();
@@ -47,14 +63,12 @@ it("rejects package directory symlinks and manifest symlinks instead of followin
     "---\nname: bad\ndescription: bad\n---\n",
   );
   await symlink(outside, join(root, "linked"));
-  const source = await directorySource("x", root).snapshot("SKILL.md");
+  const source = await discoverSkills("x", root);
   expect(source.packages).toEqual([]);
   expect(source.diagnostics).toHaveLength(1);
   await mkdir(join(root, "pkg"));
   await symlink(join(outside, "SKILL.md"), join(root, "pkg/SKILL.md"));
-  const withManifestLink = await directorySource("x", root).snapshot(
-    "SKILL.md",
-  );
+  const withManifestLink = await discoverSkills("x", root);
   expect(withManifestLink.packages).toEqual([]);
   expect(
     withManifestLink.diagnostics.map(({ message }) => message).join("\n"),
@@ -87,7 +101,7 @@ it("bounds skill manifest bytes and rejects invalid UTF-8 without changing BOM/C
   const text =
     "---\r\nname: valid\r\ndescription: Valid\r\n---\r\nInstructions\r\n";
   await writeFile(join(root, "valid/SKILL.md"), `\uFEFF${text}`);
-  const found = await directorySource("local", root).snapshot("SKILL.md");
+  const found = await discoverSkills("local", root);
   expect(found.packages.map((item) => item.manifest)).toEqual([text]);
   expect(found.diagnostics).toHaveLength(2);
   expect(found.diagnostics.map((item) => item.message).join("\n")).toContain(
@@ -96,14 +110,4 @@ it("bounds skill manifest bytes and rejects invalid UTF-8 without changing BOM/C
   expect(parseManifest(found.packages[0].manifest, "SKILL.md").body).toBe(
     "Instructions",
   );
-});
-
-it("rejects unsafe aliases and manifest paths before discovery", async () => {
-  const root = await temp();
-  expect(() => directorySource("../outside", root)).toThrow(/alias/);
-  for (const name of ["../SKILL.md", ".", "..", "nested/SKILL.md"]) {
-    await expect(directorySource("local", root).snapshot(name)).rejects.toThrow(
-      /filename/,
-    );
-  }
 });

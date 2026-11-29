@@ -8,96 +8,52 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { AgentDoc, MemoryStorage } from "@earendil-works/pi-durable";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { openKaeno } from "../../src/core/application/index.ts";
 import { loadEnvironment } from "../../src/host/composition/index.ts";
-import { startTicket, ticketWhen, until } from "../mocks/router.ts";
+import { ask } from "../mocks/router.ts";
 
-it("gives the generic agent lazy tools for every configured source skill", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "kaeno-agenter-skills-"));
-  async function put(path: string, text: string) {
-    await mkdir(join(directory, path, ".."), { recursive: true });
-    await writeFile(join(directory, path), text);
-  }
+it("lets the router discover and read bundled egress guidance lazily", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "kaeno-bundled-skills-"));
   try {
-    await put(
-      ".agents/skills/guide/SKILL.md",
-      "---\nname: guide\ndescription: Guide description\n---\nGUIDE INSTRUCTIONS",
-    );
-    await put(
-      ".agents/skills/hidden/SKILL.md",
-      "---\nname: hidden\ndescription: Hidden description\ndisable-model-invocation: true\n---\nHIDDEN INSTRUCTIONS",
-    );
-    await put(
-      ".agents/skills/secret/SKILL.md",
-      "---\nname: secret\ndescription: Unassigned description\n---\nUNASSIGNED INSTRUCTIONS",
-    );
     const configFile = join(directory, "config.json");
-    await put(
-      "config.json",
-      JSON.stringify({
-        sourceDirectory: "./sources",
-        localDefinitions: {
-          skills: [{ alias: "global", directory: "./.agents/skills" }],
-        },
-        defaultModel: "faux/faux-1",
-        skills: ["global:guide", "global:hidden"],
-      }),
+    await writeFile(
+      configFile,
+      JSON.stringify({ defaultModel: "faux/faux-1" }),
     );
     const config = await loadEnvironment({ configFile });
     const faux = fauxProvider();
     const models = createModels();
     models.setProvider(faux.provider);
-    const lists = new Map<string, string>();
-    const prompts = new Map<string, string>();
-    let readResult = "";
-    function call(name: string, args: Record<string, string>) {
-      return fauxAssistantMessage([fauxToolCall(name, args)], {
-        stopReason: "toolUse",
-      });
-    }
-    faux.setResponses(
-      Array.from({ length: 30 }, () => async (request) => {
-        const system = getCurrentSystemPrompt(request.messages);
-        const last = request.messages.findLast(
-          (message) => message.role !== "system",
+    let prompt = "";
+    let listed = "";
+    let read = "";
+    faux.setResponses([
+      async (request) => {
+        prompt = getCurrentSystemPrompt(request.messages);
+        return fauxAssistantMessage([fauxToolCall("list_skills", {})], {
+          stopReason: "toolUse",
+        });
+      },
+      async (request) => {
+        listed = JSON.stringify(
+          request.messages.findLast((message) => message.role === "toolResult"),
         );
-        let role = "chat";
-        if (system.includes("You are a Kaeno agent")) {
-          role = system.includes("generic child agents") ? "parent" : "leaf";
-        }
-        prompts.set(role, system);
-        if (role === "chat") {
-          return fauxAssistantMessage("REPORTED");
-        }
-        if (last?.role === "toolResult") {
-          if (last.toolName === "list_skills") {
-            lists.set(role, JSON.stringify(last));
-            return role === "parent"
-              ? call("start_agent", {
-                  title: "Leaf",
-                  brief: "Discover and read the guide if assigned.",
-                })
-              : call("read_skill", { skill: "guide" });
-          }
-          if (last.toolName === "read_skill") {
-            readResult = JSON.stringify(last);
-            return fauxAssistantMessage("LEAF REPORT");
-          }
-          return fauxAssistantMessage("WAITING");
-        }
-        if (
-          role === "parent" &&
-          JSON.stringify(last?.content).includes("Child Agent")
-        ) {
-          return fauxAssistantMessage("PARENT REPORT");
-        }
-        return call("list_skills", {});
-      }),
-    );
+        return fauxAssistantMessage(
+          [fauxToolCall("read_skill", { skill: "egress" })],
+          { stopReason: "toolUse" },
+        );
+      },
+      async (request) => {
+        read = JSON.stringify(
+          request.messages.findLast((message) => message.role === "toolResult"),
+        );
+        return fauxAssistantMessage("Loaded egress guidance");
+      },
+    ]);
     const core = await openKaeno({
       database: new DatabaseSync(":memory:"),
       ...config,
@@ -105,47 +61,21 @@ it("gives the generic agent lazy tools for every configured source skill", async
       models,
     });
     try {
-      const ticket = await startTicket(core, {
-        title: "Parent",
-        content: "Discover skills and delegate to leaf.",
-      });
-      const done = await ticketWhen(
-        core,
-        ticket,
-        (value) => value.status === "idle",
-        "the parent's report",
-      );
-      expect(done.reports.at(-1)).toMatchObject({
-        state: "ready",
-        summary: "PARENT REPORT",
-      });
-      await until(() => prompts.has("chat"), "the router's turn");
-      expect(lists.size).toBe(2);
-      expect(lists.get("parent")).toContain("global:guide");
-      expect(lists.get("leaf")).toContain("global:guide");
-      expect(lists.get("leaf")).toContain("Guide description");
-      expect(readResult).toContain("GUIDE INSTRUCTIONS");
-      expect(lists.get("leaf")).not.toContain("hidden");
-      expect(lists.get("leaf")).not.toContain("secret");
-      expect(lists.get("leaf")).not.toContain("INSTRUCTIONS");
-      expect(prompts.size).toBe(3);
-      for (const prompt of prompts.values()) {
-        expect(prompt).toContain("Use list_skills");
-        expect(prompt).toContain("Use read_skill");
-        expect(prompt).not.toContain("global:guide");
-        expect(prompt).not.toContain("GUIDE INSTRUCTIONS");
-      }
-      const conversations = await core.harness.commit(
-        (tx) => tx.scanConversations({}, 100),
-        context,
-      );
-      expect(conversations.items).toHaveLength(3);
-      for (const conversation of conversations.items) {
-        expect(
-          (await core.harness.snapshot(AgentDoc, conversation.id, context))
-            ?.tools,
-        ).toEqual(expect.arrayContaining(["list_skills", "read_skill"]));
-      }
+      expect(
+        await ask(core, "Discover the available guidance and read it"),
+      ).toBe("Loaded egress guidance");
+      expect(prompt).toContain("Use list_skills");
+      expect(prompt).toContain("Use read_skill");
+      expect(prompt).not.toContain("kaeno:egress");
+      expect(listed).toContain("kaeno:egress");
+      expect(read).toContain("# Egress endpoints");
+      expect(read).toContain("Kaeno never holds service credentials");
+      expect(read).not.toContain('"isError":true');
+      const id = await core.router.routerConversation(context);
+      expect(
+        (await core.harness.snapshot(AgentDoc, id, context))?.tools,
+      ).toEqual(expect.arrayContaining(["list_skills", "read_skill"]));
+      expect(config.agent.setup.bindings).toEqual([]);
     } finally {
       await core.close();
     }

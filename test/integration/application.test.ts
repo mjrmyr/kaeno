@@ -22,12 +22,7 @@ async function bootHost(
   const temporaryDirectory = join(root, "tmp");
   await mkdir(temporaryDirectory);
   const configFile = join(root, "config.json");
-  await writeFile(
-    configFile,
-    JSON.stringify({
-      sourceDirectory: "./sources",
-    }),
-  );
+  await writeFile(configFile, "{}");
   await writeFile(join(root, "docker.json"), "{}");
   const base = `http://127.0.0.1:${address.port}`;
   const child = spawn(process.execPath, [resolve("src/host/main.ts")], {

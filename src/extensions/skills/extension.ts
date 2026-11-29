@@ -10,7 +10,6 @@ import {
   type Binding,
   type KaenoExtension,
 } from "../../core/application/index.ts";
-import { definitionOriginSchema } from "../definitions/index.ts";
 import {
   listSkills,
   readSkillDocument,
@@ -28,7 +27,6 @@ const VERSION = 1;
 
 const boundSkillSchema = z.object({
   id: z.string().min(1),
-  origin: definitionOriginSchema.optional(),
   description: z.string(),
   disableModelInvocation: z.boolean(),
   treeHash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -72,7 +70,6 @@ export function skillBinder(
         skills: snapshotSkills([...catalog.bind(references), ...native]).map(
           (skill) => ({
             id: skill.id,
-            ...(skill.origin ? { origin: { ...skill.origin } } : {}),
             description: skill.description,
             disableModelInvocation: skill.disableModelInvocation,
             treeHash: skill.treeHash,

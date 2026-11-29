@@ -54,7 +54,7 @@ it("constructs interchangeable installed backends with native extensions and sta
   const directory = await mkdtemp(join(tmpdir(), "kaeno-execution-config-"));
   try {
     const configFile = join(directory, "config.json");
-    const base = { sourceDirectory: "sources" };
+    const base = {};
     const dockerConfig = parseEnvironmentConfiguration(
       base,
       configFile,

@@ -29,7 +29,6 @@ const configFile = join(directory, "config.json");
 await writeFile(
   configFile,
   JSON.stringify({
-    sourceDirectory: join(directory, "sources"),
     defaultModel: "openai/faux-1",
     execution: {
       provider,

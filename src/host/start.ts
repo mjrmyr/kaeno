@@ -16,8 +16,6 @@ import { microsandboxExecutionProvider } from "../extensions/microsandbox/index.
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
 import { BoundaryRuntime, BoundaryStore } from "./boundary/index.ts";
 import {
-  KAENO_ROUTER_SKILLS,
-  KAENO_SKILLS,
   loadEnvironment,
   loadExecution,
   parseModelRef,
@@ -42,11 +40,6 @@ export async function startHost(
 
   const configuration = await loadEnvironment({
     configFile: env.KAENO_CONFIG ?? ".kaeno/config.json",
-    skillSources: [KAENO_SKILLS],
-    routerSkills: KAENO_ROUTER_SKILLS,
-    sourceMode: z
-      .enum(["refresh", "offline"])
-      .parse(env.KAENO_SOURCE_MODE ?? "refresh"),
     defaultModel: env.KAENO_DEFAULT_MODEL
       ? parseModelRef(env.KAENO_DEFAULT_MODEL)
       : undefined,
@@ -62,11 +55,6 @@ export async function startHost(
       .positive()
       .parse(env.KAENO_AGENT_MAX_CONCURRENT ?? 4),
   });
-  for (const diagnostic of configuration.diagnostics) {
-    console.error(
-      `configuration: ${diagnostic.location}: ${diagnostic.message}`,
-    );
-  }
   const port = z.coerce
     .number()
     .int()
