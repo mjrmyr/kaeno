@@ -63,7 +63,8 @@ export function resolveExtensions(options: {
   ]);
   const tools = new Set<string>();
   const toolOwners = new Map<string, InstalledExtension>();
-  const catalog = options.sourceSkills;
+  const skillOwners = new Map<string, InstalledExtension>();
+  let catalog = options.sourceSkills;
 
   for (const runtime of [
     ...options.standard,
@@ -107,6 +108,12 @@ export function resolveExtensions(options: {
       }
       toolOwners.set(tool.name, extension);
     }
+    if (extension.skills) {
+      catalog = catalog.merge(extension.skills);
+      for (const { id } of extension.skills.list()) {
+        skillOwners.set(id, extension);
+      }
+    }
   }
 
   function select(selectors: readonly ContributionSelector[]): Selection {
@@ -122,6 +129,9 @@ export function resolveExtensions(options: {
         }
         for (const tool of selector.runtime.durable.tools ?? []) {
           selectedTools.add(tool.name);
+        }
+        for (const { id } of selector.skills?.list() ?? []) {
+          selectedSkills.add(id);
         }
       } else {
         for (const name of selector.tools ?? []) {
@@ -204,8 +214,12 @@ export function resolveExtensions(options: {
           tools: selected.tools.filter(
             (name) => toolOwners.get(name) === extension,
           ),
+          skills: skills.filter((id) => skillOwners.get(id) === extension),
         };
-        if (!extension.bind || assigned.tools.length === 0) {
+        if (
+          !extension.bind ||
+          (assigned.tools.length === 0 && assigned.skills.length === 0)
+        ) {
           continue;
         }
         const raw = extension.bind(assigned);

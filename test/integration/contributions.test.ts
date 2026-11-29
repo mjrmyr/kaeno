@@ -111,7 +111,10 @@ it("binds only explicitly selected extension tools", async () => {
     version: 1,
     value: { scope: "custom" },
   });
-  expect(bind).toHaveBeenCalledExactlyOnceWith({ tools: ["custom_open"] });
+  expect(bind).toHaveBeenCalledExactlyOnceWith({
+    tools: ["custom_open"],
+    skills: [],
+  });
 });
 it.each(["custom_save", "missing"])(
   "rejects tools outside availability: %s",
@@ -176,7 +179,10 @@ it("resolves mixed tool and bundled skill selectors without dropping either", as
       value: { skills: [expect.objectContaining({ id: "kaeno:egress" })] },
     }),
   );
-  expect(bind).toHaveBeenCalledExactlyOnceWith({ tools: ["custom_open"] });
+  expect(bind).toHaveBeenCalledExactlyOnceWith({
+    tools: ["custom_open"],
+    skills: [],
+  });
 });
 it("rejects defaults outside availability before binding producers run", async () => {
   const { configFile } = await fixture();

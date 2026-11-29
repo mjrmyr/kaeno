@@ -1,5 +1,6 @@
 import { expectTypeOf, it } from "vitest";
 import type { Binding, KaenoExtension } from "../../core/application/index.ts";
+import type { SkillCatalog } from "../../extensions/skills/index.ts";
 import type {
   AssignedContributions,
   InstalledExtension,
@@ -21,7 +22,15 @@ it("requires recovery validation when an extension produces private assignment d
     runtime: KaenoExtension;
   }>().toMatchTypeOf<InstalledExtension>();
   expectTypeOf<{}>().not.toMatchTypeOf<InstalledExtension>();
-  expectTypeOf<"skills">().not.toMatchTypeOf<keyof InstalledExtension>();
+  expectTypeOf<{
+    runtime: KaenoExtension;
+    skills: SkillCatalog;
+  }>().toMatchTypeOf<InstalledExtension>();
+  expectTypeOf<{
+    runtime: KaenoExtension;
+    skills: SkillCatalog;
+    bind: Producer;
+  }>().not.toMatchTypeOf<InstalledExtension>();
   expectTypeOf<"definitionReaders">().not.toMatchTypeOf<
     keyof InstalledExtension
   >();
