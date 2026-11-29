@@ -35,6 +35,26 @@ it("loads one skill per package directory and rejects missing roots", async () =
     "ENOENT",
   );
 });
+it.each([
+  { content: undefined, reason: "missing" },
+  { content: "", reason: "empty" },
+  { content: " \n\t", reason: "empty" },
+])("diagnoses a $reason skill manifest (%j)", async ({ content, reason }) => {
+  const root = await temp();
+  const directory = join(root, "guide");
+  await mkdir(directory);
+  if (content !== undefined) {
+    await writeFile(join(directory, "SKILL.md"), content);
+  }
+  const discovered = await discoverSkills("kaeno", root);
+  expect(discovered.packages).toEqual([]);
+  expect(discovered.diagnostics).toEqual([
+    {
+      location: directory,
+      message: `${directory}/SKILL.md: ${reason} skill manifest`,
+    },
+  ]);
+});
 it("rejects package directory symlinks and manifest symlinks instead of following them", async () => {
   const root = await temp();
   const outside = await temp();

@@ -91,7 +91,10 @@ export async function discoverSkills(
       }
       const manifest = await readManifestFile(join(directory, "SKILL.md"));
       if (manifest === undefined) {
-        continue;
+        throw new Error(`${directory}/SKILL.md: missing skill manifest`);
+      }
+      if (manifest.trim().length === 0) {
+        throw new Error(`${directory}/SKILL.md: empty skill manifest`);
       }
       if (packages.length >= MAX_PACKAGES) {
         throw new Error(`${root}: more than ${MAX_PACKAGES} packages`);
