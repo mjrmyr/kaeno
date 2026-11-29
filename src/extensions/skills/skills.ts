@@ -7,14 +7,12 @@ import { qualifiedIdMatches } from "../../core/application/index.ts";
 import {
   discoveryMetadata,
   parseManifest,
-  type DefinitionOrigin,
-  type DefinitionPackage,
   type Diagnostic,
-} from "../definitions/index.ts";
+} from "./manifest.ts";
+import type { SkillPackage } from "./directory.ts";
 
 export interface BoundSkill {
   id: string;
-  origin?: DefinitionOrigin;
   description: string;
   disableModelInvocation: boolean;
   treeHash: string;
@@ -250,7 +248,7 @@ export class SkillCatalog {
 }
 
 export async function loadSkills(
-  packages: readonly DefinitionPackage[],
+  packages: readonly SkillPackage[],
 ): Promise<{ catalog: SkillCatalog; diagnostics: Diagnostic[] }> {
   const skills: BoundSkill[] = [];
   const diagnostics: Diagnostic[] = [];
@@ -280,9 +278,6 @@ export async function loadSkills(
         treeHash: inspected.treeHash,
         documents: inspected.documents,
         assets: inspected.assets,
-        ...(definition.origin
-          ? { origin: structuredClone(definition.origin) }
-          : {}),
       });
     } catch (error) {
       invalidSources.add(definition.source);

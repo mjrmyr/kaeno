@@ -9,8 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { directorySource } from "../../src/extensions/definitions/index.ts";
 import {
+  discoverSkills,
   loadSkills,
   readSkillDocument,
   skillBinder,
@@ -33,7 +33,7 @@ it("snapshots text, binary assets and executable bits and retains assigned conte
     await chmod(join(pkg, "scripts/check.sh"), 0o755);
     const bytes = Buffer.from([0, 255, 128, 1]);
     await writeFile(join(pkg, "asset.bin"), bytes);
-    const snapshot = await directorySource("home", root).snapshot("SKILL.md");
+    const snapshot = await discoverSkills("home", root);
     const { catalog, diagnostics } = await loadSkills(snapshot.packages);
     expect(diagnostics).toEqual([]);
     const bound = catalog.bind(["home:guide"]);
@@ -68,13 +68,13 @@ it("rejects linked assets and does not choose one of two duplicate skill identit
         "---\nname: same\ndescription: Guide\n---\nInstructions\n",
       );
     }
-    let snapshot = await directorySource("home", root).snapshot("SKILL.md");
+    let snapshot = await discoverSkills("home", root);
     const duplicated = await loadSkills(snapshot.packages);
     expect(duplicated.catalog.list()).toEqual([]);
     expect(duplicated.diagnostics[0].message).toContain("duplicate");
     await rm(join(root, "two"), { recursive: true });
     await symlink("/etc/passwd", join(root, "one/escape"));
-    snapshot = await directorySource("home", root).snapshot("SKILL.md");
+    snapshot = await discoverSkills("home", root);
     const linked = await loadSkills(snapshot.packages);
     expect(linked.catalog.list()).toEqual([]);
     expect(linked.diagnostics[0].message).toContain("links");

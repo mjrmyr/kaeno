@@ -18,41 +18,22 @@ import {
   type ConversationSetup,
 } from "../../src/core/application/index.ts";
 import {
-  type DefinitionOrigin,
-  type DefinitionPackage,
-} from "../../src/extensions/definitions/index.ts";
-import {
   loadSkills,
   readSkillDocument,
   SkillCatalog,
   skillBinder,
   skillsExtension,
   type BoundSkill,
+  type SkillPackage,
 } from "../../src/extensions/skills/index.ts";
 
 const model = { provider: "faux", modelId: "faux-1" };
-const repositoryOrigin: DefinitionOrigin = {
-  kind: "repository",
-  provider: "catalog",
-  repository: "owner/repo",
-  ref: "refs/heads/Main",
-  commit: "a".repeat(40),
-  path: "skills/guide",
-  contentHash: "b".repeat(64),
-};
-const directoryOrigin: DefinitionOrigin = {
-  kind: "directory",
-  source: "local",
-  path: "guide",
-  contentHash: "c".repeat(64),
-};
 const binary = Buffer.from([0, 255, 128, 1]).toString("base64");
 const guide: BoundSkill = {
   id: "owner/repo:guide",
   description: "Guide",
   disableModelInvocation: false,
   treeHash: "d".repeat(64),
-  origin: repositoryOrigin,
   documents: { "SKILL.md": "NATIVE GUIDANCE" },
   assets: { "asset.bin": { base64: binary, executable: true } },
 };
@@ -169,7 +150,7 @@ it("does not create an empty skills binding without native contributions", () =>
 });
 
 it("merges assigned and native snapshots in order, deduplicates identical content, and freezes inputs", () => {
-  const local = { ...guide, id: "local:other", origin: directoryOrigin };
+  const local = { ...guide, id: "local:other" };
   const contributions = [structuredClone(guide), structuredClone(local)];
   const binder = skillBinder(new SkillCatalog([guide]), contributions);
   contributions[1].documents["SKILL.md"] = "changed later";
@@ -183,7 +164,6 @@ it("merges assigned and native snapshots in order, deduplicates identical conten
 it.each([
   { ...guide, documents: { "SKILL.md": "different instructions" } },
   { ...guide, assets: { "asset.bin": { base64: "AA==", executable: true } } },
-  { ...guide, origin: directoryOrigin },
 ])(
   "rejects conflicting same-ID snapshots even with matching tree hashes",
   (conflict) => {
@@ -262,61 +242,49 @@ it.each([
   );
 });
 
-it.each([repositoryOrigin, directoryOrigin])(
-  "retains supplied skill provenance (%j), binary assets, and old records",
-  async (origin) => {
-    const root = await mkdtemp(join(tmpdir(), "kaeno-definition-skills-"));
-    try {
-      await writeFile(join(root, "SKILL.md"), manifest("guide"));
-      await writeFile(join(root, "asset.bin"), Buffer.from(binary, "base64"));
-      const definition: DefinitionPackage = {
-        source: "source",
-        directory: root,
-        manifest: manifest("guide"),
-        origin,
-      };
-      const loaded = await loadSkills([definition]);
-      expect(loaded.diagnostics).toEqual([]);
-      const snapshots = loaded.catalog.bind(["source:*"]);
-      expect(snapshots[0].origin).toEqual(origin);
-      expect(snapshots[0].origin).not.toBe(origin);
-      const binding = bind(skillBinder(loaded.catalog), ["guide"]);
-      expect(binding.value).toEqual({ skills: snapshots });
-      expect(() => skillsExtension().validateBinding?.(binding)).not.toThrow();
-      await rm(root, { recursive: true });
-      expect(
-        readSkillDocument(snapshots, { skill: "guide", file: "asset.bin" }),
-      ).toContain(binary);
-      const legacy: BoundSkill = {
-        id: "legacy:guide",
-        description: "Guide",
-        disableModelInvocation: false,
-        treeHash: guide.treeHash,
-        documents: guide.documents,
-      };
-      expect(() =>
-        skillsExtension().validateBinding?.(
-          bind(skillBinder(new SkillCatalog([legacy])), ["guide"]),
-        ),
-      ).not.toThrow();
-      expect(() =>
-        skillsExtension().validateBinding?.({
-          ...binding,
-          value: { skills: [{ ...guide, origin: { kind: "repository" } }] },
-        }),
-      ).toThrow();
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+it("retains skill documents and binary assets after the files are removed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "kaeno-definition-skills-"));
+  try {
+    await writeFile(join(root, "SKILL.md"), manifest("guide"));
+    await writeFile(join(root, "asset.bin"), Buffer.from(binary, "base64"));
+    const definition: SkillPackage = {
+      source: "source",
+      directory: root,
+      manifest: manifest("guide"),
+    };
+    const loaded = await loadSkills([definition]);
+    expect(loaded.diagnostics).toEqual([]);
+    const snapshots = loaded.catalog.bind(["source:*"]);
+    const binding = bind(skillBinder(loaded.catalog), ["guide"]);
+    expect(binding.value).toEqual({ skills: snapshots });
+    expect(() => skillsExtension().validateBinding?.(binding)).not.toThrow();
+    await rm(root, { recursive: true });
+    expect(
+      readSkillDocument(snapshots, { skill: "guide", file: "asset.bin" }),
+    ).toContain(binary);
+    const legacy: BoundSkill = {
+      id: "legacy:guide",
+      description: "Guide",
+      disableModelInvocation: false,
+      treeHash: guide.treeHash,
+      documents: guide.documents,
+    };
+    expect(() =>
+      skillsExtension().validateBinding?.(
+        bind(skillBinder(new SkillCatalog([legacy])), ["guide"]),
+      ),
+    ).not.toThrow();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 it.each(["malformed", "duplicate"])(
   "fails invalid-source wildcards rather than shrinking the set (%s), including after catalog merges",
   async (invalid) => {
     const root = await mkdtemp(join(tmpdir(), "kaeno-invalid-skills-"));
     try {
-      const packages: DefinitionPackage[] = [];
+      const packages: SkillPackage[] = [];
       for (const [directory, text] of [
         ["good", manifest("guide")],
         [

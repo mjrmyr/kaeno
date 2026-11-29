@@ -1,11 +1,9 @@
 import { expectTypeOf, it } from "vitest";
 import type { Binding, KaenoExtension } from "../../core/application/index.ts";
 import type {
-  AgentExtension,
   AssignedContributions,
   InstalledExtension,
 } from "./extensions.ts";
-import type { DefinitionReader } from "../../extensions/definitions/index.ts";
 
 it("requires recovery validation when an extension produces private assignment data", () => {
   type Producer = (
@@ -14,25 +12,17 @@ it("requires recovery validation when an extension produces private assignment d
   expectTypeOf<{
     runtime: KaenoExtension;
     bind: Producer;
-  }>().not.toMatchTypeOf<AgentExtension>();
+  }>().not.toMatchTypeOf<InstalledExtension>();
   expectTypeOf<{
     runtime: KaenoExtension & { validateBinding(binding: Binding): void };
     bind: Producer;
-  }>().toMatchTypeOf<AgentExtension>();
-  expectTypeOf<{ runtime: KaenoExtension }>().toMatchTypeOf<AgentExtension>();
-  expectTypeOf<"tools">().not.toMatchTypeOf<keyof AgentExtension>();
-  expectTypeOf<AgentExtension>().toMatchTypeOf<InstalledExtension>();
-  expectTypeOf<{
-    definitionReaders: readonly DefinitionReader[];
   }>().toMatchTypeOf<InstalledExtension>();
-  expectTypeOf<{}>().not.toMatchTypeOf<InstalledExtension>();
-  expectTypeOf<{
-    definitionReaders: readonly DefinitionReader[];
-    bind: Producer;
-  }>().not.toMatchTypeOf<InstalledExtension>();
   expectTypeOf<{
     runtime: KaenoExtension;
-    definitionReaders: readonly DefinitionReader[];
-    bind: Producer;
-  }>().not.toMatchTypeOf<InstalledExtension>();
+  }>().toMatchTypeOf<InstalledExtension>();
+  expectTypeOf<{}>().not.toMatchTypeOf<InstalledExtension>();
+  expectTypeOf<"skills">().not.toMatchTypeOf<keyof InstalledExtension>();
+  expectTypeOf<"definitionReaders">().not.toMatchTypeOf<
+    keyof InstalledExtension
+  >();
 });

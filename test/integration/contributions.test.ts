@@ -1,68 +1,41 @@
 import { DatabaseSync } from "node:sqlite";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Type } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
-import {
-  fauxProvider,
-  fauxAssistantMessage,
-} from "@earendil-works/pi-ai/providers/faux";
+import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  hangingResponse,
-  receive,
-  replies,
-  startTicket,
-} from "../mocks/router.ts";
+import { startTicket } from "../mocks/router.ts";
 import {
   openKaeno,
   type AgentEnvironment,
 } from "../../src/core/application/index.ts";
-import { SkillCatalog } from "../../src/extensions/skills/index.ts";
 import {
   loadEnvironment,
-  type AgentExtension,
+  type InstalledExtension,
   type LoadEnvironmentOptions,
 } from "../../src/host/composition/index.ts";
 
 const roots: string[] = [];
-async function put(root: string, path: string, text: string) {
-  await mkdir(join(root, path, ".."), { recursive: true });
-  await writeFile(join(root, path), text);
-}
-async function fixture(skills: readonly string[] = []) {
+async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "kaeno-contributions-"));
   roots.push(root);
-  await put(
-    root,
-    "skills/source/SKILL.md",
-    "---\nname: source\ndescription: File guidance\n---\nSOURCE",
-  );
   const configFile = join(root, "config.json");
-  await put(
-    root,
-    "config.json",
-    JSON.stringify({
-      sourceDirectory: "sources",
-      defaultModel: "faux/faux-1",
-      skills,
-      localDefinitions: {
-        skills: [{ alias: "local", directory: "skills" }],
-      },
-    }),
+  await writeFile(
+    configFile,
+    JSON.stringify({ defaultModel: "faux/faux-1", skills: [] }),
   );
   return { root, configFile };
 }
 function feature(name = "custom") {
-  const bind = vi.fn<NonNullable<AgentExtension["bind"]>>(() => ({
+  const bind = vi.fn<NonNullable<InstalledExtension["bind"]>>(() => ({
     version: 1,
     value: { scope: name },
   }));
-  const extension: AgentExtension = {
+  const extension: InstalledExtension = {
     runtime: {
       durable: defineExtension({
         name,
@@ -85,21 +58,11 @@ function feature(name = "custom") {
       },
     },
     bind,
-    skills: new SkillCatalog(
-      ["guide", "hidden"].map((skill) => ({
-        id: `${name}:${skill}`,
-        description: skill,
-        disableModelInvocation: skill === "hidden",
-        treeHash: "a".repeat(64),
-        documents: { "SKILL.md": `ORIGINAL ${skill} KNOWLEDGE` },
-        assets: { "binary.bin": { base64: "AAEC", executable: true } },
-      })),
-    ),
   };
   return { extension, bind };
 }
 function grant(
-  extension: AgentExtension,
+  extension: InstalledExtension,
 ): NonNullable<LoadEnvironmentOptions["policy"]> {
   return (base) => ({
     assistant: {
@@ -118,22 +81,17 @@ afterEach(async () => {
   }
 });
 
-it("installs native definitions without assigning tools, skills or private bindings", async () => {
+it("installs extension runtimes without assigning tools or private bindings", async () => {
   const { configFile } = await fixture();
   const { extension, bind } = feature();
   const config = await loadEnvironment({ configFile, extensions: [extension] });
   expect(config.extensions).toContain(extension.runtime);
   expect(config.assistant.tools).not.toContain("custom_open");
   expect(config.agent.tools).not.toContain("custom_open");
-  expect(
-    config.assistant.bindings?.some(
-      (binding) =>
-        binding.owner === "custom" || binding.owner === "kaeno-skills",
-    ),
-  ).toBe(false);
+  expect(config.assistant.bindings).toEqual([]);
   expect(bind).not.toHaveBeenCalled();
 });
-it("binds an explicit tool selected from availability without adding defaults", async () => {
+it("binds only explicitly selected extension tools", async () => {
   const { configFile } = await fixture();
   const { extension, bind } = feature();
   const config = await loadEnvironment({
@@ -142,9 +100,8 @@ it("binds an explicit tool selected from availability without adding defaults", 
     policy: (base) => ({
       ...base,
       assistant: {
-        ...base.assistant,
-        available: [...base.assistant.available, { tools: ["custom_open"] }],
-        defaults: [{ tools: ["custom_open"] }],
+        available: [...base.assistant.available, extension],
+        defaults: [{ tools: ["custom_open", "custom_open"] }],
       },
     }),
   });
@@ -154,13 +111,10 @@ it("binds an explicit tool selected from availability without adding defaults", 
     version: 1,
     value: { scope: "custom" },
   });
-  expect(bind).toHaveBeenCalledExactlyOnceWith({
-    tools: ["custom_open"],
-    skills: [],
-  });
+  expect(bind).toHaveBeenCalledExactlyOnceWith({ tools: ["custom_open"] });
 });
 it.each(["custom_save", "missing"])(
-  "rejects an explicit tool outside the ceiling: %s",
+  "rejects tools outside availability: %s",
   async (name) => {
     const { configFile } = await fixture();
     const { extension, bind } = feature();
@@ -171,11 +125,7 @@ it.each(["custom_save", "missing"])(
         policy: (base) => ({
           ...base,
           assistant: {
-            ...base.assistant,
-            available: [
-              ...base.assistant.available,
-              { tools: ["custom_open"] },
-            ],
+            available: [{ tools: ["custom_open"] }],
             defaults: [{ tools: [name] }],
           },
         }),
@@ -183,22 +133,14 @@ it.each(["custom_save", "missing"])(
     ).rejects.toThrow(
       name === "missing"
         ? `Policy tool "${name}" is not installed`
-        : `tool "${name}" is outside policy availability`,
+        : "outside policy availability",
     );
     expect(bind).not.toHaveBeenCalled();
   },
 );
-it("derives AGENT approval from availability, not defaults or selected tools", async () => {
-  const { root, configFile } = await fixture();
+it("derives agent tool approval from availability rather than defaults", async () => {
+  const { configFile } = await fixture();
   const { extension, bind } = feature();
-  await put(
-    root,
-    "config.json",
-    JSON.stringify({
-      sourceDirectory: "sources",
-      localDefinitions: {},
-    }),
-  );
   const config = await loadEnvironment({
     configFile,
     extensions: [extension],
@@ -210,76 +152,33 @@ it("derives AGENT approval from availability, not defaults or selected tools", a
       },
     }),
   });
-  expect(config.agent.setup.instructions).toBe("");
   expect(config.agent.tools).toContain("custom_open");
   expect(config.agent.tools).not.toContain("custom_save");
+  expect(config.agent.setup.tools).not.toContain("custom_open");
   expect(bind).not.toHaveBeenCalled();
 });
-it("keeps role tool and skill defaults independent", async () => {
+it("resolves mixed tool and bundled skill selectors without dropping either", async () => {
   const { configFile } = await fixture();
   const { extension, bind } = feature();
-  const config = await loadEnvironment({
-    configFile,
-    extensions: [extension],
-    policy: (base) => ({
-      assistant: { ...base.assistant, defaults: [{ tools: [] }] },
-      agent: {
-        available: [...base.agent.available, extension],
-        defaults: [{ tools: [], skills: ["custom:guide"] }],
-      },
-    }),
-  });
-  expect(config.assistant.tools).toEqual([]);
-  expect(config.assistant.bindings).toEqual([]);
-  expect(config.agent.setup.tools).toEqual([]);
-  expect(config.agent.setup.bindings).toContainEqual(
-    expect.objectContaining({
-      owner: "kaeno-skills",
-      value: { skills: [expect.objectContaining({ id: "custom:guide" })] },
-    }),
-  );
-  expect(bind).toHaveBeenCalledExactlyOnceWith({
-    tools: [],
-    skills: ["custom:guide"],
-  });
-});
-it("applies role skill defaults and cannot widen role permissions", async () => {
-  const { configFile } = await fixture();
-  const { extension } = feature();
+  const selection = { tools: ["custom_open"], skills: ["kaeno:egress"] };
   const config = await loadEnvironment({
     configFile,
     extensions: [extension],
     policy: (base) => ({
       ...base,
-      agent: {
-        ...base.agent,
-        available: [...base.agent.available, extension],
-        defaults: [...base.agent.defaults, { skills: ["custom:guide"] }],
-      },
+      assistant: { available: [selection], defaults: [selection] },
     }),
   });
-  expect(config.agent.setup.bindings).toContainEqual(
+  expect(config.assistant.tools).toEqual(["custom_open"]);
+  expect(config.assistant.bindings).toContainEqual(
     expect.objectContaining({
       owner: "kaeno-skills",
-      value: { skills: [expect.objectContaining({ id: "custom:guide" })] },
+      value: { skills: [expect.objectContaining({ id: "kaeno:egress" })] },
     }),
   );
-  await expect(
-    loadEnvironment({
-      configFile,
-      extensions: [extension],
-      policy: (base) => ({
-        ...base,
-        agent: {
-          ...base.agent,
-          available: [...base.agent.available, { tools: ["custom_open"] }],
-          defaults: [{ tools: ["custom_save"] }],
-        },
-      }),
-    }),
-  ).rejects.toThrow("availability");
+  expect(bind).toHaveBeenCalledExactlyOnceWith({ tools: ["custom_open"] });
 });
-it("rejects defaults outside availability before any binding producer runs", async () => {
+it("rejects defaults outside availability before binding producers run", async () => {
   const { configFile } = await fixture();
   const { extension, bind } = feature();
   await expect(
@@ -288,48 +187,15 @@ it("rejects defaults outside availability before any binding producer runs", asy
       extensions: [extension],
       policy: (base) => ({
         ...base,
-        agent: {
-          ...base.agent,
-          defaults: [...base.agent.defaults, extension],
-        },
+        agent: { ...base.agent, defaults: [...base.agent.defaults, extension] },
       }),
     }),
   ).rejects.toThrow("Agent defaults");
   expect(bind).not.toHaveBeenCalled();
 });
-it("refuses forbidden wildcard members and ambiguous skill aliases", async () => {
+it("requires installed selector identity and unique extension/tool ownership", async () => {
   const { configFile } = await fixture();
   const { extension } = feature();
-  await expect(
-    loadEnvironment({
-      configFile,
-      extensions: [extension],
-      policy: (base) => ({
-        ...base,
-        assistant: {
-          available: [
-            ...base.assistant.available,
-            { skills: ["custom:guide"] },
-          ],
-          defaults: [{ skills: ["custom:*"] }],
-        },
-      }),
-    }),
-  ).rejects.toThrow('skill "custom:hidden" is outside policy availability');
-  await expect(
-    loadEnvironment({
-      configFile,
-      extensions: [extension, feature("other").extension],
-      policy: (base) => ({
-        ...base,
-        assistant: { ...base.assistant, defaults: [{ skills: ["guide"] }] },
-      }),
-    }),
-  ).rejects.toThrow('ambiguous skill "guide"');
-});
-it("requires installed selector identity and rejects duplicate extension/tool/skill ownership", async () => {
-  const { configFile } = await fixture();
-  const { extension, bind } = feature();
   await expect(
     loadEnvironment({
       configFile,
@@ -356,53 +222,15 @@ it("requires installed selector identity and rejects duplicate extension/tool/sk
       ],
     }),
   ).rejects.toThrow("Duplicate tool");
-  await expect(
-    loadEnvironment({
-      configFile,
-      extensions: [
-        extension,
-        {
-          runtime: { durable: defineExtension({ name: "collision" }) },
-          skills: extension.skills,
-        },
-      ],
-    }),
-  ).rejects.toThrow("duplicate skill");
-  const sourceCollision: AgentExtension = {
-    runtime: { durable: defineExtension({ name: "source-collision" }) },
-    skills: new SkillCatalog([
-      {
-        id: "local:source",
-        description: "Collision",
-        disableModelInvocation: false,
-        treeHash: "a".repeat(64),
-        documents: { "SKILL.md": "collision" },
-      },
-    ]),
-  };
-  await expect(
-    loadEnvironment({ configFile, extensions: [sourceCollision] }),
-  ).rejects.toThrow("duplicate skill local:source");
-  expect(bind).not.toHaveBeenCalled();
 });
 it.each([
   { version: 1, value: { scope: "custom" }, owner: "someone-else" },
   { version: 0, value: { scope: "custom" } },
   { version: 1, value: { scope: "foreign" } },
-])("rejects malformed/foreign private binding output %j", async (raw) => {
+])("rejects malformed or foreign private bindings %j", async (raw) => {
   const { configFile } = await fixture();
-  const original = feature().extension;
-  const extension: AgentExtension = {
-    runtime: {
-      ...original.runtime,
-      validateBinding(binding) {
-        if (
-          JSON.stringify(binding.value) !== JSON.stringify({ scope: "custom" })
-        ) {
-          throw new Error("Wrong private scope");
-        }
-      },
-    },
+  const extension: InstalledExtension = {
+    ...feature().extension,
     bind: () => raw,
   };
   await expect(
@@ -413,21 +241,8 @@ it.each([
     }),
   ).rejects.toThrow();
 });
-it("deduplicates role selectors and rejects foreign read-only metadata", async () => {
+it("rejects read-only metadata for tools an extension does not own", async () => {
   const { configFile } = await fixture();
-  const { extension } = feature();
-  const config = await loadEnvironment({
-    configFile,
-    extensions: [extension],
-    policy: (base) => ({
-      ...base,
-      assistant: {
-        available: [...base.assistant.available, extension],
-        defaults: [{ tools: ["custom_open", "custom_open"] }],
-      },
-    }),
-  });
-  expect(config.assistant.tools).toEqual(["custom_open"]);
   await expect(
     loadEnvironment({
       configFile,
@@ -442,87 +257,13 @@ it("deduplicates role selectors and rejects foreign read-only metadata", async (
     }),
   ).rejects.toThrow("not owned here");
 });
-
-it("supports mixed named tool/skill selectors without silently dropping either kind", async () => {
-  const { configFile } = await fixture();
-  const { extension, bind } = feature();
-  const names = { tools: ["custom_open"], skills: ["custom:guide"] };
-  const config = await loadEnvironment({
-    configFile,
-    extensions: [extension],
-    policy: (base) => ({
-      ...base,
-      assistant: {
-        available: [...base.assistant.available, names],
-        defaults: [names],
-      },
-    }),
-  });
-  expect(config.assistant.tools).toEqual(["custom_open"]);
-  expect(config.assistant.bindings).toContainEqual(
-    expect.objectContaining({
-      owner: "kaeno-skills",
-      value: { skills: [expect.objectContaining({ id: "custom:guide" })] },
-    }),
-  );
-  expect(bind).toHaveBeenCalledExactlyOnceWith(names);
-});
-
-it("limits assigned skill snapshots rather than the available source catalog", async () => {
-  const { root, configFile } = await fixture(["local:source"]);
-  for (const name of ["large1", "large2"]) {
-    await put(
-      root,
-      `skills/${name}/SKILL.md`,
-      `---\nname: ${name}\ndescription: Large package\n---\nGuidance`,
-    );
-    await writeFile(
-      join(root, `skills/${name}/asset.bin`),
-      Buffer.alloc(3 * 1024 * 1024),
-    );
-  }
-  const config = await loadEnvironment({ configFile });
-  expect(config.assistant.bindings).toContainEqual(
-    expect.objectContaining({
-      owner: "kaeno-skills",
-      value: { skills: [expect.objectContaining({ id: "local:source" })] },
-    }),
-  );
-  async function updateSkills(skills: string[]): Promise<void> {
-    await put(
-      root,
-      "config.json",
-      JSON.stringify({
-        sourceDirectory: "sources",
-        defaultModel: "faux/faux-1",
-        localDefinitions: { skills: [{ alias: "local", directory: "skills" }] },
-        skills,
-      }),
-    );
-  }
-  await updateSkills([]);
-  expect((await loadEnvironment({ configFile })).assistant.bindings).toEqual(
-    [],
-  );
-  await updateSkills(["local:large1", "local:large2"]);
-  await expect(loadEnvironment({ configFile })).rejects.toThrow(
-    "assigned skill snapshots exceed 8 MiB",
-  );
-});
-
-it("rejects changed private scope in frozen AGENT before provisioning, reconciliation or service start", async () => {
+it("rejects changed private scope on recovery before provisioning or service startup", async () => {
   const { root, configFile } = await fixture();
   const { extension } = feature();
   const config = await loadEnvironment({
     configFile,
     extensions: [extension],
-    policy: (base) => ({
-      ...base,
-      agent: {
-        available: [...base.agent.available, extension],
-        defaults: [...base.agent.defaults, extension],
-      },
-    }),
+    policy: grant(extension),
   });
   let ensuring = false;
   let provisions = 0;
@@ -563,10 +304,7 @@ it("rejects changed private scope in frozen AGENT before provisioning, reconcili
     agent: { ...config.agent, environment },
   });
   try {
-    await startTicket(core, {
-      content: "Wait",
-      title: "Pending",
-    });
+    await startTicket(core, { content: "Wait", title: "Pending" });
     await vi.waitFor(() => expect(ensuring).toBe(true));
     await core.close();
     provisions = 0;
@@ -599,90 +337,6 @@ it("rejects changed private scope in frozen AGENT before provisioning, reconcili
     expect(start).not.toHaveBeenCalled();
     expect(provisions).toBe(0);
     expect(reconciliations).toBe(0);
-  } finally {
-    await core.close();
-  }
-});
-
-it("recovers a pending router run's native skill snapshot without its producer or source files", async () => {
-  const { root, configFile } = await fixture();
-  const mixed = feature("guides").extension;
-  const guides: AgentExtension = {
-    runtime: { durable: defineExtension({ name: "guides" }) },
-    skills: mixed.skills,
-  };
-  const config = await loadEnvironment({
-    configFile,
-    extensions: [guides],
-    policy: (base) => ({
-      ...grant(guides)(base),
-      assistant: {
-        available: [...base.assistant.available, guides],
-        defaults: [guides],
-      },
-    }),
-  });
-  const faux = fauxProvider();
-  const models = createModels();
-  models.setProvider(faux.provider);
-  const path = join(root, "db.sqlite");
-  const hanging = hangingResponse();
-  faux.setResponses([hanging.response]);
-  const first = await openKaeno({
-    database: new DatabaseSync(":memory:"),
-    ...config,
-    storage: await openNodeSqliteStorage(path),
-    models,
-  });
-  const id = await first.router.routerConversation(context);
-  try {
-    await receive(first, "Read guidance", {
-      thread: "native-skill",
-      key: "request",
-    });
-    await hanging.started;
-  } finally {
-    await first.close();
-  }
-  await rm(join(root, "skills"), { recursive: true });
-  let observed = "";
-  faux.setResponses([
-    async (request) => {
-      observed = JSON.stringify(request.messages);
-      return fauxAssistantMessage("Recovered guidance");
-    },
-  ]);
-  const core = await openKaeno({
-    database: new DatabaseSync(":memory:"),
-    agent: {
-      setup: {
-        model: { provider: "faux", modelId: "faux-1" },
-        instructions: "AGENT",
-        tools: [],
-      },
-      tools: [],
-    },
-    storage: await openNodeSqliteStorage(path),
-    models,
-    assistant: {
-      model: { provider: "faux", modelId: "faux-1" },
-      instructions: "Future",
-      tools: [],
-    },
-    extensions: config.extensions.filter(
-      (runtime) => runtime.durable.name !== "guides",
-    ),
-  });
-  try {
-    await vi.waitFor(async () =>
-      expect(
-        (await replies(core, "native-skill")).map((reply) => reply.text),
-      ).toContain("Recovered guidance"),
-    );
-    expect(await core.router.routerConversation(context)).toBe(id);
-    expect(observed).toContain("ORIGINAL guide KNOWLEDGE");
-    expect(observed).not.toContain("ORIGINAL hidden KNOWLEDGE");
-    expect(observed).not.toContain("Use read_skill");
   } finally {
     await core.close();
   }

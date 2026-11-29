@@ -62,7 +62,6 @@ async function driver(): Promise<number> {
   await writeFile(
     join(directory, "config.json"),
     JSON.stringify({
-      sourceDirectory: join(directory, "sources"),
       defaultModel: "openai/faux-1",
       execution: {
         provider: backend,

@@ -5,7 +5,7 @@ import {
   type Binding,
   type KaenoExtension,
 } from "../../core/application/index.ts";
-import type { AgentExtension, InstalledExtension } from "./extensions.ts";
+import type { InstalledExtension } from "./extensions.ts";
 import { SkillCatalog, skillBinder } from "../../extensions/skills/index.ts";
 
 export type ContributionSelector =
@@ -55,18 +55,15 @@ export function resolveExtensions(options: {
   routerSkills?: readonly string[];
 }): ResolvedExtensions {
   const installed = new Set(options.extensions);
-  const extensions = options.extensions.filter(
-    (extension): extension is AgentExtension => extension.runtime !== undefined,
-  );
+  const extensions = options.extensions;
   const names = new Set([
     AGENT_EXTENSION,
     ROUTER_EXTENSION,
     "kaeno-tool-authority",
   ]);
   const tools = new Set<string>();
-  const toolOwners = new Map<string, AgentExtension>();
-  const skillOwners = new Map<string, AgentExtension>();
-  let catalog = options.sourceSkills;
+  const toolOwners = new Map<string, InstalledExtension>();
+  const catalog = options.sourceSkills;
 
   for (const runtime of [
     ...options.standard,
@@ -110,32 +107,21 @@ export function resolveExtensions(options: {
       }
       toolOwners.set(tool.name, extension);
     }
-    for (const { id } of extension.skills?.list() ?? []) {
-      skillOwners.set(id, extension);
-    }
-    if (extension.skills) {
-      catalog = catalog.merge(extension.skills);
-    }
   }
 
   function select(selectors: readonly ContributionSelector[]): Selection {
     const selectedTools = new Set<string>();
     const selectedSkills = new Set<string>();
     for (const selector of selectors) {
-      if ("runtime" in selector || "definitionReaders" in selector) {
+      if ("runtime" in selector) {
         if (!installed.has(selector)) {
-          const name =
-            selector.runtime?.durable.name ??
-            selector.definitionReaders?.map((reader) => reader.name).join(", ");
+          const name = selector.runtime.durable.name;
           throw new Error(
             `Policy references an uninstalled extension: ${name}`,
           );
         }
-        for (const tool of selector.runtime?.durable.tools ?? []) {
+        for (const tool of selector.runtime.durable.tools ?? []) {
           selectedTools.add(tool.name);
-        }
-        for (const { id } of selector.skills?.list() ?? []) {
-          selectedSkills.add(id);
         }
       } else {
         for (const name of selector.tools ?? []) {
@@ -218,12 +204,8 @@ export function resolveExtensions(options: {
           tools: selected.tools.filter(
             (name) => toolOwners.get(name) === extension,
           ),
-          skills: skills.filter((id) => skillOwners.get(id) === extension),
         };
-        if (
-          !extension.bind ||
-          (assigned.tools.length === 0 && assigned.skills.length === 0)
-        ) {
+        if (!extension.bind || assigned.tools.length === 0) {
           continue;
         }
         const raw = extension.bind(assigned);

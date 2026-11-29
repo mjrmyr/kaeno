@@ -1,5 +1,4 @@
 {
-  "sourceDirectory": "./sources",
   "execution": {
     "provider": "docker",
     "configFile": "./docker.json"
