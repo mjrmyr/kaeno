@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   openKaeno,
-  type WorkEnvironment,
+  type AgentEnvironment,
 } from "../../src/core/application/index.ts";
 import {
   RemoteExecutionEnv,
@@ -61,7 +61,7 @@ it("has the ticket follow a pull request its sandbox opens, whatever the backend
     storage: new MemoryStorage(),
     models: createModels(),
     assistant: { model, instructions: "Router" },
-    work: { setup: { model, instructions: "Worker", tools: [] }, tools: [] },
+    agent: { setup: { model, instructions: "Agent", tools: [] }, tools: [] },
   });
   try {
     const gateway = new EgressGateway(store, "http://placeholder", {
@@ -75,7 +75,7 @@ it("has the ticket follow a pull request its sandbox opens, whatever the backend
           `${JSON.stringify({ ret: { ok: true, value: { exitCode: 0 } } })}\n`,
         ),
     );
-    const kubernetes: WorkEnvironment = {
+    const kubernetes: AgentEnvironment = {
       identity: "kubernetes:kaeno",
       cwd: "/workspace",
       ensure: async () => {},
@@ -85,7 +85,7 @@ it("has the ticket follow a pull request its sandbox opens, whatever the backend
         new RemoteExecutionEnv(
           "http://pod",
           "secret",
-          "kubernetes:kaeno/kaeno-work-abc",
+          "kubernetes:kaeno/kaeno-agent-abc",
           "/workspace",
           transport,
         ),

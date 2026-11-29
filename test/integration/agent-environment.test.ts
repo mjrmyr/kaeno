@@ -21,7 +21,7 @@ import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   openKaeno,
-  type WorkEnvironment,
+  type AgentEnvironment,
 } from "../../src/core/application/index.ts";
 import { ROUTER_ASSISTANT_TOOLS, startTicket } from "../mocks/router.ts";
 
@@ -32,7 +32,7 @@ it.each([
   },
   { environment: "old:backend", reason: "Execution environment changed" },
 ])(
-  "rejects incompatible pending WORK before its conversation or environment exists ($reason)",
+  "rejects incompatible pending AGENT before its conversation or environment exists ($reason)",
   async ({ environment, reason }) => {
     const directory = await mkdtemp(
       join(tmpdir(), "kaeno-pending-environment-"),
@@ -41,7 +41,7 @@ it.each([
     const models = createModels();
     const model = { provider: "faux", modelId: "faux-1" };
     const task = defineTask<object, { phase: "start" }, null>({
-      name: "kaeno.work",
+      name: "kaeno.agent",
       version: 4,
       initial: () => ({ phase: "start" }),
       phases: {
@@ -54,7 +54,7 @@ it.each([
       },
     });
     const registry = createRegistry();
-    registry.install(defineExtension({ name: "kaeno-work", tasks: [task] }));
+    registry.install(defineExtension({ name: "kaeno-agent", tasks: [task] }));
     const original = await Harness.open(
       await openNodeSqliteStorage(databaseFile),
       { registry, models },
@@ -65,14 +65,14 @@ it.each([
         { ownership: { kind: "ownerless" } },
         context,
       );
-      const workId = await original.commit(
+      const agentRunId = await original.commit(
         (tx) =>
           tx.createTask(
             task,
             {
               ...(environment === undefined ? {} : { environment }),
               plan: {
-                setup: { model, instructions: "WORKER", tools: [] },
+                setup: { model, instructions: "AGENT", tools: [] },
               },
             },
             {
@@ -90,10 +90,10 @@ it.each([
           storage: await openNodeSqliteStorage(databaseFile),
           models,
           assistant: { model, instructions: "CHAT" },
-          work: {
+          agent: {
             setup: {
               model: { provider: "faux", modelId: "faux-1" },
-              instructions: "WORKER",
+              instructions: "AGENT",
               tools: [],
             },
             tools: [],
@@ -122,13 +122,13 @@ it.each([
         context,
       );
       try {
-        expect((await reopened.getTask(workId, context))?.state.status).toBe(
-          "pending",
-        );
+        expect(
+          (await reopened.getTask(agentRunId, context))?.state.status,
+        ).toBe("pending");
         expect(
           (
             await reopened.commit(
-              (tx) => tx.scanConversations({ ownerTaskId: workId }, 1),
+              (tx) => tx.scanConversations({ ownerTaskId: agentRunId }, 1),
               context,
             )
           ).items,
@@ -146,7 +146,7 @@ it.each([
 it.each(["test:docker", "test:microsandbox", undefined])(
   "checks the admitted environment before recovery, including work with no environment (%s)",
   async (identity) => {
-    const directory = await mkdtemp(join(tmpdir(), "kaeno-work-environment-"));
+    const directory = await mkdtemp(join(tmpdir(), "kaeno-agent-environment-"));
     const databaseFile = join(directory, "db.sqlite");
     const faux = fauxProvider();
     const models = createModels();
@@ -154,7 +154,7 @@ it.each(["test:docker", "test:microsandbox", undefined])(
     const model = { provider: "faux", modelId: "faux-1" };
     let reconciliations = 0;
     let provisions = 0;
-    function environmentFor(target: string): WorkEnvironment {
+    function environmentFor(target: string): AgentEnvironment {
       return {
         identity: target,
         cwd: "/workspace",
@@ -171,7 +171,7 @@ it.each(["test:docker", "test:microsandbox", undefined])(
     faux.setResponses(
       Array.from({ length: 30 }, () => async (request) => {
         const system = getCurrentSystemPrompt(request.messages);
-        if (system.includes("You are Kaeno WORK")) {
+        if (system.includes("You are a Kaeno agent")) {
           return fauxAssistantMessage(
             [
               fauxToolCall("message_parent", {
@@ -194,10 +194,10 @@ it.each(["test:docker", "test:microsandbox", undefined])(
           instructions: "ROUTER",
           tools: [...ROUTER_ASSISTANT_TOOLS],
         },
-        work: {
+        agent: {
           setup: {
             model,
-            instructions: "WORKER",
+            instructions: "AGENT",
             tools: ["message_parent"],
           },
           tools: ["message_parent"],
@@ -217,7 +217,7 @@ it.each(["test:docker", "test:microsandbox", undefined])(
         expect(
           tasks.some(
             ({ record }) =>
-              record.kind === "kaeno.work" &&
+              record.kind === "kaeno.agent" &&
               record.state.status === "running" &&
               z
                 .object({ awaiting: z.string().optional() })
@@ -225,17 +225,17 @@ it.each(["test:docker", "test:microsandbox", undefined])(
           ),
         ).toBe(true);
       });
-      const work = (await core.harness.inspect(context)).tasks.find(
-        ({ record }) => record.kind === "kaeno.work",
+      const agent = (await core.harness.inspect(context)).tasks.find(
+        ({ record }) => record.kind === "kaeno.agent",
       );
-      expect(work).toBeDefined();
-      if (!work) {
+      expect(agent).toBeDefined();
+      if (!agent) {
         throw new Error("Missing work");
       }
       expect(
         z
           .object({ environment: z.string().nullable() })
-          .parse(work.record.input).environment,
+          .parse(agent.record.input).environment,
       ).toBe(identity ?? null);
       await core.close();
       const before = { reconciliations, provisions };
@@ -252,8 +252,8 @@ it.each(["test:docker", "test:microsandbox", undefined])(
       }
       const restored = await open(identity);
       try {
-        await restored.harness.abortTask(work.record.id, context);
-        await restored.harness.waitForTask(work.record.id, context);
+        await restored.harness.abortTask(agent.record.id, context);
+        await restored.harness.waitForTask(agent.record.id, context);
       } finally {
         await restored.close();
       }

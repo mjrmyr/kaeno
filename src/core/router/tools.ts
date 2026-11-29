@@ -103,7 +103,7 @@ export function routerTools(engine: Engine): ToolRegistration[] {
   const route = defineTool({
     name: ROUTE,
     description:
-      "Decide what happens to events in front of you. accept: start a new ticket for a worker; the worker receives the event verbatim, so do not rewrite it. attach: hand the event to an existing ticket, only when it clearly refers to that ticket. ignore: only for events that are not the owner's requests. Reply to an event with the reply tool instead.",
+      "Decide what happens to events in front of you. accept: start a new ticket for a agent; the agent receives the event verbatim, so do not rewrite it. attach: hand the event to an existing ticket, only when it clearly refers to that ticket. ignore: only for events that are not the owner's requests. Reply to an event with the reply tool instead.",
     parameters: Type.Object({
       items: Type.Array(
         Type.Object({
@@ -133,7 +133,7 @@ export function routerTools(engine: Engine): ToolRegistration[] {
             Type.String({
               maxLength: 1200,
               description:
-                "accept/attach: facts the worker needs that the event does not contain (from memory or other tickets). Never a rewrite of the request.",
+                "accept/attach: facts the agent needs that the event does not contain (from memory or other tickets). Never a rewrite of the request.",
             }),
           ),
         }),
@@ -214,7 +214,7 @@ export function routerTools(engine: Engine): ToolRegistration[] {
   const reply = defineTool({
     name: REPLY,
     description:
-      "Send a message to the owner. to: a trigger ID replies to that message; a ticket ID speaks in that ticket's thread (use it to relay a result or a worker's question); a thread key speaks there. Keep IM messages short: conclusions, decisions and one question at a time.",
+      "Send a message to the owner. to: a trigger ID replies to that message; a ticket ID speaks in that ticket's thread (use it to relay a result or a agent's question); a thread key speaks there. Keep IM messages short: conclusions, decisions and one question at a time.",
     parameters: Type.Object({
       to: Type.String({ description: "t12, k3, or a thread key" }),
       text: Type.String({ minLength: 1, maxLength: 16000 }),
@@ -270,7 +270,7 @@ export function routerTools(engine: Engine): ToolRegistration[] {
   const message = defineTool({
     name: MESSAGE_TICKET,
     description:
-      "Give a ticket's worker information it needs because the owner asked: the owner's answer given elsewhere, or context from another ticket. A running worker sees it after its current step; an idle ticket resumes.",
+      "Give a ticket's agent information it needs because the owner asked: the owner's answer given elsewhere, or context from another ticket. A running agent sees it after its current step; an idle ticket resumes.",
     parameters: Type.Object({
       ticket: Type.String(),
       text: Type.String({ minLength: 1, maxLength: 16000 }),
@@ -302,11 +302,11 @@ export function routerTools(engine: Engine): ToolRegistration[] {
     replay: "safe",
     execute: async ({ ticket, basis }, api, context) => {
       await engine.requireOwnerBasis(basis, context);
-      const works = await api.commit(
+      const agentRuns = await api.commit(
         (tx) => engine.stopTicket(tx, ticket, "owner", "stopped by the owner"),
         context,
       );
-      await engine.abortWorks(works, context);
+      await engine.abortAgentRuns(agentRuns, context);
       return text(`Stopped ${ticket}.`);
     },
   });
@@ -320,7 +320,7 @@ export function ticketTools(engine: Engine): ToolRegistration[] {
   ): Promise<string> {
     const ticket = await engine.ticketOf(api.conversationId, context);
     if (!ticket) {
-      throw new Error("Only a ticket's worker follows threads");
+      throw new Error("Only a ticket's agent follows threads");
     }
     return ticket;
   }

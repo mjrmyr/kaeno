@@ -124,7 +124,7 @@ it("clones and pushes with plain git through the github-git endpoint", async () 
   });
   const gateway = new EgressGateway(store, "http://placeholder");
   const base = await listen(gateway.server);
-  const egress = `${base}${gateway.urlFor("work-1").slice("http://placeholder".length)}`;
+  const egress = `${base}${gateway.urlFor("agent-1").slice("http://placeholder".length)}`;
   const sandbox = await temporary();
 
   await git(sandbox, "clone", `${egress}/github-git/owner/repo.git`, "repo");

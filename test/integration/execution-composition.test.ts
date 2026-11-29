@@ -91,7 +91,7 @@ it("constructs interchangeable installed backends with native extensions and sta
       JSON.stringify({
         namespace: "kaeno",
         owner: "personal",
-        image: "worker:v1",
+        image: "agent:v1",
         caFile: null,
         resources: {
           requests: { cpu: "100m", memory: "128Mi" },

@@ -38,7 +38,7 @@ import {
   RemoteExecutionEnv,
 } from "../../src/extensions/execution/index.ts";
 import { openKaeno } from "../../src/core/application/index.ts";
-import type { WorkInstance } from "../../src/core/work/index.ts";
+import type { AgentRun } from "../../src/core/agent/index.ts";
 import { ROUTER_ASSISTANT_TOOLS, startTicket } from "../mocks/router.ts";
 
 const resources = {
@@ -295,14 +295,14 @@ async function fixture(overrides: Partial<KubernetesExtensionOptions> = {}) {
     context,
   );
   cleanups.push(() => harness.close(context));
-  async function work(previous?: WorkInstance): Promise<WorkInstance> {
+  async function agent(previous?: AgentRun): Promise<AgentRun> {
     const conversation = previous
       ? { id: previous.conversationId }
       : await harness.createConversation(
           { ownership: { kind: "ownerless" } },
           context,
         );
-    const workId = await harness.commit(
+    const agentRunId = await harness.commit(
       (tx) =>
         tx.createTask(Hold, null, {
           ownership: { kind: "conversation" },
@@ -311,15 +311,15 @@ async function fixture(overrides: Partial<KubernetesExtensionOptions> = {}) {
         }),
       context,
     );
-    return { workId, conversationId: conversation.id };
+    return { agentRunId, conversationId: conversation.id };
   }
-  return { ...extension, server, harness, work, options };
+  return { ...extension, server, harness, agent, options };
 }
 
 it("creates isolated pods, reuses identity, rotates credentials, and releases idempotently", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
   const creation = rig.server.requests.find(
     (request) => request.method === "POST",
   );
@@ -370,18 +370,18 @@ it("creates isolated pods, reuses identity, rotates credentials, and releases id
     {
       name: "workspace",
       persistentVolumeClaim: {
-        claimName: `owner-workspace-${work.conversationId}`,
+        claimName: `owner-workspace-${agent.conversationId}`,
       },
     },
     { name: "tmp", emptyDir: { sizeLimit: "2Gi" } },
   ]);
   rig.server.rotate();
-  await rig.environment.ensure(work, rig.harness, context);
+  await rig.environment.ensure(agent, rig.harness, context);
   expect(
     rig.server.requests.filter((request) => request.method === "POST"),
   ).toHaveLength(1);
-  await rig.environment.release(work, rig.harness);
-  await rig.environment.release(work, rig.harness);
+  await rig.environment.release(agent, rig.harness);
+  await rig.environment.release(agent, rig.harness);
   expect(rig.server.pods.size).toBe(0);
   expect(
     rig.server.requests.filter((request) => request.method === "DELETE"),
@@ -392,7 +392,7 @@ it("retains a conversation PVC while suspended, frees capacity, and fences stale
   const rig = await fixture({
     workspace: { size: "2Gi", storageClassName: "local-path" },
   });
-  const first = await rig.work();
+  const first = await rig.agent();
   await rig.environment.ensure(first, rig.harness, context);
   const original = [...rig.server.pods.values()][0];
   const claim = [...rig.server.claims.values()][0];
@@ -409,14 +409,14 @@ it("retains a conversation PVC while suspended, frees capacity, and fences stale
   await rig.environment.suspend?.(first, rig.harness);
   expect(rig.server.pods.size).toBe(0);
   expect(rig.server.claims.size).toBe(1);
-  const unrelated = await rig.work();
+  const unrelated = await rig.agent();
   await rig.environment.ensure(unrelated, rig.harness, context);
   await rig.environment.release(unrelated, rig.harness);
   rig.harness.resume();
-  await rig.harness.waitForTask(first.workId, context);
+  await rig.harness.waitForTask(first.agentRunId, context);
   await rig.environment.reconcile([], rig.harness, [first.conversationId]);
   expect(rig.server.claims.size).toBe(1);
-  const second = await rig.work(first);
+  const second = await rig.agent(first);
   await rig.environment.ensure(second, rig.harness, context);
   const replacement = [...rig.server.pods.values()][0];
   expect(replacement.metadata.name).not.toBe(original.metadata.name);
@@ -447,11 +447,11 @@ it.each(["missing", "uid", "owner", "key", "lost", "terminating"])(
   "refuses to replace or adopt %s storage on the next Assignment",
   async (mode) => {
     const rig = await fixture();
-    const first = await rig.work();
+    const first = await rig.agent();
     await rig.environment.ensure(first, rig.harness, context);
     await rig.environment.suspend?.(first, rig.harness);
     rig.harness.resume();
-    await rig.harness.waitForTask(first.workId, context);
+    await rig.harness.waitForTask(first.agentRunId, context);
     const claim = [...rig.server.claims.values()][0];
     if (mode === "missing") {
       rig.server.claims.clear();
@@ -471,7 +471,7 @@ it.each(["missing", "uid", "owner", "key", "lost", "terminating"])(
     if (mode === "terminating") {
       claim.metadata.deletionTimestamp = new Date().toISOString();
     }
-    const next = await rig.work(first);
+    const next = await rig.agent(first);
     await expect(
       rig.environment.ensure(next, rig.harness, context),
     ).rejects.toThrow(/empty storage|identity mismatch|terminating or lost/);
@@ -504,12 +504,12 @@ it("reconciles a lost PVC creation response before starting any execution", asyn
     }
     return response;
   });
-  const work = await rig.work();
+  const agent = await rig.agent();
   await expect(
-    rig.environment.ensure(work, rig.harness, context),
+    rig.environment.ensure(agent, rig.harness, context),
   ).rejects.toThrow("lost PVC response");
   expect(rig.server.pods.size).toBe(0);
-  await rig.environment.ensure(work, rig.harness, context);
+  await rig.environment.ensure(agent, rig.harness, context);
   expect(
     rig.server.claimRequests.filter((request) => request.method === "POST"),
   ).toHaveLength(1);
@@ -518,10 +518,10 @@ it("reconciles a lost PVC creation response before starting any execution", asyn
 
 it("retains failed PVC deletions for reconciliation and never deletes storage while its pod remains", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
-  rig.server.rejectDelete(`owner-work-${work.workId}`);
-  await expect(rig.environment.release(work, rig.harness)).rejects.toThrow(
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
+  rig.server.rejectDelete(`owner-agent-${agent.agentRunId}`);
+  await expect(rig.environment.release(agent, rig.harness)).rejects.toThrow(
     "HTTP 403",
   );
   expect(
@@ -529,14 +529,14 @@ it("retains failed PVC deletions for reconciliation and never deletes storage wh
   ).toHaveLength(0);
   const claim = [...rig.server.claims.keys()][0];
   rig.server.rejectDelete(claim);
-  await expect(rig.environment.release(work, rig.harness)).rejects.toThrow(
+  await expect(rig.environment.release(agent, rig.harness)).rejects.toThrow(
     "HTTP 403",
   );
   expect(rig.server.pods.size).toBe(0);
   expect(rig.server.claims.size).toBe(1);
   rig.server.rejectDelete();
   rig.harness.resume();
-  await rig.harness.waitForTask(work.workId, context);
+  await rig.harness.waitForTask(agent.agentRunId, context);
   await rig.environment.reconcile([], rig.harness, []);
   await rig.environment.reconcile([], rig.harness, []);
   expect(rig.server.claims.size).toBe(0);
@@ -544,29 +544,29 @@ it("retains failed PVC deletions for reconciliation and never deletes storage wh
 
 it("keeps the storage target pinned even with no running pods", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
-  await rig.environment.suspend?.(work, rig.harness);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
+  await rig.environment.suspend?.(agent, rig.harness);
   const changed = kubernetesExtension({
     ...rig.options,
     workspace: { storageClassName: "other" },
   });
   await expect(
-    changed.environment.reconcile([], rig.harness, [work.conversationId]),
+    changed.environment.reconcile([], rig.harness, [agent.conversationId]),
   ).rejects.toThrow("configuration differs");
   expect(rig.server.claims.size).toBe(1);
 });
 
 it("does not delete a newly finished ticket from one stale retained-conversation scan", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
-  await rig.environment.suspend?.(work, rig.harness);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
+  await rig.environment.suspend?.(agent, rig.harness);
   rig.harness.resume();
-  await rig.harness.waitForTask(work.workId, context);
+  await rig.harness.waitForTask(agent.agentRunId, context);
   await rig.environment.reconcile([], rig.harness, []);
   expect(rig.server.claims.size).toBe(1);
-  await rig.environment.reconcile([], rig.harness, [work.conversationId]);
+  await rig.environment.reconcile([], rig.harness, [agent.conversationId]);
   expect(rig.server.claims.size).toBe(1);
   await rig.environment.reconcile([], rig.harness, []);
   expect(rig.server.claims.size).toBe(1);
@@ -576,11 +576,11 @@ it("does not delete a newly finished ticket from one stale retained-conversation
 
 it("orders a new Assignment after a suspend already deleting its old pod", async () => {
   const rig = await fixture();
-  const first = await rig.work();
+  const first = await rig.agent();
   await rig.environment.ensure(first, rig.harness, context);
   rig.harness.resume();
-  await rig.harness.waitForTask(first.workId, context);
-  const next = await rig.work(first);
+  await rig.harness.waitForTask(first.agentRunId, context);
+  const next = await rig.agent(first);
   const original = rig.server.api.getMockImplementation();
   if (!original) {
     throw new Error("Missing API transport");
@@ -594,7 +594,7 @@ it("orders a new Assignment after a suspend already deleting its old pod", async
     if (
       init?.method === "DELETE" &&
       new URL(String(input)).pathname.endsWith(
-        `pods/owner-work-${first.workId}`,
+        `pods/owner-agent-${first.agentRunId}`,
       )
     ) {
       entered = true;
@@ -605,21 +605,25 @@ it("orders a new Assignment after a suspend already deleting its old pod", async
   const stopped = rig.environment.suspend?.(first, rig.harness);
   const started = rig.environment.ensure(next, rig.harness, context);
   await vi.waitFor(() => expect(entered).toBe(true));
-  expect([...rig.server.pods.keys()]).toEqual([`owner-work-${first.workId}`]);
+  expect([...rig.server.pods.keys()]).toEqual([
+    `owner-agent-${first.agentRunId}`,
+  ]);
   finishDelete?.();
   await Promise.all([stopped, started]);
-  expect([...rig.server.pods.keys()]).toEqual([`owner-work-${next.workId}`]);
+  expect([...rig.server.pods.keys()]).toEqual([
+    `owner-agent-${next.agentRunId}`,
+  ]);
   expect(rig.server.claims.size).toBe(1);
 });
 
 it("bounds PVC deletion waits and retains storage tracking for a retry", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
   rig.server.claimDeleting(true);
   vi.useFakeTimers();
   await Promise.all([
-    expect(rig.environment.release(work, rig.harness)).rejects.toThrow(
+    expect(rig.environment.release(agent, rig.harness)).rejects.toThrow(
       "storage remains tracked",
     ),
     vi.advanceTimersByTimeAsync(10_000),
@@ -627,14 +631,18 @@ it("bounds PVC deletion waits and retains storage tracking for a retry", async (
   expect(rig.server.pods.size).toBe(0);
   expect(rig.server.claims.size).toBe(1);
   rig.server.claimDeleting(false);
-  await rig.environment.release(work, rig.harness);
+  await rig.environment.release(agent, rig.harness);
   expect(rig.server.claims.size).toBe(0);
 });
 
 it("surfaces PVC authorization failures without exposing API credentials", async () => {
   const rig = await fixture();
   rig.server.claimPostStatus(403);
-  const result = rig.environment.ensure(await rig.work(), rig.harness, context);
+  const result = rig.environment.ensure(
+    await rig.agent(),
+    rig.harness,
+    context,
+  );
   await expect(result).rejects.toThrow("HTTP 403");
   await expect(result).rejects.not.toThrow("cluster-secret");
   await expect(result).rejects.not.toThrow("sensitive");
@@ -653,9 +661,9 @@ it.each(["0Gi", "-1Gi", "oops", "5", "1.5Gi"])(
 
 it("queues FIFO against live quota and notices quota increases without restart", async () => {
   const rig = await fixture();
-  const first = await rig.work();
-  const second = await rig.work();
-  const third = await rig.work();
+  const first = await rig.agent();
+  const second = await rig.agent();
+  const third = await rig.agent();
   await rig.environment.ensure(first, rig.harness, context);
   vi.useFakeTimers();
   const waiting = rig.environment.ensure(second, rig.harness, context);
@@ -665,8 +673,8 @@ it("queues FIFO against live quota and notices quota increases without restart",
   rig.server.quota({ pods: "2" });
   await vi.advanceTimersByTimeAsync(250);
   await waiting;
-  expect(rig.server.pods.has(`owner-work-${second.workId}`)).toBe(true);
-  expect(rig.server.pods.has(`owner-work-${third.workId}`)).toBe(false);
+  expect(rig.server.pods.has(`owner-agent-${second.agentRunId}`)).toBe(true);
+  expect(rig.server.pods.has(`owner-agent-${third.agentRunId}`)).toBe(false);
   await rig.environment.release(first, rig.harness);
   await vi.advanceTimersByTimeAsync(250);
   await last;
@@ -675,7 +683,7 @@ it("queues FIFO against live quota and notices quota increases without restart",
 
 it("counts foreign physical pods but only sweeps its own orphans", async () => {
   const rig = await fixture();
-  const first = await rig.work();
+  const first = await rig.agent();
   await rig.environment.ensure(first, rig.harness, context);
   const original = [...rig.server.pods.values()][0];
   rig.server.pods.set("foreign", {
@@ -686,7 +694,7 @@ it("counts foreign physical pods but only sweeps its own orphans", async () => {
       labels: { ...original.metadata.labels, "kaeno.io/owner": "other" },
     },
   });
-  const second = await rig.work();
+  const second = await rig.agent();
   vi.useFakeTimers();
   const controller = new AbortController();
   const blocked = rig.environment.ensure(
@@ -703,7 +711,7 @@ it("counts foreign physical pods but only sweeps its own orphans", async () => {
   expect(rig.server.pods.size).toBe(2);
   await rig.environment.release(second, rig.harness);
   rig.harness.resume();
-  await rig.harness.waitForTask(first.workId, context);
+  await rig.harness.waitForTask(first.agentRunId, context);
   await rig.environment.reconcile([], rig.harness, []);
   expect([...rig.server.pods.keys()]).toEqual(["foreign"]);
 });
@@ -712,19 +720,19 @@ it.each(["Running", "Succeeded", "Failed"])(
   "reconciles by durable task liveness, not pod phase (%s)",
   async (phase) => {
     const rig = await fixture();
-    const work = await rig.work();
-    await rig.environment.ensure(work, rig.harness, context);
+    const agent = await rig.agent();
+    await rig.environment.ensure(agent, rig.harness, context);
     rig.server.status(phase);
 
-    await rig.environment.reconcile([work], rig.harness, []);
+    await rig.environment.reconcile([agent], rig.harness, []);
     await rig.environment.reconcile([], rig.harness, []);
-    expect(rig.server.pods.has(`owner-work-${work.workId}`)).toBe(true);
+    expect(rig.server.pods.has(`owner-agent-${agent.agentRunId}`)).toBe(true);
     expect(
       rig.server.requests.filter((request) => request.method === "DELETE"),
     ).toHaveLength(0);
 
     rig.harness.resume();
-    await rig.harness.waitForTask(work.workId, context);
+    await rig.harness.waitForTask(agent.agentRunId, context);
     await rig.environment.reconcile([], rig.harness, []);
     await rig.environment.reconcile([], rig.harness, []);
     expect(rig.server.pods.size).toBe(0);
@@ -738,20 +746,20 @@ it.each(["Succeeded", "Failed"])(
   "detects an expired/stopped sandbox without recreating it (%s)",
   async (phase) => {
     const rig = await fixture();
-    const work = await rig.work();
-    await rig.environment.ensure(work, rig.harness, context);
+    const agent = await rig.agent();
+    await rig.environment.ensure(agent, rig.harness, context);
     expect(
-      await rig.environment.lostReason?.(work, rig.harness, context),
+      await rig.environment.lostReason?.(agent, rig.harness, context),
     ).toBeUndefined();
     rig.server.status(
       phase,
       phase === "Failed" ? "DeadlineExceeded" : undefined,
     );
     expect(
-      await rig.environment.lostReason?.(work, rig.harness, context),
+      await rig.environment.lostReason?.(agent, rig.harness, context),
     ).toContain(phase === "Failed" ? "DeadlineExceeded" : "Succeeded");
     await expect(
-      rig.environment.ensure(work, rig.harness, context),
+      rig.environment.ensure(agent, rig.harness, context),
     ).rejects.toThrow(/failed:/);
     expect(
       rig.server.requests.filter((request) => request.method === "POST"),
@@ -761,34 +769,34 @@ it.each(["Succeeded", "Failed"])(
 
 it("fails rather than replaying a lost ready execution pod, retaining its workspace PVC", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
   rig.server.pods.clear();
   expect(
-    await rig.environment.lostReason?.(work, rig.harness, context),
+    await rig.environment.lostReason?.(agent, rig.harness, context),
   ).toContain("cannot be restored");
   await expect(
-    rig.environment.ensure(work, rig.harness, context),
+    rig.environment.ensure(agent, rig.harness, context),
   ).rejects.toThrow("cannot be restored");
   expect(
     rig.server.requests.filter((request) => request.method === "POST"),
   ).toHaveLength(1);
   expect(rig.server.claims.size).toBe(1);
-  await rig.environment.release(work, rig.harness);
+  await rig.environment.release(agent, rig.harness);
 });
 
 it("does not misclassify API or identity errors as confirmed sandbox loss", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
   rig.server.api.mockRejectedValueOnce(new Error("API unavailable"));
   await expect(
-    rig.environment.lostReason?.(work, rig.harness, context),
+    rig.environment.lostReason?.(agent, rig.harness, context),
   ).rejects.toThrow("API unavailable");
   const pod = [...rig.server.pods.values()][0];
   pod.metadata.annotations["kaeno.io/token-sha256"] = "different";
   await expect(
-    rig.environment.lostReason?.(work, rig.harness, context),
+    rig.environment.lostReason?.(agent, rig.harness, context),
   ).rejects.toThrow("identity mismatch");
   expect(
     rig.server.requests.filter((request) => request.method === "DELETE"),
@@ -800,11 +808,11 @@ it.each(["api", "identity"])(
   async (mode) => {
     const rig = await fixture();
     rig.server.quota({ pods: "2" });
-    const first = await rig.work();
-    const second = await rig.work();
+    const first = await rig.agent();
+    const second = await rig.agent();
     await rig.environment.ensure(first, rig.harness, context);
     await rig.environment.ensure(second, rig.harness, context);
-    const firstName = `owner-work-${first.workId}`;
+    const firstName = `owner-agent-${first.agentRunId}`;
     if (mode === "api") {
       rig.server.rejectDelete(firstName);
     } else {
@@ -815,8 +823,8 @@ it.each(["api", "identity"])(
       pod.metadata.annotations["kaeno.io/token-sha256"] = "different";
     }
     rig.harness.resume();
-    await rig.harness.waitForTask(first.workId, context);
-    await rig.harness.waitForTask(second.workId, context);
+    await rig.harness.waitForTask(first.agentRunId, context);
+    await rig.harness.waitForTask(second.agentRunId, context);
     await expect(
       rig.environment.reconcile([], rig.harness, []),
     ).rejects.toThrow("Kubernetes sandbox reconciliation failed");
@@ -839,8 +847,8 @@ it.each(["api", "identity"])(
 
 it("continues orphan cleanup after one deletion fails, then retries", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
   const original = [...rig.server.pods.values()][0];
   for (const name of ["orphan-one", "orphan-two"]) {
     rig.server.pods.set(name, {
@@ -850,21 +858,23 @@ it("continues orphan cleanup after one deletion fails, then retries", async () =
         name,
         annotations: {
           ...original.metadata.annotations,
-          "kaeno.io/work": "999999",
+          "kaeno.io/agent-run": "999999",
         },
       },
     });
   }
   rig.server.rejectDelete("orphan-one");
   await expect(
-    rig.environment.reconcile([work], rig.harness, []),
+    rig.environment.reconcile([agent], rig.harness, []),
   ).rejects.toThrow("Kubernetes sandbox reconciliation failed");
   expect(rig.server.pods.has("orphan-one")).toBe(true);
   expect(rig.server.pods.has("orphan-two")).toBe(false);
-  expect(rig.server.pods.has(`owner-work-${work.workId}`)).toBe(true);
+  expect(rig.server.pods.has(`owner-agent-${agent.agentRunId}`)).toBe(true);
   rig.server.rejectDelete();
-  await rig.environment.reconcile([work], rig.harness, []);
-  expect([...rig.server.pods.keys()]).toEqual([`owner-work-${work.workId}`]);
+  await rig.environment.reconcile([agent], rig.harness, []);
+  expect([...rig.server.pods.keys()]).toEqual([
+    `owner-agent-${agent.agentRunId}`,
+  ]);
 });
 
 it.each([400, 404, 500])(
@@ -872,15 +882,15 @@ it.each([400, 404, 500])(
   async (status) => {
     const rig = await fixture();
     rig.server.postStatus(status);
-    const work = await rig.work();
-    const result = rig.environment.ensure(work, rig.harness, context);
+    const agent = await rig.agent();
+    const result = rig.environment.ensure(agent, rig.harness, context);
     await expect(result).rejects.toThrow(`HTTP ${status}`);
     await expect(result).rejects.not.toThrow("cluster-secret");
     expect(rig.server.requests.at(-1)?.method).toBe("POST");
     expect(
       rig.server.requests.filter((request) => request.method === "POST"),
     ).toHaveLength(1);
-    await rig.environment.release(work, rig.harness);
+    await rig.environment.release(agent, rig.harness);
   },
 );
 
@@ -905,8 +915,8 @@ it.each([false, true])(
       }
       return new Response(null, { status: 409 });
     });
-    const work = await rig.work();
-    const result = rig.environment.ensure(work, rig.harness, context);
+    const agent = await rig.agent();
+    const result = rig.environment.ensure(agent, rig.harness, context);
     if (mismatched) {
       await expect(result).rejects.toThrow("identity mismatch");
     } else {
@@ -930,25 +940,25 @@ it("recovers from transient quota rejection without losing its held reservation"
     }
     return original(input, init);
   });
-  const work = await rig.work();
+  const agent = await rig.agent();
   vi.useFakeTimers();
   await Promise.all([
-    rig.environment.ensure(work, rig.harness, context),
+    rig.environment.ensure(agent, rig.harness, context),
     vi.advanceTimersByTimeAsync(2000),
   ]);
   expect(attempts).toBe(3);
   expect(rig.server.pods.size).toBe(1);
-  await rig.environment.ensure(work, rig.harness, context);
+  await rig.environment.ensure(agent, rig.harness, context);
   expect(attempts).toBe(3);
 });
 
 it("bounds quota rejection at five POSTs, then frees its reservation", async () => {
   const rig = await fixture();
   rig.server.postStatus(403);
-  const work = await rig.work();
+  const agent = await rig.agent();
   vi.useFakeTimers();
   await Promise.all([
-    expect(rig.environment.ensure(work, rig.harness, context)).rejects.toThrow(
+    expect(rig.environment.ensure(agent, rig.harness, context)).rejects.toThrow(
       "after 5 attempts",
     ),
     vi.advanceTimersByTimeAsync(4000),
@@ -957,12 +967,12 @@ it("bounds quota rejection at five POSTs, then frees its reservation", async () 
     rig.server.requests.filter((request) => request.method === "POST"),
   ).toHaveLength(5);
   rig.server.postStatus(201);
-  await rig.environment.ensure(await rig.work(), rig.harness, context);
+  await rig.environment.ensure(await rig.agent(), rig.harness, context);
 });
 
 it("does not free a reservation while its pod is still terminating", async () => {
   const rig = await fixture();
-  const first = await rig.work();
+  const first = await rig.agent();
   await rig.environment.ensure(first, rig.harness, context);
   rig.server.deleting(true);
   vi.useFakeTimers();
@@ -974,7 +984,7 @@ it("does not free a reservation while its pod is still terminating", async () =>
   ]);
   rig.server.deleting(false);
   await rig.environment.release(first, rig.harness);
-  await rig.environment.ensure(await rig.work(), rig.harness, context);
+  await rig.environment.ensure(await rig.agent(), rig.harness, context);
 });
 
 it.each(["Failed", "Succeeded"])(
@@ -983,7 +993,7 @@ it.each(["Failed", "Succeeded"])(
     const rig = await fixture();
     rig.server.status(phase);
     await expect(
-      rig.environment.ensure(await rig.work(), rig.harness, context),
+      rig.environment.ensure(await rig.agent(), rig.harness, context),
     ).rejects.toThrow(`pod ${phase}`);
   },
 );
@@ -998,17 +1008,17 @@ it.each([
   const rig = await fixture();
   rig.server.waiting(reason);
   await expect(
-    rig.environment.ensure(await rig.work(), rig.harness, context),
+    rig.environment.ensure(await rig.agent(), rig.harness, context),
   ).rejects.toThrow(reason);
 });
 
 it("bounds readiness waits and supports cancellation", async () => {
   const rig = await fixture({ readyTimeoutMs: 2000 });
   rig.server.ready(false);
-  const work = await rig.work();
+  const agent = await rig.agent();
   vi.useFakeTimers();
   await Promise.all([
-    expect(rig.environment.ensure(work, rig.harness, context)).rejects.toThrow(
+    expect(rig.environment.ensure(agent, rig.harness, context)).rejects.toThrow(
       "not ready before timeout",
     ),
     vi.advanceTimersByTimeAsync(2000),
@@ -1017,7 +1027,7 @@ it("bounds readiness waits and supports cancellation", async () => {
   await Promise.all([
     expect(
       rig.environment.ensure(
-        work,
+        agent,
         rig.harness,
         withAbortSignal(controller.signal, context),
       ),
@@ -1030,14 +1040,14 @@ it("bounds readiness waits and supports cancellation", async () => {
 
 it("refuses adoption and deletion when a deterministic pod has a different identity", async () => {
   const rig = await fixture();
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
   const pod = [...rig.server.pods.values()][0];
   pod.metadata.annotations["kaeno.io/token-sha256"] = "wrong";
   await expect(
-    rig.environment.ensure(work, rig.harness, context),
+    rig.environment.ensure(agent, rig.harness, context),
   ).rejects.toThrow("identity mismatch");
-  await expect(rig.environment.release(work, rig.harness)).rejects.toThrow(
+  await expect(rig.environment.release(agent, rig.harness)).rejects.toThrow(
     "identity mismatch",
   );
   expect(
@@ -1052,7 +1062,7 @@ it("runs pods under a configured RuntimeClass and charges its overhead to quota"
   expect(await rig.environment.capacity?.(context)).toBe(2);
   rig.server.quota({ "limits.memory": "2Gi" });
   expect(await rig.environment.capacity?.(context)).toBe(1);
-  await rig.environment.ensure(await rig.work(), rig.harness, context);
+  await rig.environment.ensure(await rig.agent(), rig.harness, context);
   const creation = rig.server.requests.find(
     (request) => request.method === "POST",
   );
@@ -1086,12 +1096,12 @@ it.each<{ configured?: string; actual?: string }>([
     if (configured) {
       rig.server.runtimeClass(configured, {});
     }
-    const work = await rig.work();
-    await rig.environment.ensure(work, rig.harness, context);
+    const agent = await rig.agent();
+    await rig.environment.ensure(agent, rig.harness, context);
     const pod = [...rig.server.pods.values()][0];
     pod.spec = { ...pod.spec, runtimeClassName: actual };
     await expect(
-      rig.environment.ensure(work, rig.harness, context),
+      rig.environment.ensure(agent, rig.harness, context),
     ).rejects.toThrow("identity mismatch");
   },
 );
@@ -1110,21 +1120,21 @@ it("keeps identities without a RuntimeClass and rejects adding one to saved work
       workspace: { size: "5Gi" },
     })}`,
   );
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
   const kata = kubernetesExtension({
     ...rig.options,
     runtimeClassName: "kata-qemu",
   });
   expect(kata.environment.identity).not.toBe(rig.environment.identity);
   await expect(
-    kata.environment.reconcile([work], rig.harness, []),
+    kata.environment.reconcile([agent], rig.harness, []),
   ).rejects.toThrow("differs");
 });
 
 it("adopts a changed target once no sandbox reservations remain", async () => {
   const rig = await fixture();
-  const first = await rig.work();
+  const first = await rig.agent();
   await rig.environment.ensure(first, rig.harness, context);
   await rig.environment.release(first, rig.harness);
   const kata = kubernetesExtension({
@@ -1133,10 +1143,11 @@ it("adopts a changed target once no sandbox reservations remain", async () => {
   });
   rig.server.runtimeClass("kata-qemu", {});
   await kata.environment.reconcile([], rig.harness, []);
-  const second = await rig.work();
+  const second = await rig.agent();
   await kata.environment.ensure(second, rig.harness, context);
   expect(
-    rig.server.pods.get(`owner-work-${second.workId}`)?.spec.runtimeClassName,
+    rig.server.pods.get(`owner-agent-${second.agentRunId}`)?.spec
+      .runtimeClassName,
   ).toBe("kata-qemu");
   await expect(
     rig.environment.reconcile([second], rig.harness, []),
@@ -1162,7 +1173,7 @@ it("validates resource quantities and rejects a quota that cannot fit a sandbox"
   const rig = await fixture();
   rig.server.quota({ pods: "0" });
   await expect(
-    rig.environment.ensure(await rig.work(), rig.harness, context),
+    rig.environment.ensure(await rig.agent(), rig.harness, context),
   ).rejects.toThrow("fits no sandbox");
 });
 
@@ -1218,7 +1229,7 @@ it("reopens SQLite, adopts saved pod/token/image, and rejects retargeting saved 
     { ownership: { kind: "ownerless" } },
     context,
   );
-  const workId = await harness.commit(
+  const agentRunId = await harness.commit(
     (tx) =>
       tx.createTask(Hold, null, {
         ownership: { kind: "conversation" },
@@ -1227,7 +1238,7 @@ it("reopens SQLite, adopts saved pod/token/image, and rejects retargeting saved 
       }),
     context,
   );
-  const work = { workId, conversationId: conversation.id };
+  const agent = { agentRunId, conversationId: conversation.id };
   const original = rig.server.api.getMockImplementation();
   if (!original) {
     throw new Error("Missing API transport");
@@ -1239,7 +1250,7 @@ it("reopens SQLite, adopts saved pod/token/image, and rejects retargeting saved 
     }
     return response;
   });
-  await expect(rig.environment.ensure(work, harness, context)).rejects.toThrow(
+  await expect(rig.environment.ensure(agent, harness, context)).rejects.toThrow(
     "Lost response",
   );
   await harness.close(context);
@@ -1249,8 +1260,8 @@ it("reopens SQLite, adopts saved pod/token/image, and rejects retargeting saved 
     ...rig.options,
     image: "new-image",
   });
-  await replacement.environment.reconcile([work], reopened, []);
-  await replacement.environment.ensure(work, reopened, context);
+  await replacement.environment.reconcile([agent], reopened, []);
+  await replacement.environment.ensure(agent, reopened, context);
   expect(
     rig.server.requests.filter((request) => request.method === "POST"),
   ).toHaveLength(1);
@@ -1262,19 +1273,19 @@ it("reopens SQLite, adopts saved pod/token/image, and rejects retargeting saved 
     namespace: "other",
   });
   await expect(
-    retargeted.environment.reconcile([work], reopened, []),
+    retargeted.environment.reconcile([agent], reopened, []),
   ).rejects.toThrow("differs");
   rig.server.pods.clear();
   expect(
-    await replacement.environment.lostReason?.(work, reopened, context),
+    await replacement.environment.lostReason?.(agent, reopened, context),
   ).toContain("cannot be restored");
   await expect(
-    replacement.environment.ensure(work, reopened, context),
+    replacement.environment.ensure(agent, reopened, context),
   ).rejects.toThrow("cannot be restored");
   expect(
     rig.server.requests.filter((request) => request.method === "POST"),
   ).toHaveLength(1);
-  await replacement.environment.release(work, reopened);
+  await replacement.environment.release(agent, reopened);
 });
 
 it("loads explicit configuration with relative token paths and uses the real HTTP transport", async () => {
@@ -1376,10 +1387,10 @@ it("frames PVC deletion bodies on the real HTTP transport so keep-alive requests
     fetch: undefined,
   });
   api = rig.server.api;
-  const work = await rig.work();
-  await rig.environment.ensure(work, rig.harness, context);
+  const agent = await rig.agent();
+  await rig.environment.ensure(agent, rig.harness, context);
   const claim = [...rig.server.claims.values()][0];
-  await rig.environment.release(work, rig.harness);
+  await rig.environment.release(agent, rig.harness);
   expect(rig.server.claims.size).toBe(0);
   const index = received.findIndex(
     (request) =>
@@ -1411,10 +1422,10 @@ it("reports startup cleanup errors without blocking recovery and retries on the 
       model: { provider: "faux", modelId: "faux-1" },
       instructions: "CHAT",
     },
-    work: {
+    agent: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: [],
       },
       tools: [],
@@ -1442,7 +1453,7 @@ it("reports startup cleanup errors without blocking recovery and retries on the 
 });
 
 it("preserves real workspace files across ticket Assignments and SQLite restart while replacing pods and freeing quota", async () => {
-  const root = await mkdtemp(join(tmpdir(), "kaeno-kubernetes-worker-"));
+  const root = await mkdtemp(join(tmpdir(), "kaeno-kubernetes-agent-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const rig = await fixture();
   let localUrl = "";
@@ -1560,7 +1571,7 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
     },
     createEnvironment: ({ url, token, id, cwd }) => {
       expect(url).toMatch(
-        /^http:\/\/owner-work-\d+\.kaeno-sandbox\.test\.svc\.cluster\.local:7070$/,
+        /^http:\/\/owner-agent-\d+\.kaeno-sandbox\.test\.svc\.cluster\.local:7070$/,
       );
       expect(cwd).toBe("/workspace");
       return new RemoteExecutionEnv(localUrl, token, id, workspacePath, fetch);
@@ -1569,12 +1580,12 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
   let extension = kubernetesExtension(options);
   const probe = defineTool({
     name: "probe",
-    description: "Exercise the worker environment",
+    description: "Exercise the agent environment",
     parameters: Type.Object({}),
     replay: "safe",
     execute: async (_input, api, toolContext) => {
       if (!api.env) {
-        throw new Error("Missing worker environment");
+        throw new Error("Missing agent environment");
       }
       const restored = getOrThrow(
         await api.env.exists("proof.txt", toolContext),
@@ -1625,7 +1636,7 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
     setup: {
       model,
       instructions: "CODER",
-      tools: [probe.name, "start_work", "report"],
+      tools: [probe.name, "start_agent", "report"],
     },
   };
   const faux = fauxProvider();
@@ -1636,8 +1647,8 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
   let asked = false;
   faux.setResponses(
     Array.from({ length: 20 }, () => async (request) => {
-      const worker = getCurrentSystemPrompt(request.messages).includes(
-        "You are Kaeno WORK",
+      const agent = getCurrentSystemPrompt(request.messages).includes(
+        "You are a Kaeno agent",
       );
       const last = request.messages.findLast(
         (message) => message.role !== "system",
@@ -1647,17 +1658,17 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
           stopReason: "toolUse",
         });
       }
-      if (!worker) {
+      if (!agent) {
         return fauxAssistantMessage("REPORTED");
       }
       if (last?.role === "toolResult" && last.toolName === "probe") {
         proof = JSON.stringify(last.content);
-        return call("start_work", {
+        return call("start_agent", {
           title: "Child",
           brief: "This must not wait forever for the parent's slot.",
         });
       }
-      if (last?.role === "toolResult" && last.toolName === "start_work") {
+      if (last?.role === "toolResult" && last.toolName === "start_agent") {
         refusal = JSON.stringify(last.content);
         if (!asked) {
           asked = true;
@@ -1685,9 +1696,9 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
         extension.extension,
         { durable: defineExtension({ name: "probe", tools: [probe] }) },
       ],
-      work: {
+      agent: {
         setup: coder.setup,
-        tools: [probe.name, "start_work", "report"],
+        tools: [probe.name, "start_agent", "report"],
         environment: extension.environment,
         maxConcurrent: 4,
       },
@@ -1702,7 +1713,7 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
   await vi.waitFor(
     () => {
       expect(proof).toContain("created:pod workspace");
-      expect(refusal).toContain("No free work slot: 1 of 1");
+      expect(refusal).toContain("No free agent slot: 1 of 1");
       expect(rig.server.pods.size).toBe(0);
     },
     { timeout: 5000 },
@@ -1754,7 +1765,7 @@ it("preserves real workspace files across ticket Assignments and SQLite restart 
     (tx) => core.router.stopTicket(tx, ticket, "owner", "done"),
     context,
   );
-  await core.work?.reconcileEnvironment(context);
-  await core.work?.reconcileEnvironment(context);
+  await core.agent?.reconcileEnvironment(context);
+  await core.agent?.reconcileEnvironment(context);
   expect(rig.server.claims.size).toBe(0);
 });

@@ -11,9 +11,9 @@ import {
   parseConversationId,
   type KaenoExtension,
   type Stored,
-  type WorkEnvironment,
-  type WorkEnvironmentRuntime,
-  type WorkInstance,
+  type AgentEnvironment,
+  type AgentEnvironmentRuntime,
+  type AgentRun,
 } from "../../core/application/index.ts";
 import { ApiError, failure, KubernetesClient } from "./client.ts";
 import {
@@ -89,7 +89,7 @@ const Sandboxes = defineDoc<{
 
 export function kubernetesExtension(options: KubernetesExtensionOptions): {
   extension: KaenoExtension;
-  environment: WorkEnvironment;
+  environment: AgentEnvironment;
 } {
   const { readToken, ca, fetch, createEnvironment, ...raw } = options;
   const config = configurationSchema.parse(raw);
@@ -102,7 +102,7 @@ export function kubernetesExtension(options: KubernetesExtensionOptions): {
   });
   return {
     extension: { durable: defineExtension({ name: "kaeno-kubernetes" }) },
-    environment: new KubernetesWorkEnvironment(
+    environment: new KubernetesAgentEnvironment(
       config,
       client,
       createEnvironment,
@@ -110,7 +110,7 @@ export function kubernetesExtension(options: KubernetesExtensionOptions): {
   };
 }
 
-class KubernetesWorkEnvironment implements WorkEnvironment {
+class KubernetesAgentEnvironment implements AgentEnvironment {
   readonly cwd = "/workspace";
   readonly identity: string;
   private readonly target: string;
@@ -184,18 +184,18 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
   }
 
   ensure(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
     context: Context,
   ): Promise<void> {
-    return this.inOrder(Number(work.conversationId), () =>
-      this.ensureWork(work, runtime, context),
+    return this.inOrder(Number(agent.conversationId), () =>
+      this.ensureAgent(agent, runtime, context),
     );
   }
 
-  private async ensureWork(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+  private async ensureAgent(
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
     context: Context,
   ): Promise<void> {
     const prior = await runtime.snapshot(Sandboxes, context);
@@ -204,13 +204,13 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
     }
     for (const other of prior?.reservations ?? []) {
       if (
-        other.conversationId !== Number(work.conversationId) ||
-        other.workId === Number(work.workId)
+        other.conversationId !== Number(agent.conversationId) ||
+        other.agentRunId === Number(agent.agentRunId)
       ) {
         continue;
       }
       const task = await runtime.commit(
-        (tx) => tx.task(parseTaskId(other.workId)),
+        (tx) => tx.task(parseTaskId(other.agentRunId)),
         context,
       );
       if (task && task.state.status !== "terminal") {
@@ -220,8 +220,8 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       }
       await this.stopPod(
         {
-          workId: parseTaskId(other.workId),
-          conversationId: work.conversationId,
+          agentRunId: parseTaskId(other.agentRunId),
+          conversationId: agent.conversationId,
         },
         runtime,
       );
@@ -233,23 +233,23 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       state.workspaces ??= [];
       const workspaces = state.workspaces;
       let workspace = workspaces.find(
-        (entry) => entry.conversationId === Number(work.conversationId),
+        (entry) => entry.conversationId === Number(agent.conversationId),
       );
       if (!workspace) {
         workspace = {
-          conversationId: Number(work.conversationId),
-          claim: `${this.config.owner}-workspace-${work.conversationId}`,
+          conversationId: Number(agent.conversationId),
+          claim: `${this.config.owner}-workspace-${agent.conversationId}`,
           key: randomUUID(),
           uid: null,
-          holder: Number(work.workId),
+          holder: Number(agent.agentRunId),
           unusedLastSweep: false,
         };
         workspaces.push(workspace);
       }
-      workspace.holder = Number(work.workId);
+      workspace.holder = Number(agent.agentRunId);
       workspace.unusedLastSweep = false;
       let saved = state.reservations.find(
-        (entry) => entry.workId === Number(work.workId),
+        (entry) => entry.agentRunId === Number(agent.agentRunId),
       );
       if (!saved) {
         if (
@@ -261,9 +261,9 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
           );
         }
         saved = {
-          workId: Number(work.workId),
-          conversationId: Number(work.conversationId),
-          pod: `${this.config.owner}-work-${work.workId}`,
+          agentRunId: Number(agent.agentRunId),
+          conversationId: Number(agent.conversationId),
+          pod: `${this.config.owner}-agent-${agent.agentRunId}`,
           token: randomBytes(32).toString("hex"),
           image: this.config.image,
           phase: "waiting",
@@ -329,7 +329,7 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       }
       await delay(250, undefined, { signal });
     }
-    await this.ensureWorkspace(work, runtime, context);
+    await this.ensureWorkspace(agent, runtime, context);
     for (let attempt = 1; attempt <= 5; attempt++) {
       signal?.throwIfAborted();
       const existing = await this.client.pod(reservation.pod, signal);
@@ -345,7 +345,7 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
           throw error;
         }
         if (attempt === 5) {
-          await this.stopPod(work, runtime);
+          await this.stopPod(agent, runtime);
           throw new Error("Kubernetes quota still exceeded after 5 attempts", {
             cause: error,
           });
@@ -377,7 +377,7 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
         await runtime.commit(async (tx) => {
           const state = await tx.doc(Sandboxes);
           const own = state.reservations.find(
-            (entry) => entry.workId === Number(work.workId),
+            (entry) => entry.agentRunId === Number(agent.agentRunId),
           );
           if (!own) {
             throw new Error(
@@ -396,8 +396,8 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
   }
 
   async lostReason(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
     context: Context,
   ): Promise<string | undefined> {
     const state = await runtime.snapshot(Sandboxes, context);
@@ -405,10 +405,10 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
       this.assertTarget(state);
     }
     const reservation = state?.reservations.find(
-      (entry) => entry.workId === Number(work.workId),
+      (entry) => entry.agentRunId === Number(agent.agentRunId),
     );
     if (!reservation || reservation.phase !== "held") {
-      return `Kubernetes sandbox reservation for work #${work.workId} is missing`;
+      return `Kubernetes sandbox reservation for agent run #${agent.agentRunId} is missing`;
     }
     const pod = await this.client.pod(reservation.pod, context.abortSignal);
     if (!pod) {
@@ -422,13 +422,13 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
   }
 
   private async ensureWorkspace(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
     context: Context,
   ): Promise<void> {
     const state = await runtime.snapshot(Sandboxes, context);
     const workspace = state?.workspaces?.find(
-      (entry) => entry.conversationId === Number(work.conversationId),
+      (entry) => entry.conversationId === Number(agent.conversationId),
     );
     if (!workspace) {
       throw new Error("Kubernetes workspace reservation is missing");
@@ -470,22 +470,22 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
     }, context);
   }
 
-  suspend(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void> {
-    return this.inOrder(Number(work.conversationId), () =>
-      this.stopPod(work, runtime),
+  suspend(agent: AgentRun, runtime: AgentEnvironmentRuntime): Promise<void> {
+    return this.inOrder(Number(agent.conversationId), () =>
+      this.stopPod(agent, runtime),
     );
   }
 
-  release(work: WorkInstance, runtime: WorkEnvironmentRuntime): Promise<void> {
-    return this.inOrder(Number(work.conversationId), async () => {
-      await this.stopPod(work, runtime);
-      await this.removeWorkspace(work, runtime);
+  release(agent: AgentRun, runtime: AgentEnvironmentRuntime): Promise<void> {
+    return this.inOrder(Number(agent.conversationId), async () => {
+      await this.stopPod(agent, runtime);
+      await this.removeWorkspace(agent, runtime);
     });
   }
 
   private async removeWorkspace(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
   ): Promise<void> {
     const state = await runtime.snapshot(Sandboxes, BACKGROUND_CONTEXT);
     if (!state) {
@@ -493,9 +493,9 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
     }
     this.assertTarget(state);
     const workspace = state.workspaces?.find(
-      (entry) => entry.conversationId === Number(work.conversationId),
+      (entry) => entry.conversationId === Number(agent.conversationId),
     );
-    if (!workspace || workspace.holder !== Number(work.workId)) {
+    if (!workspace || workspace.holder !== Number(agent.agentRunId)) {
       return;
     }
     if (
@@ -530,8 +530,8 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
   }
 
   private async stopPod(
-    work: WorkInstance,
-    runtime: WorkEnvironmentRuntime,
+    agent: AgentRun,
+    runtime: AgentEnvironmentRuntime,
   ): Promise<void> {
     const state = await runtime.snapshot(Sandboxes, BACKGROUND_CONTEXT);
     if (!state) {
@@ -539,7 +539,7 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
     }
     this.assertTarget(state);
     const reservation = state.reservations.find(
-      (entry) => entry.workId === Number(work.workId),
+      (entry) => entry.agentRunId === Number(agent.agentRunId),
     );
     if (!reservation) {
       return;
@@ -567,21 +567,21 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
   }
 
   async reconcile(
-    live: readonly WorkInstance[],
-    runtime: WorkEnvironmentRuntime,
+    live: readonly AgentRun[],
+    runtime: AgentEnvironmentRuntime,
     retained: readonly ConversationId[],
   ): Promise<void> {
     const state = await runtime.snapshot(Sandboxes, BACKGROUND_CONTEXT);
     if (state) {
       this.assertTarget(state);
     }
-    const active = new Set(live.map((work) => Number(work.workId)));
-    async function unfinished(workId: number): Promise<boolean> {
-      if (active.has(workId)) {
+    const active = new Set(live.map((agent) => Number(agent.agentRunId)));
+    async function unfinished(agentRunId: number): Promise<boolean> {
+      if (active.has(agentRunId)) {
         return true;
       }
       const task = await runtime.commit(
-        (tx) => tx.task(parseTaskId(workId)),
+        (tx) => tx.task(parseTaskId(agentRunId)),
         BACKGROUND_CONTEXT,
       );
       return task !== undefined && task.state.status !== "terminal";
@@ -592,10 +592,10 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
     );
     for (const reservation of state?.reservations ?? []) {
       try {
-        if (!(await unfinished(reservation.workId))) {
+        if (!(await unfinished(reservation.agentRunId))) {
           await this.suspend(
             {
-              workId: parseTaskId(reservation.workId),
+              agentRunId: parseTaskId(reservation.agentRunId),
               conversationId: parseConversationId(reservation.conversationId),
             },
             runtime,
@@ -620,11 +620,13 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
           continue;
         }
         try {
-          const workId = Number(pod.metadata.annotations["kaeno.io/work"]);
+          const agentRunId = Number(
+            pod.metadata.annotations["kaeno.io/agent-run"],
+          );
           if (
-            Number.isSafeInteger(workId) &&
-            workId > 0 &&
-            (await unfinished(workId))
+            Number.isSafeInteger(agentRunId) &&
+            agentRunId > 0 &&
+            (await unfinished(agentRunId))
           ) {
             continue;
           }
@@ -672,7 +674,7 @@ class KubernetesWorkEnvironment implements WorkEnvironment {
           }
           await this.removeWorkspace(
             {
-              workId: parseTaskId(own.holder),
+              agentRunId: parseTaskId(own.holder),
               conversationId: parseConversationId(own.conversationId),
             },
             runtime,

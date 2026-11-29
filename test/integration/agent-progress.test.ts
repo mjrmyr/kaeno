@@ -18,11 +18,11 @@ import {
 import { expect, it, vi } from "vitest";
 import {
   openKaeno,
-  type WorkEnvironment,
+  type AgentEnvironment,
   type ChannelRoute,
 } from "../../src/core/application/index.ts";
 import type { ReportState } from "../../src/core/router/index.ts";
-import { listWork, WorkScope } from "../../src/core/work/index.ts";
+import { listAgents, AgentScope } from "../../src/core/agent/index.ts";
 import {
   assignment,
   isRouterRequest,
@@ -44,7 +44,7 @@ function latch() {
   const { promise, resolve } = Promise.withResolvers<void>();
   return { promise, release: () => resolve() };
 }
-function environment(release: WorkEnvironment["release"]): WorkEnvironment {
+function environment(release: AgentEnvironment["release"]): AgentEnvironment {
   return {
     identity: "test:progress",
     cwd: "/workspace",
@@ -55,7 +55,7 @@ function environment(release: WorkEnvironment["release"]): WorkEnvironment {
   };
 }
 async function fixture(options: {
-  worker: FauxResponseFactory;
+  agent: FauxResponseFactory;
   replyOnQuestion?: boolean;
   router?: (batch: string) => ReturnType<typeof answer>;
   hold?: () => Promise<void>;
@@ -65,13 +65,13 @@ async function fixture(options: {
   models.setProvider(faux.provider);
   const busy = latch();
   const entered = vi.fn<() => void>();
-  const release = vi.fn<WorkEnvironment["release"]>();
+  const release = vi.fn<AgentEnvironment["release"]>();
   const routerBatches: string[] = [];
   const routerResults: string[] = [];
   const sent: { route: ChannelRoute; text: string; thread: string }[] = [];
   const hold = defineTool({
     name: "hold",
-    description: "Keep WORK executing while it is inspected",
+    description: "Keep AGENT executing while it is inspected",
     parameters: Type.Object({}),
     execute: async () => {
       entered();
@@ -83,7 +83,7 @@ async function fixture(options: {
     Array.from({ length: 100 }, () => async (...args) => {
       const [request] = args;
       if (!isRouterRequest(request)) {
-        return options.worker(...args);
+        return options.agent(...args);
       }
       const last = request.messages.findLast(
         (message) => message.role !== "system",
@@ -127,10 +127,10 @@ async function fixture(options: {
         },
       },
     ],
-    work: {
+    agent: {
       setup: {
         model,
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: ["message_parent", "report", "hold"],
       },
       tools: ["message_parent", "report", "hold"],
@@ -139,28 +139,28 @@ async function fixture(options: {
       maxConcurrent: 2,
     },
   });
-  let workId: TaskId | undefined;
+  let agentRunId: TaskId | undefined;
   async function launch() {
     const ticket = await startTicket(core, {
       title: "Progress",
       content: "Work",
       key: "progress",
     });
-    workId = await assignment(core, ticket);
+    agentRunId = await assignment(core, ticket);
   }
   async function record() {
-    if (workId === undefined) {
+    if (agentRunId === undefined) {
       throw new Error("Not launched");
     }
-    return core.harness.getTask(workId, context);
+    return core.harness.getTask(agentRunId, context);
   }
   async function inspect() {
     const router = await core.router.routerConversation(context);
-    const view = (await listWork(() => core.harness, router)).find(
-      (value) => value.id === workId,
+    const view = (await listAgents(() => core.harness, router)).find(
+      (value) => value.id === agentRunId,
     );
     const scope = await core.harness.snapshot(
-      WorkScope,
+      AgentScope,
       await ticketConversation(core, "k1"),
       context,
     );
@@ -184,10 +184,10 @@ async function fixture(options: {
   };
 }
 
-it("delivers nonblocking progress while WORK keeps running, then completes", async () => {
+it("delivers nonblocking progress while AGENT keeps running, then completes", async () => {
   let turn = 0;
   const lifecycle = await fixture({
-    worker: async () => {
+    agent: async () => {
       turn++;
       if (turn === 1) {
         return call("message_parent", {
@@ -263,7 +263,7 @@ it.each([
     let turn = 0;
     const answers: string[] = [];
     const lifecycle = await fixture({
-      worker: async (request) => {
+      agent: async (request) => {
         turn++;
         if (turn === 1) {
           const text = "Which branch should I publish?";
@@ -325,11 +325,11 @@ it.each([
   },
 );
 
-it("refuses to let the router answer a worker's question without the owner's message", async () => {
+it("refuses to let the router answer a agent's question without the owner's message", async () => {
   let turns = 0;
   const lifecycle = await fixture({
     replyOnQuestion: true,
-    worker: async () => {
+    agent: async () => {
       turns++;
       return call("report", {
         state: "waiting",
@@ -355,7 +355,7 @@ it("refuses to let the router answer a worker's question without the owner's mes
   }
 });
 
-it("routes child progress to its WORK parent without stopping the child", async () => {
+it("routes child progress to its AGENT parent without stopping the child", async () => {
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
@@ -381,7 +381,7 @@ it("routes child progress to its WORK parent without stopping the child", async 
       if (isRouterRequest(request)) {
         return answer("ACK");
       }
-      if (!system.includes("generic child workers")) {
+      if (!system.includes("generic child agents")) {
         if (++childTurns === 1) {
           return call("message_parent", {
             kind: "progress",
@@ -395,7 +395,7 @@ it("routes child progress to its WORK parent without stopping the child", async 
       }
       if (system.includes("PARENT PROFILE")) {
         if (last?.role === "user" && content.includes("Coordinate")) {
-          return call("start_work", {
+          return call("start_agent", {
             title: "Child",
             brief: "Work",
           });
@@ -422,13 +422,13 @@ it("routes child progress to its WORK parent without stopping the child", async 
       tools: [...ROUTER_ASSISTANT_TOOLS],
     },
     extensions: [{ durable: defineExtension({ name: "hold", tools: [hold] }) }],
-    work: {
+    agent: {
       setup: {
         model,
         instructions: "PARENT PROFILE",
-        tools: ["start_work", "message_parent", "hold"],
+        tools: ["start_agent", "message_parent", "hold"],
       },
-      tools: ["start_work", "message_parent", "hold"],
+      tools: ["start_agent", "message_parent", "hold"],
       maxDepth: 2,
       maxConcurrent: 3,
     },
@@ -441,7 +441,7 @@ it("routes child progress to its WORK parent without stopping the child", async 
     await vi.waitFor(() => expect(received).toHaveLength(1));
     expect(childTurns).toBe(2);
     const records = await core.harness.commit(
-      (tx) => tx.scanTasks({ kind: "kaeno.work" }, 10),
+      (tx) => tx.scanTasks({ kind: "kaeno.agent" }, 10),
       context,
     );
     const child = records.items.find((record) =>
@@ -452,7 +452,7 @@ it("routes child progress to its WORK parent without stopping the child", async 
     gate.release();
     await vi.waitFor(async () => {
       const all = await core.harness.commit(
-        (tx) => tx.scanTasks({ kind: "kaeno.work" }, 10),
+        (tx) => tx.scanTasks({ kind: "kaeno.agent" }, 10),
         context,
       );
       expect(
@@ -466,7 +466,7 @@ it("routes child progress to its WORK parent without stopping the child", async 
 });
 
 it.each(["router-forwarded", "router-attached", "direct-thread"])(
-  "delivers the first progress after a %s owner message as its reply while later progress stays internal and WORK keeps running",
+  "delivers the first progress after a %s owner message as its reply while later progress stays internal and AGENT keeps running",
   async (path) => {
     let turn = 0;
     let ownerTrigger = "";
@@ -478,7 +478,7 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
       hold: () =>
         ++holds === 1 ? initialStep.promise : continuingStep.promise,
       router: (batch) => {
-        if (batch.includes("How many workers?")) {
+        if (batch.includes("How many agents?")) {
           return path === "router-attached"
             ? call("route", {
                 items: [
@@ -487,13 +487,13 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
               })
             : call("message_ticket", {
                 ticket: "k1",
-                text: "How many workers?",
+                text: "How many agents?",
                 basis: ownerTrigger,
               });
         }
         return answer("ACK");
       },
-      worker: async (request) => {
+      agent: async (request) => {
         turn++;
         if (turn === 1) {
           return call("hold", {});
@@ -511,7 +511,7 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
           );
           return call("report", {
             state: "progress",
-            text: "Three workers, one testing and two implementing.",
+            text: "Three agents, one testing and two implementing.",
           });
         }
         if (turn === 4) {
@@ -546,7 +546,7 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
             threads: [thread],
             actor: "owner",
             authority: "owner",
-            content: "How many workers?",
+            content: "How many agents?",
             requestId: "owner-question",
             route: ownerRoute,
           }),
@@ -565,7 +565,7 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
       await vi.waitFor(async () =>
         expect(await replies(lifecycle.core, thread)).toEqual([
           expect.objectContaining({
-            text: "Three workers, one testing and two implementing.",
+            text: "Three agents, one testing and two implementing.",
             requestId: "owner-question",
           }),
         ]),
@@ -574,7 +574,7 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
         expect(lifecycle.sent).toEqual([
           {
             route: ownerRoute,
-            text: "Three workers, one testing and two implementing.",
+            text: "Three agents, one testing and two implementing.",
             thread,
           },
         ]),
@@ -585,7 +585,7 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
       expect(ticket.reports.slice(-2)).toEqual([
         expect.objectContaining({
           state: "progress",
-          summary: "Three workers, one testing and two implementing.",
+          summary: "Three agents, one testing and two implementing.",
           answerTo: ownerTrigger,
         }),
         expect.not.objectContaining({ answerTo: expect.anything() }),
@@ -602,12 +602,12 @@ it.each(["router-forwarded", "router-attached", "direct-thread"])(
   },
 );
 
-it("answers only messages the worker has seen and never ends silently while one is owed", async () => {
-  const lifecycle = await fixture({ worker: async () => call("hold", {}) });
+it("answers only messages the agent has seen and never ends silently while one is owed", async () => {
+  const lifecycle = await fixture({ agent: async () => call("hold", {}) });
   try {
     await lifecycle.launch();
     await vi.waitFor(() => expect(lifecycle.entered).toHaveBeenCalledOnce());
-    const workId = await assignment(lifecycle.core, "k1");
+    const agentRunId = await assignment(lifecycle.core, "k1");
     const thread = "test:ticket:progress";
     const first = await receive(lifecycle.core, "First question", { thread });
     const second = await receive(lifecycle.core, "Second question", {
@@ -623,7 +623,7 @@ it("answers only messages the worker has seen and never ends silently while one 
         (tx) =>
           lifecycle.core.router.report(tx, {
             ticket: "k1",
-            workId,
+            agentRunId,
             key,
             state,
             text,
@@ -632,7 +632,7 @@ it("answers only messages the worker has seen and never ends silently while one 
       );
     }
     expect(await owed()).toEqual([first.id, second.id]);
-    await report("progress", "Written before the worker saw them", "unseen");
+    await report("progress", "Written before the agent saw them", "unseen");
     await settle(lifecycle.core);
     expect(await replies(lifecycle.core, thread)).toEqual([]);
     expect(await owed()).toEqual([first.id, second.id]);

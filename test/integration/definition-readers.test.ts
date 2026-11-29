@@ -77,9 +77,9 @@ function offer(
       available: [...base.assistant.available, extension],
       defaults: [...base.assistant.defaults, extension],
     },
-    worker: {
-      available: [...base.worker.available, extension],
-      defaults: [...base.worker.defaults, extension],
+    agent: {
+      available: [...base.agent.available, extension],
+      defaults: [...base.agent.defaults, extension],
     },
   });
 }
@@ -181,7 +181,7 @@ it("permits a source-only GitHub installation without native runtime, bindings o
     baseline.extensions.map((runtime) => runtime.durable.name),
   );
   expect(composed.assistant).toEqual(baseline.assistant);
-  expect(composed.work.tools).toEqual(baseline.work.tools);
+  expect(composed.agent.tools).toEqual(baseline.agent.tools);
 });
 
 it("rejects uninstalled source-only policy selectors instead of treating them as named selectors", async () => {

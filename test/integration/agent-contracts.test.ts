@@ -24,7 +24,7 @@ import { z } from "zod";
 import {
   openKaeno,
   type Kaeno,
-  type WorkEnvironment,
+  type AgentEnvironment,
 } from "../../src/core/application/index.ts";
 import {
   assignment,
@@ -76,7 +76,7 @@ function required<T>(value: T | undefined): T {
   return value;
 }
 function launch(agent: string, brief: string) {
-  return call("start_work", { title: agent, brief });
+  return call("start_agent", { title: agent, brief });
 }
 async function ticket(core: Kaeno, agent: string, brief: string, key: string) {
   const id = await startTicket(core, {
@@ -92,10 +92,10 @@ function call(name: string, args: Record<string, string | number>) {
     stopReason: "toolUse",
   });
 }
-async function works(core: Kaeno) {
+async function agentRuns(core: Kaeno) {
   return (
     await core.harness.commit(
-      (tx) => tx.scanTasks({ kind: "kaeno.work" }, 100),
+      (tx) => tx.scanTasks({ kind: "kaeno.agent" }, 100),
       ctx,
     )
   ).items;
@@ -104,7 +104,7 @@ async function waitState(core: Kaeno, awaiting: string) {
   await vi.waitFor(
     async () => {
       expect(
-        (await works(core)).some(
+        (await agentRuns(core)).some(
           (record) =>
             record.state.status !== "terminal" &&
             z
@@ -118,15 +118,15 @@ async function waitState(core: Kaeno, awaiting: string) {
 }
 function environment() {
   const released: number[] = [];
-  const env: WorkEnvironment = {
+  const env: AgentEnvironment = {
     identity: "test",
     cwd: "/workspace",
     ensure: async () => {},
-    release: async (work, runtime) => {
+    release: async (agent, runtime) => {
       expect(
-        (await runtime.snapshot(LiveDoc, work.conversationId, ctx))?.run,
+        (await runtime.snapshot(LiveDoc, agent.conversationId, ctx))?.run,
       ).toBeFalsy();
-      released.push(work.workId);
+      released.push(agent.agentRunId);
     },
     reconcile: async () => {},
     executionEnvironment: async () => undefined,
@@ -134,8 +134,8 @@ function environment() {
   return { env, released };
 }
 it("keeps two real question/reply cycles live and reports only the final answer", async () => {
-  let workId = 0;
-  let workerTurns = 0;
+  let agentRunId = 0;
+  let agentTurns = 0;
   let questionReports = 0;
   const observed: string[] = [];
   const storage = new MemoryStorage();
@@ -145,10 +145,10 @@ it("keeps two real question/reply cycles live and reports only the final answer"
       const last = request.messages.findLast(
         (message) => message.role !== "system",
       );
-      workerTurns++;
+      agentTurns++;
       observed.push(JSON.stringify(last));
-      if (workerTurns <= 2) {
-        return call("message_parent", { text: `QUESTION ${workerTurns}` });
+      if (agentTurns <= 2) {
+        return call("message_parent", { text: `QUESTION ${agentTurns}` });
       }
       return fauxAssistantMessage("VERIFIED FINAL");
     },
@@ -160,24 +160,27 @@ it("keeps two real question/reply cycles live and reports only the final answer"
     storage,
     models,
     assistant,
-    work: {
-      setup: agent("worker", ["message_parent"]).setup,
+    agent: {
+      setup: agent("agent", ["message_parent"]).setup,
       tools: ["message_parent"],
       environment: env,
     },
   });
   try {
-    const thread = await ticket(core, "worker", "ORIGINAL BRIEF", "cycles");
+    const thread = await ticket(core, "agent", "ORIGINAL BRIEF", "cycles");
     await waitState(core, "reply");
-    workId = required((await works(core))[0]).id;
+    agentRunId = required((await agentRuns(core))[0]).id;
     await vi.waitFor(() => expect(questionReports).toBe(1));
     expect(released).toEqual([]);
     await receive(core, "ANSWER ONE", { thread });
     await vi.waitFor(() => expect(questionReports).toBe(2));
     await waitState(core, "reply");
     await receive(core, "ANSWER TWO", { thread });
-    await core.harness.waitForTask(required((await works(core))[0]).id, ctx);
-    expect((await works(core))[0]?.state).toMatchObject({
+    await core.harness.waitForTask(
+      required((await agentRuns(core))[0]).id,
+      ctx,
+    );
+    expect((await agentRuns(core))[0]?.state).toMatchObject({
       status: "terminal",
       outcome: {
         status: "completed",
@@ -187,13 +190,13 @@ it("keeps two real question/reply cycles live and reports only the final answer"
     expect(observed[0]).toContain("ORIGINAL BRIEF");
     expect(observed[1]).toContain("ANSWER ONE");
     expect(observed[2]).toContain("ANSWER TWO");
-    expect(await works(core)).toHaveLength(1);
+    expect(await agentRuns(core)).toHaveLength(1);
     expect(
       (await core.router.ticket("k1", ctx)).reports.map(
         (report) => report.state,
       ),
     ).toEqual(["waiting", "waiting", "ready"]);
-    await vi.waitFor(() => expect(released).toEqual([workId]));
+    await vi.waitFor(() => expect(released).toEqual([agentRunId]));
     for (const ordinal of [1, 2, "final"]) {
       const reportCommits = commits.mock.calls.filter(([writes]) =>
         writes.some(
@@ -202,7 +205,7 @@ it("keeps two real question/reply cycles live and reports only the final answer"
             write.value.kind === "kaeno.dispatch" &&
             write.value.state.status === "pending" &&
             z.object({ requestId: z.string() }).safeParse(write.value.input)
-              .data?.requestId === `report:${workId}:${ordinal}`,
+              .data?.requestId === `report:${agentRunId}:${ordinal}`,
         ),
       );
       expect(reportCommits).toHaveLength(1);
@@ -225,7 +228,7 @@ it("keeps two real question/reply cycles live and reports only the final answer"
           expect.objectContaining({
             type: "task",
             value: expect.objectContaining({
-              id: workId,
+              id: agentRunId,
               state: expect.objectContaining(state),
             }),
           }),
@@ -237,11 +240,11 @@ it("keeps two real question/reply cycles live and reports only the final answer"
   }
 });
 it("reopens an awaiting-reply SQLite checkpoint without repeating the brief or question", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "kaeno-work-lifecycle-"));
+  const directory = await mkdtemp(join(tmpdir(), "kaeno-agent-lifecycle-"));
   const path = join(directory, "db.sqlite");
-  let workerTurns = 0;
+  let agentTurns = 0;
   let questionReports = 0;
-  let workId = 0;
+  let agentRunId = 0;
   const briefs: string[] = [];
   const models = scripted(
     async (request) => {
@@ -255,8 +258,8 @@ it("reopens an awaiting-reply SQLite checkpoint without repeating the brief or q
             : [],
         ),
       );
-      workerTurns++;
-      if (workerTurns === 1) {
+      agentTurns++;
+      if (agentTurns === 1) {
         return call("message_parent", { text: "PERSISTED QUESTION" });
       }
       expect(JSON.stringify(last)).toContain("RECOVERED ANSWER");
@@ -268,8 +271,8 @@ it("reopens an awaiting-reply SQLite checkpoint without repeating the brief or q
   const options = {
     models,
     assistant,
-    work: {
-      setup: agent("worker", ["message_parent"]).setup,
+    agent: {
+      setup: agent("agent", ["message_parent"]).setup,
       tools: ["message_parent"],
       environment: env,
     },
@@ -280,11 +283,11 @@ it("reopens an awaiting-reply SQLite checkpoint without repeating the brief or q
     storage: await openNodeSqliteStorage(path),
   });
   try {
-    const thread = await ticket(core, "worker", "ONCE ONLY BRIEF", "recover");
+    const thread = await ticket(core, "agent", "ONCE ONLY BRIEF", "recover");
     await waitState(core, "reply");
     await vi.waitFor(() => expect(questionReports).toBe(1));
-    const record = required((await works(core))[0]);
-    workId = record.id;
+    const record = required((await agentRuns(core))[0]);
+    agentRunId = record.id;
     await core.close();
     core = await openKaeno({
       database: new DatabaseSync(":memory:"),
@@ -293,14 +296,14 @@ it("reopens an awaiting-reply SQLite checkpoint without repeating the brief or q
     });
     await receive(core, "RECOVERED ANSWER", { thread });
     await core.harness.waitForTask(record.id, ctx);
-    expect(workerTurns).toBe(2);
+    expect(agentTurns).toBe(2);
     expect(questionReports).toBe(1);
     expect(briefs).toHaveLength(2);
-    expect(await works(core)).toHaveLength(1);
-    expect((await works(core))[0]?.state).toMatchObject({
+    expect(await agentRuns(core)).toHaveLength(1);
+    expect((await agentRuns(core))[0]?.state).toMatchObject({
       outcome: { result: { text: "RECOVERED FINAL" } },
     });
-    await vi.waitFor(() => expect(released).toEqual([workId]));
+    await vi.waitFor(() => expect(released).toEqual([agentRunId]));
   } finally {
     await core.close();
     await rm(directory, { recursive: true, force: true });
@@ -314,11 +317,11 @@ it.each([false, true])(
       const last = request.messages.findLast(
         (message) => message.role !== "system",
       );
-      if (getCurrentSystemPrompt(request.messages).includes("AGENT:worker")) {
+      if (getCurrentSystemPrompt(request.messages).includes("AGENT:agent")) {
         rounds++;
         if (rounds === 1) {
           return fauxAssistantMessage(
-            [fauxText("STALE NARRATION"), fauxToolCall("list_work", {})],
+            [fauxText("STALE NARRATION"), fauxToolCall("list_agents", {})],
             { stopReason: "toolUse" },
           );
         }
@@ -337,23 +340,23 @@ it.each([false, true])(
       storage: new MemoryStorage(),
       models,
       assistant,
-      work: {
-        setup: agent("worker", ["list_work"]).setup,
-        tools: ["list_work"],
+      agent: {
+        setup: agent("agent", ["list_agents"]).setup,
+        tools: ["list_agents"],
         environment: env,
       },
     });
     try {
-      await ticket(core, "worker", "Run", "newest");
-      const record = required((await works(core))[0]);
+      await ticket(core, "agent", "Run", "newest");
+      const record = required((await agentRuns(core))[0]);
       await core.harness.waitForTask(record.id, ctx);
-      expect((await works(core))[0]?.state).toMatchObject({
+      expect((await agentRuns(core))[0]?.state).toMatchObject({
         status: "terminal",
         outcome: {
           result: {
             status: fail ? "failed" : "completed",
             text: fail
-              ? "Work failed: newest-response-failed"
+              ? "Agent failed: newest-response-failed"
               : "NEWEST VERIFIED ANSWER",
           },
         },
@@ -366,7 +369,7 @@ it.each([false, true])(
       expect(done.reports.at(-1)).toMatchObject({
         state: fail ? "failed" : "ready",
         summary: fail
-          ? "Work failed: newest-response-failed"
+          ? "Agent failed: newest-response-failed"
           : "NEWEST VERIFIED ANSWER",
       });
       await vi.waitFor(() => expect(released).toEqual([record.id]));
@@ -382,7 +385,7 @@ it("waits for a live child, then cancels the subtree and releases both", async (
     const last = request.messages.findLast(
       (message) => message.role !== "system",
     );
-    if (!prompt.includes("generic child workers")) {
+    if (!prompt.includes("generic child agents")) {
       childStarted = true;
       return call("message_parent", { text: "CHILD BLOCKED" });
     }
@@ -403,9 +406,9 @@ it("waits for a live child, then cancels the subtree and releases both", async (
     storage: new MemoryStorage(),
     models,
     assistant,
-    work: {
-      setup: agent("parent", ["start_work", "message_parent"]).setup,
-      tools: ["start_work", "message_parent"],
+    agent: {
+      setup: agent("parent", ["start_agent", "message_parent"]).setup,
+      tools: ["start_agent", "message_parent"],
       environment: env,
       maxDepth: 2,
       maxConcurrent: 2,
@@ -415,7 +418,7 @@ it("waits for a live child, then cancels the subtree and releases both", async (
     await ticket(core, "parent", "PARENT BRIEF", "tree");
     await vi.waitFor(() => expect(childStarted).toBe(true));
     await waitState(core, "children");
-    const records = await works(core);
+    const records = await agentRuns(core);
     const parent = required(
       records.find(
         (record) =>
@@ -430,7 +433,7 @@ it("waits for a live child, then cancels the subtree and releases both", async (
       ctx,
     );
     expect(stopped).toEqual([parent.id]);
-    await core.router.abortWorks(stopped, ctx);
+    await core.router.abortAgentRuns(stopped, ctx);
     await core.harness.waitForTask(parent.id, ctx);
     expect((await core.harness.getTask(child.id, ctx))?.state).toMatchObject({
       status: "terminal",
@@ -454,7 +457,7 @@ it("holds an owner's message until the brief is admitted, then accepts a reply a
   const ensuring = Promise.withResolvers<void>();
   const allowBrief = Promise.withResolvers<void>();
   const held = Promise.withResolvers<void>();
-  const workerInputs: string[] = [];
+  const agentInputs: string[] = [];
   const pause = defineTool({
     name: "pause",
     description: "Let steered input arrive",
@@ -465,7 +468,7 @@ it("holds an owner's message until the brief is admitted, then accepts a reply a
     const inputs = JSON.stringify(
       request.messages.filter((message) => message.role === "user"),
     );
-    workerInputs.push(inputs);
+    agentInputs.push(inputs);
     if (inputs.includes("ADMITTED REPLY")) {
       return fauxAssistantMessage("ADMISSION VERIFIED");
     }
@@ -488,8 +491,8 @@ it("holds an owner's message until the brief is admitted, then accepts a reply a
     extensions: [
       { durable: defineExtension({ name: "pause-test", tools: [pause] }) },
     ],
-    work: {
-      setup: agent("worker", ["message_parent", "pause"]).setup,
+    agent: {
+      setup: agent("agent", ["message_parent", "pause"]).setup,
       tools: ["message_parent", "pause"],
       environment: env,
     },
@@ -502,14 +505,14 @@ it("holds an owner's message until the brief is admitted, then accepts a reply a
     )?.record.state.status;
   }
   try {
-    const thread = await ticket(core, "worker", "FIRST BRIEF", "admission");
+    const thread = await ticket(core, "agent", "FIRST BRIEF", "admission");
     await ensuring.promise;
-    const record = required((await works(core))[0]);
+    const record = required((await agentRuns(core))[0]);
     await receive(core, "EARLY MESSAGE", { thread });
     await until(async () => (await early()) === "running", "the held message");
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(await early()).toBe("running");
-    expect(workerInputs).toEqual([]);
+    expect(agentInputs).toEqual([]);
     allowBrief.resolve();
     const conversation = await ticketConversation(core, "k1");
     await until(
@@ -524,14 +527,14 @@ it("holds an owner's message until the brief is admitted, then accepts a reply a
     await waitState(core, "reply");
     await receive(core, "ADMITTED REPLY", { thread });
     await core.harness.waitForTask(record.id, ctx);
-    expect((await works(core))[0]?.state).toMatchObject({
+    expect((await agentRuns(core))[0]?.state).toMatchObject({
       outcome: { result: { text: "ADMISSION VERIFIED" } },
     });
-    expect(workerInputs).toHaveLength(3);
-    expect(workerInputs[0]).toContain("FIRST BRIEF");
-    expect(workerInputs[0]).not.toContain("EARLY MESSAGE");
-    expect(workerInputs[1]).toContain("EARLY MESSAGE");
-    expect(workerInputs[2]).toContain("ADMITTED REPLY");
+    expect(agentInputs).toHaveLength(3);
+    expect(agentInputs[0]).toContain("FIRST BRIEF");
+    expect(agentInputs[0]).not.toContain("EARLY MESSAGE");
+    expect(agentInputs[1]).toContain("EARLY MESSAGE");
+    expect(agentInputs[2]).toContain("ADMITTED REPLY");
     await vi.waitFor(() => expect(released).toEqual([record.id]));
   } finally {
     allowBrief.resolve();

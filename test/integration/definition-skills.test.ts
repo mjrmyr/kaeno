@@ -111,10 +111,10 @@ it.each([{ tools: [] }, { tools: ["read_skill"] }])(
     }
     const core = await openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],
@@ -147,13 +147,13 @@ it.each([{ tools: [] }, { tools: ["read_skill"] }])(
 it("keeps native skill contributions isolated between conversation setups", () => {
   const first: ConversationSetup = {
     model,
-    instructions: "First worker",
+    instructions: "First agent",
     tools: [],
     bindings: [bind(skillBinder(new SkillCatalog([]), [guide]), [])],
   };
   const second: ConversationSetup = {
     model,
-    instructions: "Second worker",
+    instructions: "Second agent",
     tools: [],
     bindings: [],
   };

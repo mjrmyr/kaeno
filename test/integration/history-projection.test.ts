@@ -45,7 +45,7 @@ it("projects public journal records, survives both databases reopening, and neve
             kind: "ticket-report",
             ticket: "k1",
             key: `r${index}`,
-            workId: 1,
+            agentRunId: 1,
             report: {
               state: "ready",
               summary: `Orion CI fix https://github.com/example/repo/pull/${index}`,
@@ -65,7 +65,7 @@ it("projects public journal records, survives both databases reopening, and neve
     });
     expect(first.items[0]).toMatchObject({
       event: "history:1",
-      refs: ["report:k1:r0", "ticket:k1", "work:1"],
+      refs: ["agent:1", "report:k1:r0", "ticket:k1"],
     });
     expect(first.status).toMatchObject({
       applied: 120,

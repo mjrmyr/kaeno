@@ -92,7 +92,7 @@ async function open(
     assistant: setup,
     channels: [channel],
     ...(sources ? { sources } : {}),
-    work: { setup, tools: [] },
+    agent: { setup, tools: [] },
   });
 }
 async function ingest(

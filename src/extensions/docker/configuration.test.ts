@@ -84,7 +84,7 @@ it("constructs the common configured result with extension-owned defaults and ho
   const explicit = await loadDockerConfiguration(
     await configFile({
       apiHost: "sandbox-host",
-      image: "worker:v2",
+      image: "agent:v2",
       cpus: 2,
       memoryBytes: 536870912,
     }),
@@ -94,7 +94,7 @@ it("constructs the common configured result with extension-owned defaults and ho
     sandbox: expect.objectContaining({
       identity: explicit.environment.identity,
     }),
-    image: "worker:v2",
+    image: "agent:v2",
     limits: { cpus: 2, memoryBytes: 536870912 },
   });
   expect(JSON.parse(explicit.environment.identity)).toEqual({

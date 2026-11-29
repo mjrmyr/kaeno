@@ -4,7 +4,7 @@ export type {
   DispatchTask,
   EngineOptions,
   Reported,
-  TicketWork,
+  TicketAgent,
 } from "./engine.ts";
 export {
   LIMITS,

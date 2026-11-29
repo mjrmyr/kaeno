@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import {
   openKaeno,
-  type WorkEnvironment,
+  type AgentEnvironment,
 } from "../../src/core/application/index.ts";
 import {
   isRouterRequest,
@@ -44,23 +44,23 @@ async function fixture(
   const errors: unknown[] = [];
   let lost: string | undefined;
   let transportError = false;
-  let workId: TaskId | undefined;
-  const workIds: TaskId[] = [];
+  let agentRunId: TaskId | undefined;
+  const agentRunIds: TaskId[] = [];
   let toolStarted = false;
   let toolStopped = false;
   const release = vi
-    .fn<WorkEnvironment["release"]>()
+    .fn<AgentEnvironment["release"]>()
     .mockImplementation(async () => {
       await cleanupGate;
       throw new Error("DELETE forbidden");
     });
   const check = vi
-    .fn<NonNullable<WorkEnvironment["lostReason"]>>()
-    .mockImplementation(async (work) => {
+    .fn<NonNullable<AgentEnvironment["lostReason"]>>()
+    .mockImplementation(async (agent) => {
       if (transportError) {
         throw new Error("health API unavailable");
       }
-      return work.workId === workId ? lost : undefined;
+      return agent.agentRunId === agentRunId ? lost : undefined;
     });
   const block = defineTool({
     name: "block",
@@ -103,7 +103,9 @@ async function fixture(
           : fauxAssistantMessage("ACK");
       }
       if (
-        getCurrentSystemPrompt(request.messages).includes("You are Kaeno WORK")
+        getCurrentSystemPrompt(request.messages).includes(
+          "You are a Kaeno agent",
+        )
       ) {
         if (mode === "final") {
           return fauxAssistantMessage("VERIFIED FINAL REPORT");
@@ -111,18 +113,18 @@ async function fixture(
         if (
           mode === "tree" &&
           getCurrentSystemPrompt(request.messages).includes(
-            "generic child workers",
+            "generic child agents",
           )
         ) {
           return request.messages.some(
             (message) =>
               message.role === "toolResult" &&
-              message.toolName === "start_work",
+              message.toolName === "start_agent",
           )
             ? fauxAssistantMessage("Waiting for child")
             : fauxAssistantMessage(
                 [
-                  fauxToolCall("start_work", {
+                  fauxToolCall("start_agent", {
                     title: "Child",
                     brief: "Ask a question",
                   }),
@@ -155,21 +157,21 @@ async function fixture(
     extensions: [
       { durable: defineExtension({ name: "lifecycle-test", tools: [block] }) },
     ],
-    work: {
+    agent: {
       setup: {
         model,
-        instructions: "WORKER",
-        tools: ["message_parent", "block", "start_work"],
+        instructions: "AGENT",
+        tools: ["message_parent", "block", "start_agent"],
       },
-      tools: ["message_parent", "block", "start_work"],
+      tools: ["message_parent", "block", "start_agent"],
       maxConcurrent: 3,
       environment: {
         identity: "test:lifecycle",
         cwd: "/workspace",
-        ensure: async (work) => {
-          workId ??= work.workId;
-          if (!workIds.includes(work.workId)) {
-            workIds.push(work.workId);
+        ensure: async (agent) => {
+          agentRunId ??= agent.agentRunId;
+          if (!agentRunIds.includes(agent.agentRunId)) {
+            agentRunIds.push(agent.agentRunId);
           }
         },
         lostReason: check,
@@ -191,11 +193,11 @@ async function fixture(
     key: "lifecycle",
   });
   async function id() {
-    await vi.waitFor(() => expect(workId).toBeDefined());
-    if (workId === undefined) {
+    await vi.waitFor(() => expect(agentRunId).toBeDefined());
+    if (agentRunId === undefined) {
       throw new Error("Missing work");
     }
-    return workId;
+    return agentRunId;
   }
   return {
     core,
@@ -211,7 +213,7 @@ async function fixture(
     transport: (value: boolean) => {
       transportError = value;
     },
-    workIds,
+    agentRunIds,
     toolStarted: () => toolStarted,
     toolStopped: () => toolStopped,
   };
@@ -345,7 +347,7 @@ it("settles descendants before reporting parent sandbox loss even when every rel
   try {
     const root = await rig.id();
     await vi.waitFor(async () => {
-      expect(rig.workIds).toHaveLength(2);
+      expect(rig.agentRunIds).toHaveLength(2);
       expect(rig.toolStarted()).toBe(true);
       expect(
         JSON.stringify((await rig.core.harness.getTask(root, context))?.state),
@@ -354,7 +356,7 @@ it("settles descendants before reporting parent sandbox loss even when every rel
     rig.lose();
     await vi.waitFor(
       async () => {
-        for (const id of rig.workIds) {
+        for (const id of rig.agentRunIds) {
           expect(
             (await rig.core.harness.getTask(id, context))?.state.status,
           ).toBe("terminal");
@@ -365,7 +367,7 @@ it("settles descendants before reporting parent sandbox loss even when every rel
     expect(
       JSON.stringify((await rig.core.harness.getTask(root, context))?.state),
     ).toContain("DeadlineExceeded");
-    const child = rig.workIds.find((id) => id !== root);
+    const child = rig.agentRunIds.find((id) => id !== root);
     if (child === undefined) {
       throw new Error("Missing child");
     }

@@ -1,17 +1,17 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type { WorkEnvironment } from "../../core/application/index.ts";
+import type { AgentEnvironment } from "../../core/application/index.ts";
 
 export function withCommandEnv(
-  environment: WorkEnvironment,
+  environment: AgentEnvironment,
   envFor: (conversation: ConversationId) => Record<string, string>,
-): WorkEnvironment {
+): AgentEnvironment {
   return new Proxy(environment, {
     get(target, key) {
       if (key === "executionEnvironment") {
         return async (
           ...[envTarget, context]: Parameters<
-            WorkEnvironment["executionEnvironment"]
+            AgentEnvironment["executionEnvironment"]
           >
         ) => {
           const env = await target.executionEnvironment(envTarget, context);

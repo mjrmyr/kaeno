@@ -23,23 +23,23 @@ import {
 } from "../mocks/router.ts";
 import { CodingTools } from "@earendil-works/pi-durable/tools";
 import {
-  SandboxWorkEnvironment,
+  SandboxAgentEnvironment,
   type SandboxProvider,
 } from "../../src/extensions/execution/index.ts";
 
-it("launches independent generic workers without external agent definitions", async () => {
+it("launches independent generic agents without external agent definitions", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-templates-"));
   const names = ["inspect", "verify", "summarize"];
   const faux = fauxProvider({ provider: "openai" });
   const models = createModels();
   models.setProvider(faux.provider);
-  const workerPrompts: string[] = [];
+  const agentPrompts: string[] = [];
   faux.setResponses(
     Array.from({ length: 30 }, () => async (request) => {
       const system = getCurrentSystemPrompt(request.messages);
-      if (system.includes("You are Kaeno WORK")) {
-        workerPrompts.push(system);
-        return fauxAssistantMessage("Verified worker result.");
+      if (system.includes("You are a Kaeno agent")) {
+        agentPrompts.push(system);
+        return fauxAssistantMessage("Verified agent result.");
       }
       const last = request.messages.findLast(
         (message) => message.role !== "system",
@@ -51,7 +51,7 @@ it("launches independent generic workers without external agent definitions", as
       const report = /<report ticket=\\"(k[0-9]+)\\"/.exec(batch);
       if (report) {
         return fauxAssistantMessage(
-          [fauxToolCall("reply", { to: report[1], text: "WORK_REPORT" })],
+          [fauxToolCall("reply", { to: report[1], text: "AGENT_REPORT" })],
           { stopReason: "toolUse" },
         );
       }
@@ -100,14 +100,14 @@ it("launches independent generic workers without external agent definitions", as
       tools: [...ROUTER_ASSISTANT_TOOLS],
     },
     extensions: [{ durable: CodingTools }],
-    work: {
+    agent: {
       setup: {
         model: { provider: "openai", modelId: "faux-1" },
         instructions: "Complete the assigned task carefully.",
         tools: [],
       },
       tools: [],
-      environment: new SandboxWorkEnvironment({
+      environment: new SandboxAgentEnvironment({
         sandbox,
         image: "sandbox:test",
         limits: { cpus: 1, memoryBytes: 268435456 },
@@ -125,18 +125,18 @@ it("launches independent generic workers without external agent definitions", as
       await until(
         async () =>
           (await replies(core, thread)).some(
-            (reply) => reply.text === "WORK_REPORT",
+            (reply) => reply.text === "AGENT_REPORT",
           ),
         `the ${name} report`,
       );
       expect((await replies(core, thread)).map((reply) => reply.text)).toEqual([
         "STARTED",
-        "WORK_REPORT",
+        "AGENT_REPORT",
       ]);
     }
     expect(provisioned).toHaveLength(3);
-    expect(workerPrompts).toHaveLength(3);
-    for (const prompt of workerPrompts) {
+    expect(agentPrompts).toHaveLength(3);
+    for (const prompt of agentPrompts) {
       expect(prompt).toContain("Complete the assigned task carefully.");
     }
   } finally {

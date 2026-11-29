@@ -8,7 +8,7 @@ import type { SandboxIdentity, SandboxOptions } from "../execution/index.ts";
 import {
   MANAGED_LABEL,
   type SandboxEngine,
-  type WorkVm,
+  type AgentVm,
 } from "./microsandbox.ts";
 
 const ENV_PORT = 7070;
@@ -23,7 +23,7 @@ export class MicrosandboxEngine implements SandboxEngine {
   readonly target = resolve(
     process.env.MSB_HOME ?? join(homedir(), ".microsandbox"),
   );
-  async inspect(name: string): Promise<WorkVm | undefined> {
+  async inspect(name: string): Promise<AgentVm | undefined> {
     const handle = await find(name);
     return handle && describe(handle);
   }
@@ -75,9 +75,9 @@ export class MicrosandboxEngine implements SandboxEngine {
     await handle?.destroy({ force: true });
   }
 
-  async managed(): Promise<WorkVm[]> {
+  async managed(): Promise<AgentVm[]> {
     const { Sandbox } = await import("microsandbox");
-    const vms: WorkVm[] = [];
+    const vms: AgentVm[] = [];
     let cursor: string | undefined;
     do {
       const page = await Sandbox.listWith((list) => {
@@ -112,7 +112,7 @@ const configSchema = z.object({
     .nullish(),
 });
 
-function describe(handle: SandboxHandle): WorkVm {
+function describe(handle: SandboxHandle): AgentVm {
   const config = configSchema.parse(handle.config());
   const published = config.network?.ports.find(
     (port) => port.guestPort === ENV_PORT,

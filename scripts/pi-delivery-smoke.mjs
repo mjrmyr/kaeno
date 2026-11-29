@@ -58,7 +58,7 @@ const server = createServer(async (req, res) => {
       () =>
         replies.push({
           id: 2,
-          requestId: "activity-result:work",
+          requestId: "activity-result:agent",
           text: "REPORT_AUTOMATIC",
         }),
       600,
@@ -166,7 +166,7 @@ function start() {
 let client;
 try {
   client = start();
-  client.send({ id: "send", type: "prompt", message: "start worker" });
+  client.send({ id: "send", type: "prompt", message: "start agent" });
   await client.wait(
     (event) =>
       event.type === "message_end" && event.message?.role === "assistant",

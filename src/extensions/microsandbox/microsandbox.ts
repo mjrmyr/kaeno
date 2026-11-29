@@ -8,13 +8,13 @@ import type {
   SandboxProvider,
 } from "../execution/index.ts";
 
-export const MANAGED_LABEL = "kaeno.io/managed-work";
-const ID_LABEL = "kaeno.io/work-id";
+export const MANAGED_LABEL = "kaeno.io/managed-agent";
+const ID_LABEL = "kaeno.io/agent-id";
 const NAMESPACE_LABEL = "kaeno.io/namespace";
-const IMAGE_LABEL = "kaeno.io/work-image";
+const IMAGE_LABEL = "kaeno.io/agent-image";
 const TOKEN_HASH_LABEL = "kaeno.io/token-sha256";
 
-export interface WorkVm {
+export interface AgentVm {
   name: string;
   running: boolean;
   labels: Record<string, string>;
@@ -23,7 +23,7 @@ export interface WorkVm {
 
 export interface SandboxEngine {
   readonly target: string;
-  inspect(name: string): Promise<WorkVm | undefined>;
+  inspect(name: string): Promise<AgentVm | undefined>;
   create(
     name: string,
     sandbox: SandboxIdentity,
@@ -34,7 +34,7 @@ export interface SandboxEngine {
   launch(name: string): Promise<void>;
   stop(name: string): Promise<void>;
   remove(name: string): Promise<void>;
-  managed(): Promise<WorkVm[]>;
+  managed(): Promise<AgentVm[]>;
 }
 
 export class MicrosandboxSandboxProvider implements SandboxProvider {
@@ -268,7 +268,7 @@ function vmName(id: string): string {
   if (!/^[A-Za-z0-9_.-]{1,120}$/.test(id)) {
     throw new Error(`Invalid sandbox id: ${id}`);
   }
-  return `kaeno-work-${id}`;
+  return `kaeno-agent-${id}`;
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {

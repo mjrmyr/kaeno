@@ -86,7 +86,7 @@ export interface TicketRecord {
   nextAssignment: number;
   assignments: {
     number: number;
-    workId: number;
+    agentRunId: number;
     startedAt: number;
     endedAt?: number;
     systemWake?: boolean;
@@ -95,7 +95,7 @@ export interface TicketRecord {
   owed: { trigger: string; steer?: string }[];
   systemWakes: number;
   reports: TicketReport[];
-  ended?: { at: number; by: "owner" | "worker" | "host"; reason: string };
+  ended?: { at: number; by: "owner" | "agent" | "host"; reason: string };
 }
 export interface RouterState {
   conversation: number | null;

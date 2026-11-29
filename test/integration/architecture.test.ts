@@ -81,7 +81,7 @@ it("rejects core and extension imports that cross layer boundaries", async () =>
   const directory = await mkdtemp(join(tmpdir(), "kaeno-core-boundary-"));
   try {
     for (const path of [
-      "src/core/work",
+      "src/core/agent",
       "src/extensions/skills",
       "src/channels/chat",
       "src/core/application",
@@ -107,14 +107,14 @@ it("rejects core and extension imports that cross layer boundaries", async () =>
     );
     await writeFile(
       join(directory, "src/extensions/skills/index.ts"),
-      'import type { Loaded } from "../../host/composition/index.ts"; import type { Chat } from "../../channels/chat/index.ts"; export interface Definition { name: string; loaded: Loaded; chat: Chat } export const tool = "start_work";',
+      'import type { Loaded } from "../../host/composition/index.ts"; import type { Chat } from "../../channels/chat/index.ts"; export interface Definition { name: string; loaded: Loaded; chat: Chat } export const tool = "start_agent";',
     );
     await writeFile(
       join(directory, "src/channels/chat/index.ts"),
-      'import type { Loaded } from "../../host/composition/index.ts"; import type { Definition } from "../../extensions/skills/index.ts"; import type { Work } from "../../core/work/index.ts"; export interface Chat { loaded: Loaded; definition: Definition; work: Work }',
+      'import type { Loaded } from "../../host/composition/index.ts"; import type { Definition } from "../../extensions/skills/index.ts"; import type { Work } from "../../core/agent/index.ts"; export interface Chat { loaded: Loaded; definition: Definition; work: Work }',
     );
     await writeFile(
-      join(directory, "src/core/work/index.ts"),
+      join(directory, "src/core/agent/index.ts"),
       'import { readFile } from "node:fs/promises"; import type { Definition } from "../../extensions/skills/index.ts"; export interface Work { definition: Definition } export const read = readFile; export const load = () => import("yaml");',
     );
     await writeFile(
@@ -123,11 +123,11 @@ it("rejects core and extension imports that cross layer boundaries", async () =>
     );
     await writeFile(
       join(directory, "src/host/composition/index.ts"),
-      'import type { Work } from "../../core/work/index.ts"; export interface Loaded { path: string; work: Work }',
+      'import type { Work } from "../../core/agent/index.ts"; export interface Loaded { path: string; work: Work }',
     );
     await writeFile(
-      join(directory, "src/core/work/tools.ts"),
-      'export const START_WORK = "start_work";',
+      join(directory, "src/core/agent/tools.ts"),
+      'export const START_AGENT = "start_agent";',
     );
     await writeFile(
       join(directory, "src/misc/index.ts"),
@@ -140,7 +140,7 @@ it("rejects core and extension imports that cross layer boundaries", async () =>
       (error) => z.object({ stderr: z.string() }).parse(error).stderr,
     );
     expect(result).toContain(
-      'Core feature "work" cannot import "extensions/skills"',
+      'Core feature "agent" cannot import "extensions/skills"',
     );
     expect(result).toContain(
       'Core feature "application" cannot re-export "extensions/skills"',
@@ -159,9 +159,9 @@ it("rejects core and extension imports that cross layer boundaries", async () =>
       'Place "src/misc" under src/core, src/extensions, src/channels or src/host.',
     );
     expect(result).toContain(
-      'Use the WORK name constants from core instead of the literal "start_work".',
+      'Use the AGENT name constants from core instead of the literal "start_agent".',
     );
-    expect(result).not.toContain("src/core/work/tools.ts:1");
+    expect(result).not.toContain("src/core/agent/tools.ts:1");
     expect(
       result.match(/Core cannot read files or definition formats/g),
     ).toHaveLength(2);

@@ -9,16 +9,16 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { openKaeno, type Kaeno } from "../../src/core/application/index.ts";
 
-it("reopens Kaeno with its router and required WORK", async () => {
+it("reopens Kaeno with its router and required AGENT", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-minimal-"));
   let core: Kaeno | undefined;
   async function open() {
     return openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],
@@ -33,16 +33,16 @@ it("reopens Kaeno with its router and required WORK", async () => {
   }
   try {
     core = await open();
-    expect(core.work).toBeDefined();
+    expect(core.agent).toBeDefined();
     const id = await core.router.routerConversation(context);
     const binding = await core.harness.snapshot(AgentDoc, id, context);
     expect(binding).toMatchObject({ tools: [] });
     expect(binding?.instructions).toMatch(/^# Routing\n/);
     expect(binding?.instructions).toContain("# Kaeno\nBe helpful");
     expect(binding?.instructions).toContain(
-      "Every ticket runs with a generic worker",
+      "Every ticket runs with a generic agent",
     );
-    expect(binding?.instructions).not.toContain("WORK is unavailable");
+    expect(binding?.instructions).not.toContain("AGENT is unavailable");
     await core.close();
     core = await open();
     expect(await core.router.routerConversation(context)).toBe(id);

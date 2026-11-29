@@ -90,7 +90,7 @@ export class ApiServer {
           });
         }
         if (ticket && req.method === "POST" && ticket[2]) {
-          const works = await core.harness.commit(
+          const agentRuns = await core.harness.commit(
             (tx) =>
               core.router.stopTicket(
                 tx,
@@ -100,7 +100,7 @@ export class ApiServer {
               ),
             BACKGROUND_CONTEXT,
           );
-          await core.router.abortWorks(works, BACKGROUND_CONTEXT);
+          await core.router.abortAgentRuns(agentRuns, BACKGROUND_CONTEXT);
           return json(202, { stopped: ticket[1] });
         }
         if (req.method === "POST" && url.pathname === "/v1/router/compact") {
@@ -137,7 +137,7 @@ export class ApiServer {
         if (routine) {
           const routineId = Number(routine[1]);
           if (routine[2] && req.method === "POST") {
-            return json(202, { workId: await routines.runNow(routineId) });
+            return json(202, { agentRunId: await routines.runNow(routineId) });
           }
           if (!routine[2] && req.method === "PUT") {
             return routines.replace(routineId, await readJson(req))
@@ -364,12 +364,12 @@ export class ApiServer {
           return json(202, { compacting: true });
         }
         if (!input) {
-          const works = await core.harness.commit(
-            async (tx) => (await core.router.stopAll(tx, thread)).works,
+          const agentRuns = await core.harness.commit(
+            async (tx) => (await core.router.stopAll(tx, thread)).agentRuns,
             BACKGROUND_CONTEXT,
           );
-          await core.router.abortWorks(works, BACKGROUND_CONTEXT);
-          return json(202, { stopped: works.length });
+          await core.router.abortAgentRuns(agentRuns, BACKGROUND_CONTEXT);
+          return json(202, { stopped: agentRuns.length });
         }
         const message = input;
         const received = await core.harness.commit(

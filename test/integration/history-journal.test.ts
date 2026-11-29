@@ -42,7 +42,7 @@ it("journals atomically, paginates a fixed watermark, and survives SQLite reopen
             kind: "ticket-report",
             ticket: "k1",
             key: `r${index}`,
-            workId: 1,
+            agentRunId: 1,
             report: {
               state: "progress",
               summary: `Orion evidence ${index}`,
@@ -107,7 +107,7 @@ it("does not reuse Assignment identities after cache trimming", async () => {
     channel: () => undefined,
     notifier: () => ({ send: async () => {}, typing: async () => {} }),
     delivery,
-    work: {
+    agent: {
       launch: async (request) => {
         keys.push(request.key);
         return parseTaskId(1000 + keys.length);
@@ -142,7 +142,7 @@ it("does not reuse Assignment identities after cache trimming", async () => {
         (tx) =>
           engine.report(tx, {
             ticket: id,
-            workId: parseTaskId(1000 + count),
+            agentRunId: parseTaskId(1000 + count),
             key: `report:${count}`,
             state: "ready",
             text: `Result ${count}`,

@@ -26,14 +26,14 @@ export type HistoryPayload = (
       kind: "ticket-report";
       ticket: string;
       key: string;
-      workId: number | null;
+      agentRunId: number | null;
       report: Stored<TicketReport>;
     }
   | {
       kind: "assignment";
       ticket: string;
       number: number;
-      workId: number;
+      agentRunId: number;
       startedAt: number;
     }
   | {
@@ -45,7 +45,7 @@ export type HistoryPayload = (
   | {
       kind: "assignment-ended";
       ticket: string;
-      workId: number;
+      agentRunId: number;
       endedAt: number;
     }
   | { kind: "transition"; ticket: string; status: string; reason?: string }
@@ -159,8 +159,8 @@ export function references(payload: HistoryPayload): string[] {
   } else if (payload.kind === "assignment") {
     refs.add(`assignment:${payload.ticket}:${payload.number}`);
   }
-  if ("workId" in payload && payload.workId !== null) {
-    refs.add(`work:${payload.workId}`);
+  if ("agentRunId" in payload && payload.agentRunId !== null) {
+    refs.add(`agent:${payload.agentRunId}`);
   }
   return [...refs];
 }

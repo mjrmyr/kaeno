@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { openKaeno, type Kaeno } from "../../src/core/application/index.ts";
 import {
-  SandboxWorkEnvironment,
+  SandboxAgentEnvironment,
   type SandboxProvider,
 } from "../../src/extensions/execution/index.ts";
 
@@ -86,7 +86,7 @@ function fakeHost() {
 }
 
 function respond(request: ModelContext) {
-  if (getCurrentSystemPrompt(request.messages).includes("WORKER")) {
+  if (getCurrentSystemPrompt(request.messages).includes("AGENT")) {
     const text = JSON.stringify(request.messages);
     return text.includes("ask me") && !text.includes("ANSWER-TOKEN")
       ? call("report", { state: "waiting", text: "Which branch?" })
@@ -142,12 +142,12 @@ async function open(path: string, provider: SandboxProvider): Promise<Kaeno> {
       },
     ],
     onReport: () => {},
-    work: {
-      setup: { model, instructions: "WORKER", tools: ["report"] },
+    agent: {
+      setup: { model, instructions: "AGENT", tools: ["report"] },
       tools: ["report"],
       maxDepth: 1,
       maxConcurrent: 2,
-      environment: new SandboxWorkEnvironment({
+      environment: new SandboxAgentEnvironment({
         sandbox: provider,
         image: "sandbox:test",
         limits: { cpus: 1, memoryBytes: 268435456 },

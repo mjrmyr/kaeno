@@ -70,12 +70,12 @@ export async function startHost(
       .int()
       .min(1)
       .max(8)
-      .parse(env.KAENO_WORK_MAX_DEPTH ?? 2),
+      .parse(env.KAENO_AGENT_MAX_DEPTH ?? 2),
     maxConcurrent: z.coerce
       .number()
       .int()
       .positive()
-      .parse(env.KAENO_WORK_MAX_CONCURRENT ?? 4),
+      .parse(env.KAENO_AGENT_MAX_CONCURRENT ?? 4),
   });
   for (const diagnostic of configuration.diagnostics) {
     console.error(
@@ -121,7 +121,7 @@ export async function startHost(
     kubernetesExecutionProvider,
     microsandboxExecutionProvider,
   ]);
-  const workSetup = configuration.work.setup;
+  const agentSetup = configuration.agent.setup;
   const credentials = new FileCredentialStore(
     env.KAENO_AUTH_FILE ?? DEFAULT_AUTH_FILE,
   );
@@ -159,16 +159,16 @@ export async function startHost(
     assistant: configuration.assistant,
     ...(github.channel ? { sources: { github: "overheard" as const } } : {}),
     extensions: [...configuration.extensions, ...execution.extensions],
-    work: {
-      ...configuration.work,
+    agent: {
+      ...configuration.agent,
       setup: egress
         ? {
-            ...workSetup,
-            instructions: [workSetup.instructions, EGRESS_PROMPT]
+            ...agentSetup,
+            instructions: [agentSetup.instructions, EGRESS_PROMPT]
               .filter(Boolean)
               .join("\n\n"),
           }
-        : workSetup,
+        : agentSetup,
       environment: egress
         ? withCommandEnv(execution.environment, (conversation) => ({
             KAENO_EGRESS_URL: egress.gateway.urlFor(egressCaller(conversation)),

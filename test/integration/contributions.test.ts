@@ -20,7 +20,7 @@ import {
 } from "../mocks/router.ts";
 import {
   openKaeno,
-  type WorkEnvironment,
+  type AgentEnvironment,
 } from "../../src/core/application/index.ts";
 import type { AgentExtension } from "../../src/extensions/contributions/index.ts";
 import { SkillCatalog } from "../../src/extensions/skills/index.ts";
@@ -106,9 +106,9 @@ function grant(
       available: [...base.assistant.available, extension],
       defaults: [...base.assistant.defaults, extension],
     },
-    worker: {
-      available: [...base.worker.available, extension],
-      defaults: [...base.worker.defaults, extension],
+    agent: {
+      available: [...base.agent.available, extension],
+      defaults: [...base.agent.defaults, extension],
     },
   });
 }
@@ -124,7 +124,7 @@ it("installs native definitions without assigning tools, skills or private bindi
   const config = await loadEnvironment({ configFile, extensions: [extension] });
   expect(config.extensions).toContain(extension.runtime);
   expect(config.assistant.tools).not.toContain("custom_open");
-  expect(config.work.tools).not.toContain("custom_open");
+  expect(config.agent.tools).not.toContain("custom_open");
   expect(
     config.assistant.bindings?.some(
       (binding) =>
@@ -188,7 +188,7 @@ it.each(["custom_save", "missing"])(
     expect(bind).not.toHaveBeenCalled();
   },
 );
-it("derives WORK approval from availability, not defaults or selected tools", async () => {
+it("derives AGENT approval from availability, not defaults or selected tools", async () => {
   const { root, configFile } = await fixture();
   const { extension, bind } = feature();
   await put(
@@ -204,15 +204,15 @@ it("derives WORK approval from availability, not defaults or selected tools", as
     extensions: [extension],
     policy: (base) => ({
       ...base,
-      worker: {
-        ...base.worker,
-        available: [...base.worker.available, { tools: ["custom_open"] }],
+      agent: {
+        ...base.agent,
+        available: [...base.agent.available, { tools: ["custom_open"] }],
       },
     }),
   });
-  expect(config.work.setup.instructions).toBe("");
-  expect(config.work.tools).toContain("custom_open");
-  expect(config.work.tools).not.toContain("custom_save");
+  expect(config.agent.setup.instructions).toBe("");
+  expect(config.agent.tools).toContain("custom_open");
+  expect(config.agent.tools).not.toContain("custom_save");
   expect(bind).not.toHaveBeenCalled();
 });
 it("keeps role tool and skill defaults independent", async () => {
@@ -223,16 +223,16 @@ it("keeps role tool and skill defaults independent", async () => {
     extensions: [extension],
     policy: (base) => ({
       assistant: { ...base.assistant, defaults: [{ tools: [] }] },
-      worker: {
-        available: [...base.worker.available, extension],
+      agent: {
+        available: [...base.agent.available, extension],
         defaults: [{ tools: [], skills: ["custom:guide"] }],
       },
     }),
   });
   expect(config.assistant.tools).toEqual([]);
   expect(config.assistant.bindings).toEqual([]);
-  expect(config.work.setup.tools).toEqual([]);
-  expect(config.work.setup.bindings).toContainEqual(
+  expect(config.agent.setup.tools).toEqual([]);
+  expect(config.agent.setup.bindings).toContainEqual(
     expect.objectContaining({
       owner: "kaeno-skills",
       value: { skills: [expect.objectContaining({ id: "custom:guide" })] },
@@ -251,14 +251,14 @@ it("applies role skill defaults and cannot widen role permissions", async () => 
     extensions: [extension],
     policy: (base) => ({
       ...base,
-      worker: {
-        ...base.worker,
-        available: [...base.worker.available, extension],
-        defaults: [...base.worker.defaults, { skills: ["custom:guide"] }],
+      agent: {
+        ...base.agent,
+        available: [...base.agent.available, extension],
+        defaults: [...base.agent.defaults, { skills: ["custom:guide"] }],
       },
     }),
   });
-  expect(config.work.setup.bindings).toContainEqual(
+  expect(config.agent.setup.bindings).toContainEqual(
     expect.objectContaining({
       owner: "kaeno-skills",
       value: { skills: [expect.objectContaining({ id: "custom:guide" })] },
@@ -270,9 +270,9 @@ it("applies role skill defaults and cannot widen role permissions", async () => 
       extensions: [extension],
       policy: (base) => ({
         ...base,
-        worker: {
-          ...base.worker,
-          available: [...base.worker.available, { tools: ["custom_open"] }],
+        agent: {
+          ...base.agent,
+          available: [...base.agent.available, { tools: ["custom_open"] }],
           defaults: [{ tools: ["custom_save"] }],
         },
       }),
@@ -288,13 +288,13 @@ it("rejects defaults outside availability before any binding producer runs", asy
       extensions: [extension],
       policy: (base) => ({
         ...base,
-        worker: {
-          ...base.worker,
-          defaults: [...base.worker.defaults, extension],
+        agent: {
+          ...base.agent,
+          defaults: [...base.agent.defaults, extension],
         },
       }),
     }),
-  ).rejects.toThrow("Worker defaults");
+  ).rejects.toThrow("Agent defaults");
   expect(bind).not.toHaveBeenCalled();
 });
 it("refuses forbidden wildcard members and ambiguous skill aliases", async () => {
@@ -510,7 +510,7 @@ it("limits assigned skill snapshots rather than the available source catalog", a
   );
 });
 
-it("rejects changed private scope in frozen WORK before provisioning, reconciliation or service start", async () => {
+it("rejects changed private scope in frozen AGENT before provisioning, reconciliation or service start", async () => {
   const { root, configFile } = await fixture();
   const { extension } = feature();
   const config = await loadEnvironment({
@@ -518,19 +518,19 @@ it("rejects changed private scope in frozen WORK before provisioning, reconcilia
     extensions: [extension],
     policy: (base) => ({
       ...base,
-      worker: {
-        available: [...base.worker.available, extension],
-        defaults: [...base.worker.defaults, extension],
+      agent: {
+        available: [...base.agent.available, extension],
+        defaults: [...base.agent.defaults, extension],
       },
     }),
   });
   let ensuring = false;
   let provisions = 0;
   let reconciliations = 0;
-  const environment: WorkEnvironment = {
+  const environment: AgentEnvironment = {
     identity: "test:private-binding-recovery",
     cwd: "/workspace",
-    ensure: async (_work, _runtime, ctx) => {
+    ensure: async (_agent, _runtime, ctx) => {
       provisions++;
       ensuring = true;
       await new Promise<void>((_resolve, reject) => {
@@ -560,7 +560,7 @@ it("rejects changed private scope in frozen WORK before provisioning, reconcilia
     ...config,
     storage: await openNodeSqliteStorage(path),
     models,
-    work: { ...config.work, environment },
+    agent: { ...config.agent, environment },
   });
   try {
     await startTicket(core, {
@@ -593,7 +593,7 @@ it("rejects changed private scope in frozen WORK before provisioning, reconcilia
               }
             : runtime,
         ),
-        work: { ...config.work, environment },
+        agent: { ...config.agent, environment },
       }),
     ).rejects.toThrow("Wrong configured private scope");
     expect(start).not.toHaveBeenCalled();
@@ -654,10 +654,10 @@ it("recovers a pending router run's native skill snapshot without its producer o
   ]);
   const core = await openKaeno({
     database: new DatabaseSync(":memory:"),
-    work: {
+    agent: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: [],
       },
       tools: [],

@@ -28,7 +28,7 @@ function guideBinding(catalog: SkillCatalog): Binding {
   return binding;
 }
 
-it("replays a pending router run with its original assigned skill without a catalog or WORK", async () => {
+it("replays a pending router run with its original assigned skill without a catalog or AGENT", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-skill-bindings-"));
   const path = join(directory, "db.sqlite");
   const faux = fauxProvider();
@@ -52,10 +52,10 @@ it("replays a pending router run with its original assigned skill without a cata
     faux.setResponses([hanging.response]);
     const first = await openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],
@@ -110,10 +110,10 @@ it("replays a pending router run with its original assigned skill without a cata
     ]);
     const core = await openKaeno({
       database: new DatabaseSync(":memory:"),
-      work: {
+      agent: {
         setup: {
           model: { provider: "faux", modelId: "faux-1" },
-          instructions: "WORKER",
+          instructions: "AGENT",
           tools: [],
         },
         tools: [],
@@ -165,10 +165,10 @@ it("keeps explicit tools empty and presents assigned guidance inline without gra
   ]);
   const core = await openKaeno({
     database: new DatabaseSync(":memory:"),
-    work: {
+    agent: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: [],
       },
       tools: [],

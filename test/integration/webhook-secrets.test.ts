@@ -20,10 +20,10 @@ afterEach(async () => {
 it("lets the owner manage webhook secrets through the API without reading them back", async () => {
   const core = await openKaeno({
     database: new DatabaseSync(":memory:"),
-    work: {
+    agent: {
       setup: {
         model: { provider: "faux", modelId: "faux-1" },
-        instructions: "WORKER",
+        instructions: "AGENT",
         tools: [],
       },
       tools: [],

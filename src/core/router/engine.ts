@@ -25,9 +25,9 @@ import {
 import {
   briefRequestId,
   readParent,
-  WorkScope,
-  WORKER_ID,
-} from "../work/index.ts";
+  AgentScope,
+  AGENT_ID,
+} from "../agent/index.ts";
 import {
   admitDelivery,
   readReplies,
@@ -78,7 +78,7 @@ export const TicketRef = defineDoc<{ ticket: string | null }>({
   initial: () => ({ ticket: null }),
 });
 
-export interface TicketWork {
+export interface TicketAgent {
   launch(
     request: {
       owner: ConversationId;
@@ -106,7 +106,7 @@ export interface EngineOptions {
   channel: (name: string) => ChannelInfo | undefined;
   notifier: () => Notifier;
   delivery: DeliveryTask;
-  work: TicketWork;
+  agent: TicketAgent;
   onReport?: (error: unknown) => void;
 }
 type DispatchInput =
@@ -130,7 +130,7 @@ type DispatchState = { phase: "submit" } | { phase: "wait" };
 export type DispatchTask = Task<DispatchInput, DispatchState, null, object>;
 export interface Reported {
   ticket: string;
-  workId: TaskId | null;
+  agentRunId: TaskId | null;
   key: string;
   state: ReportState;
   text: string;
@@ -145,14 +145,14 @@ export class Engine {
   readonly dispatchTask: DispatchTask;
   private readonly options: EngineOptions;
   private readonly delivery: DeliveryTask;
-  private readonly work: TicketWork;
+  private readonly agent: TicketAgent;
   private pumping: Promise<void> = Promise.resolve();
   private pumpQueued = false;
   private timer: NodeJS.Timeout | undefined;
   constructor(options: EngineOptions) {
     this.options = options;
     this.delivery = options.delivery;
-    this.work = options.work;
+    this.agent = options.agent;
     this.dispatchTask = this.defineDispatch();
   }
   now(): number {
@@ -614,7 +614,7 @@ export class Engine {
   async stopTicket(
     tx: Tx,
     ticketId: string,
-    by: "owner" | "worker" | "host",
+    by: "owner" | "agent" | "host",
     reason: string,
   ): Promise<TaskId[]> {
     const ticket = await tx.doc(TicketDoc, ticketId, null);
@@ -622,18 +622,18 @@ export class Engine {
       return [];
     }
     const live = ticket.assignments.flatMap((assignment) =>
-      assignment.endedAt === undefined ? [assignment.workId] : [],
+      assignment.endedAt === undefined ? [assignment.agentRunId] : [],
     );
     await this.end(tx, ticket, by, reason);
-    return live.map((workId) => parseTaskId(workId));
+    return live.map((agentRunId) => parseTaskId(agentRunId));
   }
   async stopAll(
     tx: Tx,
     thread?: string,
-  ): Promise<{ tickets: string[]; works: TaskId[] }> {
+  ): Promise<{ tickets: string[]; agentRuns: TaskId[] }> {
     const router = await tx.doc(RouterDoc);
     const tickets: string[] = [];
-    const works: TaskId[] = [];
+    const agentRuns: TaskId[] = [];
     for (const id of [...router.open]) {
       const ticket = await tx.doc(TicketDoc, id, null);
       if (
@@ -644,15 +644,18 @@ export class Engine {
         continue;
       }
       tickets.push(id);
-      works.push(
+      agentRuns.push(
         ...(await this.stopTicket(tx, id, "owner", "stopped by the owner")),
       );
     }
-    return { tickets, works };
+    return { tickets, agentRuns };
   }
-  async abortWorks(works: readonly TaskId[], context: Context): Promise<void> {
-    for (const work of works) {
-      await this.harness().abortTask(work, context);
+  async abortAgentRuns(
+    agentRuns: readonly TaskId[],
+    context: Context,
+  ): Promise<void> {
+    for (const agent of agentRuns) {
+      await this.harness().abortTask(agent, context);
     }
   }
   async listTickets(
@@ -701,11 +704,11 @@ export class Engine {
       if (ticket) {
         return ticket;
       }
-      const { workId } = await tx.doc(WorkScope, conversation);
-      if (workId === null) {
+      const { agentRunId } = await tx.doc(AgentScope, conversation);
+      if (agentRunId === null) {
         return undefined;
       }
-      const record = await tx.task(workId);
+      const record = await tx.task(agentRunId);
       if (!record) {
         return undefined;
       }
@@ -741,7 +744,8 @@ export class Engine {
       owed.length === 0 &&
       ticket.assignments.some(
         (assignment) =>
-          assignment.workId === reported.workId && assignment.systemWake,
+          assignment.agentRunId === reported.agentRunId &&
+          assignment.systemWake,
       );
     const state =
       reported.state === "quiet" && !quiet ? "ready" : reported.state;
@@ -758,10 +762,10 @@ export class Engine {
         ticket: ticket.id,
         threads: ticketThreads(ticket),
         assignmentNumber: ticket.assignments.find(
-          (assignment) => assignment.workId === reported.workId,
+          (assignment) => assignment.agentRunId === reported.agentRunId,
         )?.number,
         key: reported.key,
-        workId: reported.workId,
+        agentRunId: reported.agentRunId,
         report,
       },
       now,
@@ -774,7 +778,7 @@ export class Engine {
     if (reported.handedOff || FINAL_REPORTS.includes(state)) {
       for (const assignment of ticket.assignments) {
         if (
-          assignment.workId === reported.workId &&
+          assignment.agentRunId === reported.agentRunId &&
           assignment.endedAt === undefined
         ) {
           assignment.endedAt = now;
@@ -785,7 +789,7 @@ export class Engine {
               ticket: ticket.id,
               threads: ticketThreads(ticket),
               assignmentNumber: assignment.number,
-              workId: assignment.workId,
+              agentRunId: assignment.agentRunId,
               endedAt: now,
             },
             now,
@@ -793,7 +797,7 @@ export class Engine {
         }
       }
       if (state === "dropped") {
-        await this.end(tx, ticket, "worker", reported.text);
+        await this.end(tx, ticket, "agent", reported.text);
       } else {
         await this.idleOrWake(tx, ticket);
       }
@@ -837,11 +841,11 @@ export class Engine {
   async assignmentEnded(
     tx: Tx,
     ticketId: string,
-    workId: TaskId,
+    agentRunId: TaskId,
   ): Promise<void> {
     const ticket = await tx.doc(TicketDoc, ticketId, null);
     const assignment = ticket.assignments.find(
-      (value) => value.workId === workId,
+      (value) => value.agentRunId === agentRunId,
     );
     if (!assignment || assignment.endedAt !== undefined) {
       return;
@@ -854,7 +858,7 @@ export class Engine {
         ticket: ticket.id,
         threads: ticketThreads(ticket),
         assignmentNumber: assignment.number,
-        workId,
+        agentRunId,
         endedAt: assignment.endedAt,
       },
       assignment.endedAt,
@@ -862,8 +866,8 @@ export class Engine {
     if (ticket.status !== "ended") {
       await this.report(tx, {
         ticket: ticketId,
-        workId,
-        key: `${workId}:aborted`,
+        agentRunId,
+        key: `${agentRunId}:aborted`,
         state: "failed",
         text: "The run was cancelled before it reported.",
       });
@@ -918,9 +922,9 @@ export class Engine {
   }
   async closeThread(tx: Tx, key: string): Promise<TaskId[]> {
     const thread = await tx.doc(ThreadDoc, key, key);
-    const works: TaskId[] = [];
+    const agentRuns: TaskId[] = [];
     for (const ticketId of [...thread.subscribers]) {
-      works.push(
+      agentRuns.push(
         ...(await this.stopTicket(
           tx,
           ticketId,
@@ -929,7 +933,7 @@ export class Engine {
         )),
       );
     }
-    return works;
+    return agentRuns;
   }
   async follow(tx: Tx, ticketId: string, thread: string): Promise<void> {
     const ticket = await tx.doc(TicketDoc, ticketId, null);
@@ -979,7 +983,7 @@ export class Engine {
     await this.pumping;
   }
   private async pumpOnce(context: Context): Promise<void> {
-    const work = this.work;
+    const agent = this.agent;
     const router = await this.harness().snapshot(RouterDoc, context);
     if (!router || router.conversation === null) {
       return;
@@ -1000,9 +1004,9 @@ export class Engine {
       const system =
         ticket.pending.length > 0 &&
         ticket.pending.every((input) => input.fromSystem);
-      let workId: TaskId;
+      let agentRunId: TaskId;
       try {
-        workId = await work.launch(
+        agentRunId = await agent.launch(
           {
             owner,
             key: `${id}:${number}`,
@@ -1015,7 +1019,7 @@ export class Engine {
           context,
         );
       } catch (error) {
-        if (work.isNoSlot(error)) {
+        if (agent.isNoSlot(error)) {
           if (ticket.assignments.length > 0) {
             continue;
           }
@@ -1030,7 +1034,7 @@ export class Engine {
           current.pending = [];
           await this.report(tx, {
             ticket: id,
-            workId: null,
+            agentRunId: null,
             key: `${id}:${number}:launch`,
             state: "failed",
             text: `Could not start: ${error instanceof Error ? error.message : String(error)}`,
@@ -1050,12 +1054,12 @@ export class Engine {
           kind: "assignment",
           ticket: id,
           number,
-          workId,
+          agentRunId,
           startedAt: this.now(),
         });
         current.assignments.push({
           number,
-          workId,
+          agentRunId,
           startedAt: this.now(),
           ...(system ? { systemWake: true } : {}),
         });
@@ -1156,7 +1160,7 @@ export class Engine {
     const ticket = await tx.doc(TicketDoc, id, {
       id,
       title: request.title,
-      agent: WORKER_ID,
+      agent: AGENT_ID,
       createdAt: now,
       updatedAt: now,
       origin: request.trigger.id,
@@ -1262,7 +1266,7 @@ export class Engine {
     if (!input.fromSystem) {
       ticket.systemWakes = 0;
       const scope = await tx.doc(
-        WorkScope,
+        AgentScope,
         parseConversationId(ticket.conversation),
       );
       if (scope.question) {
@@ -1294,7 +1298,7 @@ export class Engine {
         ticketConversation: ticket.conversation,
         requestId: steerRequest(ticket, input),
         content: blocks,
-        afterBriefOf: live?.workId ?? null,
+        afterBriefOf: live?.agentRunId ?? null,
       });
       return;
     }
@@ -1353,7 +1357,7 @@ export class Engine {
       ticket.systemWakes += 1;
       await this.report(tx, {
         ticket: ticket.id,
-        workId: null,
+        agentRunId: null,
         key: `${ticket.id}:wake-limit:${ticket.nextAssignment}`,
         state: "blocked",
         text: `System events woke this ticket ${LIMITS.systemWakes} times with no word from the owner. Later events are kept for its next run, which starts when the owner replies.`,
@@ -1383,7 +1387,7 @@ export class Engine {
   private async end(
     tx: Tx,
     ticket: Ticket,
-    by: "owner" | "worker" | "host",
+    by: "owner" | "agent" | "host",
     reason: string,
   ): Promise<void> {
     await appendHistory(tx, {

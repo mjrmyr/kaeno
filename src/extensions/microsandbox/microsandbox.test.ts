@@ -5,7 +5,7 @@ import type { SandboxIdentity, SandboxOptions } from "../execution/index.ts";
 import { sandboxProviderContract } from "../../../test/mocks/sandbox-provider-contract.ts";
 
 const sandbox: SandboxIdentity = {
-  id: "work-42",
+  id: "agent-42",
   token: "a".repeat(48),
   image: "kaeno-execution:test",
 };
@@ -14,10 +14,10 @@ const options: SandboxOptions = {
   limits: { cpus: 1, memoryBytes: 512 * 1024 * 1024 },
 };
 const labels = {
-  "kaeno.io/managed-work": "true",
+  "kaeno.io/managed-agent": "true",
   "kaeno.io/namespace": "default",
-  "kaeno.io/work-id": `default-${sandbox.id}`,
-  "kaeno.io/work-image": sandbox.image,
+  "kaeno.io/agent-id": `default-${sandbox.id}`,
+  "kaeno.io/agent-image": sandbox.image,
   "kaeno.io/token-sha256":
     "97daac0ee9998dfcad6c9c0970da5ca411c86233a944c25b47566f6a7bc1ddd5",
 };
@@ -134,7 +134,7 @@ it("creates a managed VM idempotently and connects to its published port", async
 
 it("boots a stopped VM and relaunches envd, which does not survive a stop", async () => {
   const engine = engineStub();
-  engine.vms.set("kaeno-work-default-work-42", {
+  engine.vms.set("kaeno-agent-default-agent-42", {
     running: false,
     envd: false,
     labels,
@@ -154,7 +154,7 @@ it("boots a stopped VM and relaunches envd, which does not survive a stop", asyn
 
 it("relaunches envd in a running VM whose envd died", async () => {
   const engine = engineStub();
-  engine.vms.set("kaeno-work-default-work-42", {
+  engine.vms.set("kaeno-agent-default-agent-42", {
     running: true,
     envd: false,
     labels,
@@ -174,13 +174,13 @@ it("relaunches envd in a running VM whose envd died", async () => {
 
 it.each([
   { "kaeno.io/token-sha256": "wrong" },
-  { "kaeno.io/work-image": "other:image" },
+  { "kaeno.io/agent-image": "other:image" },
   { "kaeno.io/namespace": "other" },
 ])(
   "refuses to adopt a VM whose persisted identity does not match (%j)",
   async (mismatch) => {
     const engine = engineStub();
-    engine.vms.set("kaeno-work-default-work-42", {
+    engine.vms.set("kaeno-agent-default-agent-42", {
       running: true,
       envd: true,
       labels: { ...labels, ...mismatch },
@@ -199,32 +199,32 @@ it.each([
 
 it("removes stale managed VMs but preserves active work and other namespaces", async () => {
   const engine = engineStub();
-  engine.vms.set("kaeno-work-default-work-42", {
+  engine.vms.set("kaeno-agent-default-agent-42", {
     running: true,
     envd: true,
     labels,
   });
-  engine.vms.set("kaeno-work-default-work-43", {
+  engine.vms.set("kaeno-agent-default-agent-43", {
     running: true,
     envd: true,
-    labels: { ...labels, "kaeno.io/work-id": "default-work-43" },
+    labels: { ...labels, "kaeno.io/agent-id": "default-agent-43" },
   });
-  engine.vms.set("kaeno-work-other-work-43", {
+  engine.vms.set("kaeno-agent-other-agent-43", {
     running: true,
     envd: true,
     labels: {
       ...labels,
       "kaeno.io/namespace": "other",
-      "kaeno.io/work-id": "other-work-43",
+      "kaeno.io/agent-id": "other-agent-43",
     },
   });
-  engine.vms.set("kaeno-work-default-nested-work-43", {
+  engine.vms.set("kaeno-agent-default-nested-agent-43", {
     running: true,
     envd: true,
     labels: {
       ...labels,
       "kaeno.io/namespace": "default-nested",
-      "kaeno.io/work-id": "default-nested-work-43",
+      "kaeno.io/agent-id": "default-nested-agent-43",
     },
   });
   const provider = new MicrosandboxSandboxProvider({
@@ -235,7 +235,7 @@ it("removes stale managed VMs but preserves active work and other namespaces", a
   await provider.reconcile([sandbox]);
 
   expect(engine.remove).toHaveBeenCalledTimes(1);
-  expect(engine.remove).toHaveBeenCalledWith("kaeno-work-default-work-43");
+  expect(engine.remove).toHaveBeenCalledWith("kaeno-agent-default-agent-43");
 });
 
 it("adopts the winner of a deterministic-name create race", async () => {
