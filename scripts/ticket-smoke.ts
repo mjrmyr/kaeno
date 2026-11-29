@@ -228,10 +228,6 @@ async function runPhase(name: string, directory: string): Promise<void> {
         delivery: {
           channel: "smoke",
           send: async () => {},
-          openThread: async (_route, title) => ({
-            key: `smoke:${title}`,
-            route: { channel: "smoke", address: title },
-          }),
         },
       },
     ],
@@ -287,6 +283,10 @@ async function runPhase(name: string, directory: string): Promise<void> {
       async () => (await ticket("k1"))?.status === "idle",
       "k1 to hand off",
     );
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, "k1", "smoke:main"),
+      context,
+    );
     saved.a = (await created())[0]?.name;
     await until(
       async () => (await running(saved.a)) === false,
@@ -335,7 +335,7 @@ async function runPhase(name: string, directory: string): Promise<void> {
       (await reported("k1")) === "waiting",
     );
 
-    const thread = (await ticket("k1"))?.ownThread ?? "";
+    const thread = "smoke:main";
     const passed = await say("ANSWER-A", thread);
     await check(
       "answer after restart went straight to the ticket",
@@ -407,7 +407,7 @@ async function runPhase(name: string, directory: string): Promise<void> {
     );
     await check("interrupted run's sandbox stopped", true);
 
-    await say("CHECK-A", current?.ownThread ?? "");
+    await say("CHECK-A", "smoke:main");
     await until(
       () => saved.shell["CHECK-A"] !== undefined,
       "the check run's command",

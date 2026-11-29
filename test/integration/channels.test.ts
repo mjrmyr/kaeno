@@ -145,7 +145,6 @@ it("recovers Telegram state after removing its empty durable extension registrat
       await original.harness.commit(async (tx) => {
         const state = await tx.doc(TelegramState);
         state.offset = 42;
-        state.threadOfSent["111:7"] = "telegram:111";
         state.pending = { chatId: 111, text: "Acknowledged" };
       }, context);
     } finally {
@@ -170,7 +169,6 @@ it("recovers Telegram state after removing its empty durable extension registrat
         await recovered.harness.snapshot(TelegramState, context),
       ).toMatchObject({
         offset: 42,
-        threadOfSent: { "111:7": "telegram:111" },
         pending: { chatId: 111, text: "Acknowledged" },
       });
     } finally {

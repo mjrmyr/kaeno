@@ -71,9 +71,6 @@ function inbox() {
     sendTypingIndicator: vi
       .fn<TelegramTransport["sendTypingIndicator"]>()
       .mockResolvedValue(undefined),
-    createTopic: vi
-      .fn<TelegramTransport["createTopic"]>()
-      .mockRejectedValue(new TelegramApiError("createForumTopic", 400)),
     download: vi
       .fn<TelegramTransport["download"]>()
       .mockResolvedValue(new Uint8Array([1, 2, 3])),
@@ -174,7 +171,6 @@ async function open(options: {
   agent?: FauxResponseFactory;
   storage?: Storage;
   allowedChatIds?: number[];
-  topics?: boolean;
 }) {
   const faux = fauxProvider();
   const models = createModels();
@@ -202,7 +198,6 @@ async function open(options: {
     channels: [
       telegramChannel({
         allowedChatIds: options.allowedChatIds ?? [111, 222],
-        ...(options.topics === undefined ? {} : { topics: options.topics }),
         client: options.inbox.client,
         onError: errors,
       }),
@@ -298,33 +293,28 @@ it("ignores a duplicate update, in one batch or redelivered later", async () => 
   }
 });
 
-it("opens a topic for an accepted ticket and passes later messages there straight to its agent", async () => {
+it("acknowledges a ticket in the existing topic without subscribing to it", async () => {
   const input = inbox();
-  input.client.createTopic.mockResolvedValue(77);
-  const { core, routerRequests, agentRequests } = await open({
-    inbox: input,
-    topics: true,
-  });
+  const { core, routerRequests, agentRequests } = await open({ inbox: input });
   try {
-    input.push(message(1, 111, "task: Research"));
-    await sent(input, 111, "On it: Research.", { threadId: 77 });
-    expect(input.client.createTopic).toHaveBeenCalledExactlyOnceWith(
-      111,
-      "Research",
-    );
-    await sent(input, 111, "Done: RESULT 42", { threadId: 77 });
+    input.push(inTopic(1, 77, "task: Research"));
+    await sent(input, 111, "On it: Research.", { threadId: 77, replyTo: 1 });
+    await sent(input, 111, "Done: RESULT 42", { threadId: 77, replyTo: 1 });
     expect(JSON.stringify(agentRequests[0].messages)).toContain(
       "task: Research",
     );
     expect(await core.router.ticket("k1", context)).toMatchObject({
-      ownThread: "telegram:111/topic:77",
       followed: [],
       owed: [],
       systemWakes: 0,
-      replyThread: "telegram:111",
+      replyThread: "telegram:111/topic:77",
     });
     await ticketWhen(core, "k1", (ticket) => ticket.status === "idle");
 
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, "k1", "telegram:111/topic:77"),
+      context,
+    );
     const routerTurns = routerRequests.length;
     input.push(inTopic(2, 77, "follow-up question"));
     await sent(input, 111, "Done: SECOND", { threadId: 77, replyTo: 2 });
@@ -347,22 +337,18 @@ it("opens a topic for an accepted ticket and passes later messages there straigh
   }
 });
 
-it("falls back to a reply chain when no topic can be created; a reply to the ack reaches the same ticket", async () => {
+it("keeps replies to a Telegram message in the main chat thread", async () => {
   const input = inbox();
-  const { core, errors, agentRequests } = await open({
-    inbox: input,
-    topics: true,
-  });
+  const { core, agentRequests } = await open({ inbox: input });
   try {
     input.push(message(1, 111, "task: Research"));
     await sent(input, 111, "On it: Research.", { replyTo: 1 });
-    expect(input.client.createTopic).toHaveBeenCalledOnce();
-    expect(errors).toHaveBeenCalledWith(expect.any(TelegramApiError));
     await sent(input, 111, "Done: RESULT 42", { replyTo: 1 });
-    expect((await core.router.ticket("k1", context)).ownThread).toBe(
-      "telegram:111/reply:1",
-    );
     await ticketWhen(core, "k1", (ticket) => ticket.status === "idle");
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, "k1", "telegram:111"),
+      context,
+    );
 
     input.push(
       message(2, 111, "follow-up on the ack", {
@@ -371,7 +357,7 @@ it("falls back to a reply chain when no topic can be created; a reply to the ack
     );
     await sent(input, 111, "Done: SECOND", { replyTo: 2 });
     expect(await core.router.trigger("t2", context)).toMatchObject({
-      threads: ["telegram:111/reply:1"],
+      threads: ["telegram:111"],
       quote: "On it: Research.",
       disposition: { kind: "passed", tickets: ["k1"] },
     });
@@ -395,14 +381,13 @@ it("falls back to a reply chain when no topic can be created; a reply to the ack
 
 it("answers commands deterministically: /stop in a topic stops only its ticket, /new keeps tickets running", async () => {
   const input = inbox();
-  input.client.createTopic.mockResolvedValueOnce(77).mockResolvedValueOnce(78);
-  const { core } = await open({ inbox: input, topics: true });
+  const { core } = await open({ inbox: input });
   const compact = vi.spyOn(core.router, "compact");
   try {
-    input.push(message(1, 111, "task: First wait"));
-    await sent(input, 111, "On it: First.", { threadId: 77 });
-    input.push(message(2, 111, "task: Second wait"));
-    await sent(input, 111, "On it: Second.", { threadId: 78 });
+    input.push(inTopic(1, 77, "task: First wait"));
+    await sent(input, 111, "On it: First.", { threadId: 77, replyTo: 1 });
+    input.push(inTopic(2, 78, "task: Second wait"));
+    await sent(input, 111, "On it: Second.", { threadId: 78, replyTo: 2 });
     for (const ticket of ["k1", "k2"]) {
       await ticketWhen(
         core,

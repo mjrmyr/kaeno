@@ -146,6 +146,10 @@ async function fixture(options: {
       content: "Work",
       key: "progress",
     });
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, ticket, "test:ticket:progress"),
+      context,
+    );
     agentRunId = await assignment(core, ticket);
   }
   async function record() {

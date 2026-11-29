@@ -95,10 +95,6 @@ export interface TicketAgent {
 }
 export interface ChannelInfo {
   maxWords?: number;
-  openThread?(
-    route: ChannelRoute,
-    title: string,
-  ): Promise<{ key: string; route: ChannelRoute } | undefined>;
 }
 export interface EngineOptions {
   harness: () => Harness;
@@ -357,7 +353,6 @@ export class Engine {
     const ticket = await this.createTicket(tx, {
       trigger,
       title: request.title,
-      own: { key: request.thread },
       replyThread: request.replyThread,
       note: undefined,
     });
@@ -433,24 +428,6 @@ export class Engine {
     }
     return ticket;
   }
-  async openOwnThread(
-    triggerId: string,
-    title: string,
-    context: Context,
-  ): Promise<{ key: string; route: ChannelRoute } | undefined> {
-    const trigger = await this.trigger(triggerId, context);
-    if (!trigger.route) {
-      return undefined;
-    }
-    try {
-      return await this.options
-        .channel(trigger.route.channel)
-        ?.openThread?.(trigger.route, title);
-    } catch (error) {
-      this.options.onReport?.(error);
-      return undefined;
-    }
-  }
   async accept(
     tx: Tx,
     request: {
@@ -458,7 +435,6 @@ export class Engine {
       title: string;
       ack: string;
       note?: string;
-      own?: { key: string; route: ChannelRoute };
     },
   ): Promise<string> {
     const trigger = await tx.doc(TriggerDoc, request.trigger, null);
@@ -469,7 +445,6 @@ export class Engine {
     const ticket = await this.createTicket(tx, {
       trigger,
       title: request.title,
-      own: request.own,
       replyThread: trigger.threads[0],
       note: request.note,
     });
@@ -480,8 +455,8 @@ export class Engine {
       answered: this.now(),
     };
     await this.send(tx, {
-      thread: request.own?.key ?? trigger.threads[0],
-      route: request.own?.route ?? trigger.route ?? null,
+      thread: trigger.threads[0],
+      route: trigger.route ?? null,
       requestId: direct ?? `ack:${ticket.id}`,
       text: request.ack,
       ticket: ticket.id,
@@ -541,18 +516,14 @@ export class Engine {
     } else if (/^k[0-9]+$/.test(request.to)) {
       const ticket = await tx.doc(TicketDoc, request.to, null);
       ticketId = ticket.id;
-      const own =
-        ticket.ownThread === null
-          ? undefined
-          : await tx.doc(ThreadDoc, ticket.ownThread, ticket.ownThread);
       const human = ticket.lastHumanTrigger
         ? await tx.doc(TriggerDoc, ticket.lastHumanTrigger, null)
         : undefined;
-      if (human?.route && (human.id !== ticket.origin || !own?.route)) {
+      if (human?.route) {
         thread = human.threads[0];
         route = human.route;
       } else {
-        thread = own?.route ? own.key : ticket.replyThread;
+        thread = ticket.replyThread;
         route = (await tx.doc(ThreadDoc, thread, thread)).route;
       }
     } else {
@@ -903,9 +874,6 @@ export class Engine {
   }
   async unsubscribe(tx: Tx, ticketId: string, thread: string): Promise<void> {
     const ticket = await tx.doc(TicketDoc, ticketId, null);
-    if (ticket.ownThread === thread) {
-      ticket.ownThread = null;
-    }
     ticket.followed = ticket.followed.filter((key) => key !== thread);
     const record = await tx.doc(ThreadDoc, thread, thread);
     record.subscribers = record.subscribers.filter((id) => id !== ticketId);
@@ -1145,7 +1113,6 @@ export class Engine {
     request: {
       trigger: Trigger;
       title: string;
-      own: { key: string; route?: ChannelRoute } | undefined;
       replyThread: string;
       note: string | undefined;
     },
@@ -1165,7 +1132,6 @@ export class Engine {
       updatedAt: now,
       origin: request.trigger.id,
       conversation: conversation.id,
-      ownThread: request.own?.key ?? null,
       followed: [],
       replyThread: request.replyThread,
       ...(fromOwner(request.trigger)
@@ -1185,17 +1151,6 @@ export class Engine {
       systemWakes: 0,
       reports: [],
     } satisfies Ticket);
-    if (request.own) {
-      const thread = await tx.doc(ThreadDoc, request.own.key, request.own.key);
-      thread.createdAt ||= now;
-      thread.lastAt = now;
-      if (request.own.route) {
-        thread.route = copyRoute(request.own.route);
-      }
-      if (!thread.subscribers.includes(id)) {
-        thread.subscribers.push(id);
-      }
-    }
     await appendHistory(
       tx,
       {

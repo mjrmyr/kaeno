@@ -23,7 +23,6 @@ import {
 export const telegramConfigurationSchema = z
   .object({
     allowedChatIds: z.array(z.number().int().positive().safe()).min(1),
-    topics: z.boolean().optional(),
   })
   .strict();
 
@@ -33,22 +32,16 @@ interface Pending {
   threadId?: number;
   replyTo?: number;
 }
-function sentMessageKey(chatId: number, messageId: number): string {
-  return `${chatId}:${messageId}`;
-}
 interface TelegramStateShape {
   offset: number;
   pending?: Pending;
-  threadOfSent: Record<string, string>;
 }
 export const TelegramState = defineDoc<Stored<TelegramStateShape>>({
   kind: "kaeno.telegram",
-  version: 2,
+  version: 3,
   scope: "session",
-  initial: () => ({ offset: 0, threadOfSent: {} }),
+  initial: () => ({ offset: 0 }),
 });
-const MAX_REMEMBERED_SENT = 2000;
-const TOPIC_RETRY_MS = 10 * 60_000;
 const maxImageBytes = 5 * 1024 * 1024;
 const imageTypes = new Set([
   "image/jpeg",
@@ -57,11 +50,10 @@ const imageTypes = new Set([
   "image/webp",
 ]);
 const help =
-  "Kaeno here. Send me anything as text or a photo; each task gets its own thread, and replies there go straight to its agent. /jobs lists tickets; /show <ticket> shows its latest report; /cancel <ticket> stops one; /stop stops this thread's ticket (or all tickets in the main chat); /new gives Kaeno a fresh context and leaves tickets running.";
+  "Kaeno here. Send me a message or a photo. /jobs lists tickets; /show <ticket> shows its latest report; /cancel <ticket> stops one; /stop stops tickets about this thread (or all tickets in the main chat); /new gives Kaeno a fresh context and leaves tickets running.";
 
 export interface TelegramChannelOptions {
   allowedChatIds: readonly number[];
-  topics?: boolean;
   client: TelegramTransport;
   onError?(error: unknown): void;
 }
@@ -72,14 +64,10 @@ function mainThread(chatId: number): string {
 function topicThread(chatId: number, topic: number): string {
   return `telegram:${chatId}/topic:${topic}`;
 }
-function chainThread(chatId: number, anchor: number): string {
-  return `telegram:${chatId}/reply:${anchor}`;
-}
 
 export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
   const allowed = new Set(options.allowedChatIds);
   let attached: Kaeno | undefined;
-  let topicsRetryAt = 0;
   function core(): Kaeno {
     if (!attached) {
       throw new Error("Telegram is used before Kaeno started");
@@ -106,23 +94,6 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
   function replyTo(route: ChannelRoute): number | undefined {
     const id = route.replyTo === undefined ? NaN : Number(route.replyTo);
     return Number.isSafeInteger(id) && id > 0 ? id : undefined;
-  }
-  function remember(
-    state: Pick<TelegramStateShape, "threadOfSent">,
-    chatId: number,
-    messageIds: readonly number[],
-    thread: string,
-  ): void {
-    for (const id of messageIds) {
-      state.threadOfSent[sentMessageKey(chatId, id)] = thread;
-    }
-    const keys = Object.keys(state.threadOfSent);
-    for (const key of keys.slice(
-      0,
-      Math.max(0, keys.length - MAX_REMEMBERED_SENT),
-    )) {
-      delete state.threadOfSent[key];
-    }
   }
   async function advance(
     update: TelegramUpdate,
@@ -155,19 +126,8 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
       { type: "image", data: data.toString("base64"), mimeType },
     ];
   }
-  function threadOf(
-    message: Message,
-    threadOfSent: TelegramStateShape["threadOfSent"],
-  ): string {
+  function threadOf(message: Message): string {
     const chatId = message.chat.id;
-    const replied = message.reply_to_message
-      ? threadOfSent[
-          sentMessageKey(chatId, message.reply_to_message.message_id)
-        ]
-      : undefined;
-    if (replied) {
-      return replied;
-    }
     if (message.is_topic_message && message.message_thread_id !== undefined) {
       return topicThread(chatId, message.message_thread_id);
     }
@@ -275,7 +235,7 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
         if (state.offset > update.update_id) {
           return undefined;
         }
-        const thread = threadOf(message, state.threadOfSent);
+        const thread = threadOf(message);
         let result: Awaited<ReturnType<typeof command>> | undefined;
         if (text.startsWith("/")) {
           result = await command(tx, text, thread, chatId);
@@ -387,55 +347,17 @@ export function telegramChannel(options: TelegramChannelOptions): KaenoChannel {
     delivery: {
       channel: "telegram",
       maxWords: 100,
-      send: async (route, text, thread) => {
+      send: async (route, text) => {
         const { chatId, threadId } = address(route.address);
         const anchor = replyTo(route);
-        const ids = await options.client.sendMessage(chatId, text, {
+        await options.client.sendMessage(chatId, text, {
           ...(threadId === undefined ? {} : { threadId }),
           ...(anchor === undefined ? {} : { replyTo: anchor }),
         });
-        await core().harness.commit(async (tx) => {
-          remember(await tx.doc(TelegramState), chatId, ids, thread);
-        }, context);
       },
       typing: async (route) => {
         const { chatId, threadId } = address(route.address);
         await options.client.sendTypingIndicator(chatId, threadId);
-      },
-      async openThread(route, title) {
-        const { chatId, threadId } = address(route.address);
-        if (
-          options.topics &&
-          threadId === undefined &&
-          Date.now() >= topicsRetryAt
-        ) {
-          try {
-            const topic = await options.client.createTopic(chatId, title);
-            return {
-              key: topicThread(chatId, topic),
-              route: { channel: "telegram", address: `${chatId}:${topic}` },
-            };
-          } catch (error) {
-            topicsRetryAt = Date.now() + TOPIC_RETRY_MS;
-            options.onError?.(error);
-          }
-        }
-        const anchor = replyTo(route);
-        if (anchor === undefined) {
-          return undefined;
-        }
-        const key = chainThread(chatId, anchor);
-        await core().harness.commit(async (tx) => {
-          remember(await tx.doc(TelegramState), chatId, [anchor], key);
-        }, context);
-        return {
-          key,
-          route: {
-            channel: "telegram",
-            address: route.address,
-            replyTo: String(anchor),
-          },
-        };
       },
     },
     async start(kaeno, signal) {

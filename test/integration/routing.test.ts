@@ -103,14 +103,6 @@ async function fixture(options: {
           send: async (route, text, thread) => {
             sent.push({ route, text, thread });
           },
-          openThread: async (route, title) => ({
-            key: `test:${title}`,
-            route: {
-              channel: "test",
-              address: title,
-              ...(route.replyTo ? { replyTo: route.replyTo } : {}),
-            },
-          }),
         },
       },
     ],
@@ -184,8 +176,8 @@ it("accepts a ticket, relays its result, and passes a follow-up in its thread st
       "the result",
     );
     expect(sent.map((message) => [message.thread, message.text])).toEqual([
-      ["test:Research", "On it."],
-      ["test:Research", "Result: 42."],
+      ["test:main", "On it."],
+      ["test:main", "Result: 42."],
     ]);
     expect(JSON.stringify(agentRequests[0].messages)).toContain(
       "research the answer",
@@ -193,10 +185,13 @@ it("accepts a ticket, relays its result, and passes a follow-up in its thread st
     const ticket = await core.router.ticket("k1", context);
     expect(ticket.status).toBe("idle");
 
-    const routerTurns = routerRequests.length;
-    expect((await say("follow-up question", "test:Research")).path).toBe(
-      "tickets",
+    expect(ticket.followed).toEqual([]);
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, "k1", "test:main"),
+      context,
     );
+    const routerTurns = routerRequests.length;
+    expect((await say("follow-up question")).path).toBe("tickets");
     await until(
       () => sent.some((message) => message.text === "Second result."),
       "the second result",
@@ -393,6 +388,10 @@ it("never starts work from a report, and drops reports of a stopped ticket", asy
       (await core.router.listTickets(context, true)).map((ticket) => ticket.id),
     ).toEqual(["k1"]);
 
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, "k1", "test:A"),
+      context,
+    );
     await say("second", "test:A");
     await until(
       async () =>
@@ -407,6 +406,9 @@ it("never starts work from a report, and drops reports of a stopped ticket", asy
     release();
     const stopped = await core.router.ticket("k1", context);
     expect(stopped.status).toBe("ended");
+    expect(await core.router.thread("test:A", context)).toMatchObject({
+      subscribers: [],
+    });
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(
       (await core.router.ticket("k1", context)).reports.some(

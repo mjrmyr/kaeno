@@ -137,10 +137,6 @@ async function fixture(options: { suspend?: boolean } = {}) {
           send: async (_route, text) => {
             sent.push(text);
           },
-          openThread: async (_route, title) => ({
-            key: `test:${title}`,
-            route: { channel: "test", address: title },
-          }),
         },
       },
     ],
@@ -241,8 +237,16 @@ async function withFixture(
     await fx.core.close();
   }
 }
+async function startFollowingTicket(fx: Fixture, text: string) {
+  await fx.receive(text, "owner", ["test:main"]);
+  await until(async () => (await fx.ticket()) !== undefined, "the ticket");
+  await fx.core.harness.commit(
+    (tx) => fx.core.router.follow(tx, "k1", THREAD),
+    context,
+  );
+}
 async function finishedTicket(fx: Fixture) {
-  await fx.receive("start the work", "owner", ["test:main"]);
+  await startFollowingTicket(fx, "start the work");
   await fx.idleAfter(1);
   await until(() => fx.sent.includes("RELAYED"), "the first relay");
 }
@@ -346,7 +350,7 @@ it("treats a quiet report as ready when the owner steered into a live system-wok
 
 it("keeps a waiting ticket's question open through system events; only the owner answers it", async () => {
   await withFixture({ suspend: true }, async (fx) => {
-    await fx.receive("ASK-OWNER now", "owner", ["test:main"]);
+    await startFollowingTicket(fx, "ASK-OWNER now");
     await fx.idleAfter(1);
     expect(await fx.lastReport()).toBe("waiting");
     expect((await fx.question())?.answered).toBe(false);
@@ -366,7 +370,7 @@ it("keeps a waiting ticket's question open through system events; only the owner
 
 it("steers a system event into a live run without answering its question", async () => {
   await withFixture({}, async (fx) => {
-    await fx.receive("ASK-OWNER now", "owner", ["test:main"]);
+    await startFollowingTicket(fx, "ASK-OWNER now");
     await until(
       async () => (await fx.lastReport()) === "waiting",
       "the question",
@@ -384,7 +388,7 @@ it("steers a system event into a live run without answering its question", async
 
 it("does not wake a failed ticket; the event waits for the owner's next message", async () => {
   await withFixture({}, async (fx) => {
-    await fx.receive("BREAK-RUN now", "owner", ["test:main"]);
+    await startFollowingTicket(fx, "BREAK-RUN now");
     await until(
       async () => (await fx.lastReport()) === "failed",
       "the failure",

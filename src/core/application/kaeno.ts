@@ -44,7 +44,6 @@ import {
 } from "../memory/index.ts";
 import { defineDelivery, type ChannelRoute } from "../outbox/index.ts";
 import {
-  CHANNEL_NORMS,
   Engine,
   ROUTER_EXTENSION,
   ROUTER_TOOLS,
@@ -94,10 +93,6 @@ export interface ChannelDelivery {
   ): Promise<void>;
   typing?(route: ChannelRoute): Promise<void>;
   maxWords?: number;
-  openThread?(
-    route: ChannelRoute,
-    title: string,
-  ): Promise<{ key: string; route: ChannelRoute } | undefined>;
 }
 
 export interface KaenoChannel {
@@ -410,7 +405,6 @@ export async function openKaeno(options: OpenKaenoOptions): Promise<Kaeno> {
       extraExtensions: [policy],
       instructions: routerInstructions({
         assistant: options.assistant.instructions,
-        channels: CHANNEL_NORMS,
       }),
       cwd: null,
     });
