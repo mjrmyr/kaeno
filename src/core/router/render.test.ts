@@ -28,7 +28,6 @@ const ticket = {
   updatedAt: 0,
   origin: "t1",
   conversation: 9,
-  ownThread: "telegram:1/topic:5",
   followed: [],
   owed: [],
   systemWakes: 0,
@@ -80,7 +79,7 @@ it("keeps images of a trigger as image blocks", () => {
 
 it("renders a report with its ticket's thread, and recalls a thread newest first", () => {
   expect(renderReport(ticket, ticket.reports[0])).toBe(
-    '<report ticket="k2" title="Flights" state="waiting" thread="telegram:1/topic:5" at="1970-01-01T00:00:00.000Z">\nWhich date?\n</report>',
+    '<report ticket="k2" title="Flights" state="waiting" thread="telegram:1" at="1970-01-01T00:00:00.000Z">\nWhich date?\n</report>',
   );
   const recalled = recallThread(
     {

@@ -84,8 +84,10 @@ async function ticket(core: Kaeno, agent: string, brief: string, key: string) {
     content: brief,
     key,
   });
+  const thread = `test:ticket:${key}`;
+  await core.harness.commit((tx) => core.router.follow(tx, id, thread), ctx);
   await assignment(core, id);
-  return `test:ticket:${key}`;
+  return thread;
 }
 function call(name: string, args: Record<string, string | number>) {
   return fauxAssistantMessage([fauxToolCall(name, args)], {

@@ -197,7 +197,6 @@ export function routerTools(engine: Engine): ToolRegistration[] {
       throw new Error("accept needs title and ack");
     }
     const { title, ack } = item;
-    const own = await engine.openOwnThread(item.trigger, title, context);
     const id = await api.commit(
       (tx) =>
         engine.accept(tx, {
@@ -205,11 +204,10 @@ export function routerTools(engine: Engine): ToolRegistration[] {
           title,
           ack,
           ...(item.note ? { note: item.note } : {}),
-          ...(own ? { own } : {}),
         }),
       context,
     );
-    return `accepted as ${id}${own ? ` in thread ${own.key}` : ""}; the acknowledgement is sent`;
+    return `accepted as ${id}; the acknowledgement is sent`;
   }
   const reply = defineTool({
     name: REPLY,

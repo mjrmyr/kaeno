@@ -111,7 +111,7 @@ export function renderTrigger(
 
 export function renderReport(ticket: Ticket, report: TicketReport): string {
   return [
-    `<report${attribute("ticket", ticket.id)}${attribute("title", ticket.title)}${attribute("state", report.state)}${attribute("answerTo", report.answerTo)}${attribute("thread", ticket.ownThread ?? ticket.replyThread)}${attribute("at", new Date(report.at).toISOString())}>`,
+    `<report${attribute("ticket", ticket.id)}${attribute("title", ticket.title)}${attribute("state", report.state)}${attribute("answerTo", report.answerTo)}${attribute("thread", ticket.replyThread)}${attribute("at", new Date(report.at).toISOString())}>`,
     truncateWithRecall(report.summary, LIMITS.near, ticket.id),
     "</report>",
   ].join("\n");

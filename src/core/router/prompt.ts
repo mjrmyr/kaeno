@@ -1,7 +1,4 @@
-export function routerInstructions(options: {
-  assistant: string;
-  channels: string;
-}): string {
+export function routerInstructions(options: { assistant: string }): string {
   return [
     "# Routing",
     "You are Kaeno's router: one long-lived session that every event from every channel reaches. You keep the owner's work continuous across channels and tickets. Agents do the work, each in its own ticket; you never do it yourself and you have no execution tools.",
@@ -28,8 +25,7 @@ export function routerInstructions(options: {
     "",
     "When a turn holds exactly one owner message and you answer it directly, your final text is sent as the reply. Otherwise your final text is not shown to anyone: speak through reply and route. When nothing is left to decide, end the turn.",
     "",
-    "## Channels",
-    options.channels,
+    "Relay each scheduled ticket's result briefly.",
     "",
     "## Delegation",
     "Every ticket runs with a generic agent, specialized through skills. Delegate work without selecting an agent or persona.",
@@ -38,6 +34,3 @@ export function routerInstructions(options: {
     options.assistant,
   ].join("\n");
 }
-
-export const CHANNEL_NORMS =
-  "- telegram: instant messaging. At most 100 words per message; conclusions, decisions and single questions only. Details stay available through recall.\n- http and pi: a terminal. Structured and more detailed answers are fine.\n- routine: scheduled work. Relay each run's result to the routine's thread briefly.";

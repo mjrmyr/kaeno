@@ -98,10 +98,6 @@ async function fixture(pauseAgent?: () => Promise<void>) {
         delivery: {
           channel: "test",
           send: async () => {},
-          openThread: async (_route, title) => ({
-            key: `test:${title}`,
-            route: { channel: "test", address: title },
-          }),
         },
       },
     ],

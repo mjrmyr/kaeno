@@ -42,7 +42,7 @@ export {
   STOP_TICKET,
   UNSUBSCRIBE_THREAD,
 } from "./names.ts";
-export { CHANNEL_NORMS, routerInstructions } from "./prompt.ts";
+export { routerInstructions } from "./prompt.ts";
 export {
   contentText,
   recallThread,

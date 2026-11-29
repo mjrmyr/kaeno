@@ -134,10 +134,6 @@ async function open(path: string, provider: SandboxProvider): Promise<Kaeno> {
         delivery: {
           channel: "test",
           send: async () => {},
-          openThread: async (_route, title) => ({
-            key: `test:${title}`,
-            route: { channel: "test", address: title },
-          }),
         },
       },
     ],
@@ -198,6 +194,10 @@ it("keeps a waiting ticket's stopped sandbox across a restart and resumes in it"
       expect((await ticket(first, "k1"))?.reports.at(-1)?.state).toBe(
         "waiting",
       );
+      await first.harness.commit(
+        (tx) => first.router.follow(tx, "k1", "test:main"),
+        context,
+      );
       [id] = [...host.sandboxes.keys()];
       await until(() => host.sandboxes.get(id)?.running === false, "the stop");
       host.sandboxes.get(id)?.files.push("checkout");
@@ -213,11 +213,8 @@ it("keeps a waiting ticket's stopped sandbox across a restart and resumes in it"
       expect(waiting?.status).toBe("idle");
       expect(waiting?.reports.at(-1)?.state).toBe("waiting");
 
-      const answered = await say(
-        second,
-        "ANSWER-TOKEN",
-        waiting?.ownThread ?? "",
-      );
+      expect(waiting?.followed).toEqual(["test:main"]);
+      const answered = await say(second, "ANSWER-TOKEN", "test:main");
       expect(answered.path).toBe("tickets");
       await until(
         async () =>
@@ -305,8 +302,11 @@ it("adopts after a restart a sandbox whose stop never happened", async () => {
     const second = await open(path, host.provider);
     try {
       expect(host.sandboxes.has(id)).toBe(true);
-      const waiting = await ticket(second, "k1");
-      await say(second, "ANSWER-TOKEN", waiting?.ownThread ?? "");
+      await second.harness.commit(
+        (tx) => second.router.follow(tx, "k1", "test:main"),
+        context,
+      );
+      await say(second, "ANSWER-TOKEN", "test:main");
       await until(
         async () =>
           (await ticket(second, "k1"))?.reports.at(-1)?.state === "ready",

@@ -45,7 +45,6 @@ export interface TelegramTransport {
     options?: SendOptions,
   ): Promise<number[]>;
   sendTypingIndicator(chatId: number, threadId?: number): Promise<void>;
-  createTopic(chatId: number, name: string): Promise<number>;
   download(fileId: string): Promise<Uint8Array<ArrayBuffer>>;
 }
 
@@ -168,16 +167,6 @@ export class TelegramClient implements TelegramTransport {
       action: "typing",
       ...(threadId === undefined ? {} : { message_thread_id: threadId }),
     });
-  }
-  async createTopic(chatId: number, name: string): Promise<number> {
-    return z
-      .object({ message_thread_id: z.number().int().positive().safe() })
-      .parse(
-        await this.call("createForumTopic", {
-          chat_id: chatId,
-          name: Array.from(name).slice(0, 128).join(""),
-        }),
-      ).message_thread_id;
   }
   async download(fileId: string): Promise<Uint8Array<ArrayBuffer>> {
     const { file_path: path } = z

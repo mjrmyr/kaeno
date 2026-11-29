@@ -163,24 +163,6 @@ it("splits plain-text replies safely, preserves Unicode, returns every message I
     message_thread_id: 7,
   });
 });
-it("creates a topic with a name Telegram accepts and returns its thread ID", async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(response({ message_thread_id: 77, name: "x" }))
-    .mockResolvedValueOnce(
-      new Response(JSON.stringify({ ok: false, error_code: 400 })),
-    );
-  const client = new TelegramClient("token", fetch);
-  expect(await client.createTopic(111, `${"🙂".repeat(130)}`)).toBe(77);
-  expect(fetch.mock.calls[0][0]).toBe(
-    "https://api.telegram.org/bottoken/createForumTopic",
-  );
-  const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
-  expect(body.chat_id).toBe(111);
-  expect(Array.from(body.name)).toHaveLength(128);
-  await expect(client.createTopic(111, "Research")).rejects.toThrow("400");
-});
-
 it("loads strict owner configuration and requires a token and at least one private chat", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kaeno-telegram-config-"));
   const file = join(directory, "telegram.json");

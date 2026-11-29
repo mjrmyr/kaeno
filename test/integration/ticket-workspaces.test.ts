@@ -148,10 +148,6 @@ async function fixture(options: {
           send: async (route, text) => {
             sent.push({ route, text });
           },
-          openThread: async (_route, title) => ({
-            key: `test:${title}`,
-            route: { channel: "test", address: title },
-          }),
         },
       },
     ],
@@ -220,7 +216,11 @@ it("keeps a ticket's files across Assignments and removes them after the ticket 
     sandboxes.get(id)?.files.push("checkout");
     expect(events).not.toContain(`remove ${id}`);
 
-    await say("again", "test:t1");
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, "k1", "test:main"),
+      context,
+    );
+    await say("again");
     await until(
       async () =>
         (await core.router.ticket("k1", context)).assignments.length === 2 &&
@@ -265,7 +265,11 @@ it("frees the slot of a agent waiting on the owner, and resumes it on the answer
       "the second ticket to run in the freed slot",
     );
 
-    await say("the answer is main", "test:t1");
+    await core.harness.commit(
+      (tx) => core.router.follow(tx, "k1", "test:main"),
+      context,
+    );
+    await say("the answer is main");
     await until(
       async () =>
         (await core.router.ticket("k1", context)).reports.at(-1)?.state ===

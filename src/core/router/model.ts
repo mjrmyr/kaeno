@@ -78,7 +78,6 @@ export interface TicketRecord {
   updatedAt: number;
   origin: string;
   conversation: number;
-  ownThread: string | null;
   followed: string[];
   replyThread: string;
   lastHumanTrigger?: string;
@@ -183,9 +182,7 @@ export const LIMITS = {
 export function ticketThreads(
   ticket: Readonly<Stored<TicketRecord>>,
 ): string[] {
-  return ticket.ownThread === null
-    ? [...ticket.followed]
-    : [ticket.ownThread, ...ticket.followed];
+  return [...ticket.followed];
 }
 export function latestReport(
   ticket: Readonly<Stored<TicketRecord>>,
