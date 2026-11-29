@@ -24,6 +24,7 @@ import {
   type ChannelRoute,
   type Kaeno,
 } from "../../src/core/application/index.ts";
+import { startTicket, ticketWhen } from "../mocks/router.ts";
 
 const model = { provider: "faux", modelId: "faux-1" };
 function call(name: string, args: JsonObject) {
@@ -203,6 +204,59 @@ it("accepts a ticket, relays its result, and passes a follow-up in its thread st
     expect(batch(routerRequests[routerTurns])).toContain("<passed");
     const recalled = await core.router.ticket("k1", context);
     expect(recalled.assignments).toHaveLength(2);
+  } finally {
+    await close(core);
+  }
+});
+
+it("records a redelivered trigger once", async () => {
+  const { core, say } = await fixture({
+    router: async () => answer("ok"),
+    agent: async () => answer("unused"),
+  });
+  try {
+    const first = await say("original", "test:main", "same-key");
+    const redelivery = await say("redelivered", "test:main", "same-key");
+
+    expect(first.duplicate).toBe(false);
+    expect(redelivery).toMatchObject({ id: first.id, duplicate: true });
+    expect(await core.router.recentTriggers(context)).toEqual([first.id]);
+  } finally {
+    await close(core);
+  }
+});
+
+it("expires idle tickets after seven days", async () => {
+  const { core } = await fixture({
+    router: async () => answer("ok"),
+    agent: async () => answer("done"),
+  });
+  try {
+    const ticketId = await startTicket(core, { content: "Check backups" });
+    const { updatedAt } = await ticketWhen(
+      core,
+      ticketId,
+      (ticket) => ticket.status === "idle",
+    );
+    const expiresAt = updatedAt + 7 * 24 * 60 * 60_000;
+    const now = vi.spyOn(Date, "now");
+    try {
+      now.mockReturnValue(expiresAt - 1);
+      core.router.schedulePump();
+      await core.router.idle();
+      expect((await core.router.ticket(ticketId, context)).status).toBe("idle");
+
+      now.mockReturnValue(expiresAt + 1);
+      core.router.schedulePump();
+      await core.router.idle();
+      expect(await core.router.ticket(ticketId, context)).toMatchObject({
+        status: "ended",
+        ended: { by: "host", reason: "no activity for 7 days" },
+      });
+      expect(await core.router.openConversations(context)).toEqual([]);
+    } finally {
+      now.mockRestore();
+    }
   } finally {
     await close(core);
   }

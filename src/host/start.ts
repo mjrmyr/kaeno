@@ -9,7 +9,6 @@ import { inspect } from "node:util";
 import { z } from "zod";
 import { ApiServer } from "../channels/api/index.ts";
 import { githubExtension } from "../extensions/github/index.ts";
-import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 import { openKaeno } from "../core/application/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { withCommandEnv } from "../extensions/execution/index.ts";
@@ -120,7 +119,6 @@ export async function startHost(
   models.setProvider(anthropicProvider());
   models.setProvider(openaiProvider());
   models.setProvider(openrouterProvider());
-  const webhooks = await loadWebhooks(env);
 
   const storage = await openNodeSqliteStorage(data.durableFile);
   startup.defer(() => storage.close(BACKGROUND_CONTEXT));
@@ -166,15 +164,6 @@ export async function startHost(
   if (egress) {
     await listen(egress.gateway.server, egress.port);
     console.log(`egress gateway listening on :${egress.port}`);
-  }
-  if (webhooks) {
-    await listen(
-      new WebhookServer(core, webhooks.sources).server,
-      webhooks.port,
-    );
-    console.log(
-      `webhooks listening on :${webhooks.port} for ${webhooks.sources.map((source) => source.name).join(", ")}`,
-    );
   }
 
   const resources = startup.move();

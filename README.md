@@ -67,33 +67,6 @@ curl -X POST localhost:8080/v1/routines -d '{
 
 `schedule` is `{ "every": <minutes> }` or `{ "at": "HH:MM", "timeZone": "<IANA zone>", "days"?: [1-7] }` (1 = Monday). Optional: `thread`, where reports go (default `routines`; Kaeno's proposals default to the thread you asked in), `timeoutMinutes` (default 60; a longer run is cancelled) and `enabled`. Runs never overlap, and after downtime only the latest missed run starts. Runs never overlap; a new run ends the previous run's ticket. `GET /v1/routines` lists them; `PUT` and `DELETE /v1/routines/:id` change or remove one; `POST /v1/routines/:id/run` starts a run now.
 
-## Webhooks
-
-Your own systems can report to Kaeno through webhooks, on a listener separate from the API. Set `KAENO_WEBHOOKS_CONFIG` to an owner-controlled file:
-
-```json
-{
-  "port": 8081,
-  "sources": [
-    {
-      "name": "homelab",
-      "secretFile": "homelab.secret",
-      "trust": "all"
-    }
-  ]
-}
-```
-
-Each source receives `POST /hooks/<name>` and takes `{ "id", "thread", "actor", "text", "closes"? }` signed with HMAC-SHA256 of the raw body under its secret (at least 32 characters, in a file next to the config), sent as `X-Kaeno-Signature-256: sha256=<hex>`. The example reads the secret from its file inside the signing process, so it never appears on a command line, in `ps` or in shell history:
-
-```sh
-body='{"id":"backup-2026-11-08","thread":"backups","actor":"nightly","text":"Backup failed: disk full"}'
-sig=$(printf %s "$body" | node -e 'const { readFileSync } = require("node:fs"); const key = readFileSync("homelab.secret", "utf8").trim(); process.stdout.write(require("node:crypto").createHmac("sha256", key).update(readFileSync(0)).digest("hex"))')
-curl -X POST localhost:8081/hooks/homelab -H "X-Kaeno-Signature-256: sha256=$sig" -d "$body"
-```
-
-`trust` decides who counts as one of your systems: `"all"` for a source only you send to, or `{ "actors": [...] }` for a source that also relays other people's events. Your systems' events reach and wake the tickets following their thread (`homelab:backups`), labelled as data: they grant nothing and answer no question. Anyone else's never reach a agent. `id` deduplicates redeliveries; `"closes": true` ends every ticket's subscription to the thread after delivering the event. See [who can reach a agent](docs/routing.md#who-can-reach-a-agent).
-
 ## Embed and extend
 
 The embedding entry point is `openKaeno` in `src/core/application/index.ts`. Callers supply resolved native assistant settings and explicitly install pi-durable extensions. The agent runtime takes one `agent.setup`: the resolved generic agent model, instructions, tools and bindings. `openKaeno` validates it against approved agent tools and installed binding owners. `loadEnvironment` in `src/host/composition/index.ts` provides the built-in persona and skills-only composition for local, Docker and Kubernetes hosts; source acquisition and skill catalogs do not enter durable core.
