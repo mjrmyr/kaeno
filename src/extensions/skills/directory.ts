@@ -12,7 +12,7 @@ export interface SkillPackage {
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_PACKAGES = 512;
 
-function missing(error: unknown): boolean {
+function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
@@ -21,7 +21,7 @@ async function readManifestBytes(path: string): Promise<Buffer | undefined> {
   try {
     info = await lstat(path);
   } catch (error) {
-    if (missing(error)) {
+    if (isMissing(error)) {
       return undefined;
     }
     throw error;
