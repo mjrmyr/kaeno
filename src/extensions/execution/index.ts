@@ -25,6 +25,7 @@ export {
 } from "./handles.ts";
 export type { HandleTransport } from "./handles.ts";
 export { RemoteExecutionEnv } from "./remote-env.ts";
+export { remoteExecutionProvider } from "./remote-provider.ts";
 export {
   fileInfoSchema,
   lineScanSchema,

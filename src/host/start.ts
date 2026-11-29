@@ -10,7 +10,10 @@ import { z } from "zod";
 import { ApiServer } from "../channels/api/index.ts";
 import { openKaeno } from "../core/application/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
-import { withCommandEnv } from "../extensions/execution/index.ts";
+import {
+  remoteExecutionProvider,
+  withCommandEnv,
+} from "../extensions/execution/index.ts";
 import { kubernetesExecutionProvider } from "../extensions/kubernetes/index.ts";
 import { microsandboxExecutionProvider } from "../extensions/microsandbox/index.ts";
 import { DEFAULT_AUTH_FILE, FileCredentialStore } from "./auth/index.ts";
@@ -91,6 +94,7 @@ export async function startHost(
     dockerExecutionProvider,
     kubernetesExecutionProvider,
     microsandboxExecutionProvider,
+    remoteExecutionProvider,
   ]);
   const agentSetup = configuration.agent.setup;
   const credentials = new FileCredentialStore(
