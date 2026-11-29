@@ -1,8 +1,8 @@
 node_modules
 .git
-docs
+.github
 test
-.agents/
+scripts
 .kaeno/
 .env
 *auth.json
