@@ -4,8 +4,8 @@ import type {
   AgentExtension,
   AssignedContributions,
   InstalledExtension,
-} from "./index.ts";
-import type { DefinitionReader } from "../definitions/index.ts";
+} from "./extensions.ts";
+import type { DefinitionReader } from "../../extensions/definitions/index.ts";
 
 it("requires recovery validation when an extension produces private assignment data", () => {
   type Producer = (

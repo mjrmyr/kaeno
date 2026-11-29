@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, it, vi } from "vitest";
-import type { InstalledExtension } from "../../src/extensions/contributions/index.ts";
+import type { InstalledExtension } from "../../src/host/composition/index.ts";
 import {
   definitionOriginSchema,
   type DefinitionReader,

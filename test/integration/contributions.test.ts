@@ -22,10 +22,10 @@ import {
   openKaeno,
   type AgentEnvironment,
 } from "../../src/core/application/index.ts";
-import type { AgentExtension } from "../../src/extensions/contributions/index.ts";
 import { SkillCatalog } from "../../src/extensions/skills/index.ts";
 import {
   loadEnvironment,
+  type AgentExtension,
   type LoadEnvironmentOptions,
 } from "../../src/host/composition/index.ts";
 

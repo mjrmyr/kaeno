@@ -1,6 +1,11 @@
 export { loadEnvironment } from "./environment.ts";
 export { loadExecution } from "./execution.ts";
 export type {
+  AgentExtension,
+  AssignedContributions,
+  InstalledExtension,
+} from "./extensions.ts";
+export type {
   AgentPolicies,
   ContributionPolicy,
   ContributionSelector,
