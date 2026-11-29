@@ -164,8 +164,8 @@ it("does not reuse Assignment identities after cache trimming", async () => {
     expect(ticket?.assignments).toHaveLength(50);
     expect(ticket?.nextAssignment).toBe(67);
     await harness.commit(async (tx) => {
-      await engine.follow(tx, id, "github:orion#42");
-      await engine.unsubscribe(tx, id, "github:orion#42");
+      await engine.follow(tx, id, "review:orion#42");
+      await engine.unsubscribe(tx, id, "review:orion#42");
     }, context);
     const history = new History(
       new HistoryStore(new DatabaseSync(":memory:")),
@@ -187,7 +187,7 @@ it("does not reuse Assignment identities after cache trimming", async () => {
       } while (cursor);
       return found;
     }
-    expect(await kinds("thread:github:orion#42")).toEqual([
+    expect(await kinds("thread:review:orion#42")).toEqual([
       "thread-membership",
       "thread-membership",
     ]);

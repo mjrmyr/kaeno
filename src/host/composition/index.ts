@@ -16,5 +16,3 @@ export type { EnvironmentConfiguration } from "./configuration.ts";
 
 export { DEFAULT_MODEL, KAENO_PERSONA, parseModelRef } from "./persona.ts";
 export { KAENO_ROUTER_SKILLS, KAENO_SKILLS } from "./skills.ts";
-
-export { loadGitHub } from "./github.ts";

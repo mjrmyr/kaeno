@@ -39,13 +39,6 @@ const httpOutputSchema = z.object({
   body: z.custom<Uint8Array>((value) => value instanceof Uint8Array),
 });
 
-export interface CreatedThread {
-  endpoint: string;
-  method: string;
-  path: RegExp;
-  thread(body: unknown): string | undefined;
-}
-
 export interface EgressBoundaries {
   listNames(): string[];
   readDescription(name: string): Promise<string>;
@@ -62,8 +55,6 @@ interface BoundaryCall {
 export interface EgressGatewayOptions {
   log?: (line: string) => void;
   boundaries?: EgressBoundaries;
-  created?: readonly CreatedThread[];
-  follow?: (sandbox: string, thread: string) => Promise<void>;
 }
 
 export class EgressGateway {
@@ -72,8 +63,6 @@ export class EgressGateway {
   private readonly store: EndpointStore;
   private readonly base: string;
   private readonly log: (line: string) => void;
-  private readonly created: readonly CreatedThread[];
-  private readonly follow: (sandbox: string, thread: string) => Promise<void>;
   private readonly boundaries: EgressBoundaries | undefined;
 
   constructor(
@@ -84,8 +73,6 @@ export class EgressGateway {
     this.store = store;
     this.base = base.replace(/\/+$/, "");
     this.log = options.log ?? (() => {});
-    this.created = options.created ?? [];
-    this.follow = options.follow ?? (async () => {});
     this.boundaries = options.boundaries;
     this.server = createServer((req, res) => this.handle(req, res));
   }
@@ -159,13 +146,6 @@ export class EgressGateway {
       "accept-encoding": "identity",
     });
     const secrets = createRedactionPatterns(Object.values(endpoint.headers));
-    const relative = `/${rest.join("/")}`;
-    const created = this.created.find(
-      (rule) =>
-        rule.endpoint === name &&
-        rule.method === req.method &&
-        rule.path.test(relative),
-    );
     const send = target.protocol === "https:" ? httpsRequest : httpRequest;
     const upstream = send(
       target,
@@ -178,13 +158,6 @@ export class EgressGateway {
           response.statusCode ?? 502,
           responseHeaders(response.headers, secrets),
         );
-        if (created && response.statusCode === 201) {
-          void this.followCreated(sandbox, created, response).then(
-            (body) => res.end(redactBytes(body, secrets)),
-            () => res.destroy(),
-          );
-          return;
-        }
         response.pipe(new Redactor(secrets)).pipe(res);
       },
     );
@@ -280,37 +253,6 @@ export class EgressGateway {
         error: status === 502 ? `Boundary ${call.boundary} failed` : message,
       });
     }
-  }
-
-  private async followCreated(
-    sandbox: string,
-    rule: CreatedThread,
-    response: IncomingMessage,
-  ): Promise<Buffer> {
-    const chunks: Buffer[] = [];
-    for await (const chunk of response) {
-      chunks.push(Buffer.from(chunk));
-    }
-    const body = Buffer.concat(chunks);
-    let thread: string | undefined;
-    try {
-      thread = rule.thread(JSON.parse(body.toString()));
-    } catch {
-      thread = undefined;
-    }
-    if (thread === undefined) {
-      this.log(`${sandbox} created nothing to follow at ${rule.endpoint}`);
-      return body;
-    }
-    try {
-      await this.follow(sandbox, thread);
-      this.log(`${sandbox} follows ${thread}`);
-    } catch (error) {
-      this.log(
-        `${sandbox} could not follow ${thread}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-    return body;
   }
 }
 

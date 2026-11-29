@@ -136,7 +136,7 @@ it("binds all configured skills to both roles by default, with durable snapshots
   expect(config.agent.setup.tools).toContain("read_skill");
 });
 it.each([undefined, ["kaeno:*"]])(
-  "loads Kaeno's own skills without configuration, keeping router skills from agents (selection %j)",
+  "loads the bundled egress skill for the router only (selection %j)",
   async (skills) => {
     const { configFile } = await fixture(skills ? { skills } : {});
     const config = await loadEnvironment({
@@ -145,14 +145,9 @@ it.each([undefined, ["kaeno:*"]])(
       routerSkills: KAENO_ROUTER_SKILLS,
     });
     expect(assigned(config.assistant)).toEqual({
-      skills: [
-        expect.objectContaining({ id: "kaeno:egress" }),
-        expect.objectContaining({ id: "kaeno:github" }),
-      ],
+      skills: [expect.objectContaining({ id: "kaeno:egress" })],
     });
-    expect(assigned(config.agent.setup)).toEqual({
-      skills: [expect.objectContaining({ id: "kaeno:github" })],
-    });
+    expect(assigned(config.agent.setup)).toBeUndefined();
   },
 );
 it.each([{ skills: [] }, { skills: ["local:guide"] }, { skills: ["local:*"] }])(
@@ -242,7 +237,7 @@ it("normalizes skill repository declarations and config-relative paths", () => {
       sourceDirectory: "./sources",
       skillRepositories: [
         {
-          provider: "github",
+          provider: "catalog",
           repository: "Owner/Repo",
           ref: "release",
           path: "skills",
@@ -256,7 +251,7 @@ it("normalizes skill repository declarations and config-relative paths", () => {
   expect(config.repositories).toEqual([
     {
       kind: "skills",
-      provider: "github",
+      provider: "catalog",
       repository: "owner/repo",
       ref: "release",
       path: "skills",
@@ -272,18 +267,18 @@ it.each([
   { skillRepositories: [{ provider: "", repository: "owner/repo" }] },
   {
     skillRepositories: [
-      { provider: "github", repository: "owner/repo", path: "../escape" },
+      { provider: "catalog", repository: "owner/repo", path: "../escape" },
     ],
   },
   {
     skillRepositories: [
-      { provider: "github", repository: "owner/repo", ref: "-x" },
+      { provider: "catalog", repository: "owner/repo", ref: "-x" },
     ],
   },
   {
     skillRepositories: [
-      { provider: "github", repository: "owner/repo" },
-      { provider: "github", repository: "OWNER/REPO" },
+      { provider: "catalog", repository: "owner/repo" },
+      { provider: "catalog", repository: "OWNER/REPO" },
     ],
   },
   {

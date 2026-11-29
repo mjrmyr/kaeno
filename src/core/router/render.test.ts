@@ -11,8 +11,8 @@ import {
 
 const trigger = {
   key: "test:1",
-  source: "telegram",
-  threads: ["telegram:1"],
+  source: "chat",
+  threads: ["chat:1"],
   actor: "owner",
   authority: "owner" as const,
   content: "x".repeat(LIMITS.text + 10),
@@ -31,7 +31,7 @@ const ticket = {
   followed: [],
   owed: [],
   systemWakes: 0,
-  replyThread: "telegram:1",
+  replyThread: "chat:1",
   status: "running" as const,
   nextAssignment: 1,
   assignments: [],
@@ -53,7 +53,7 @@ it("spills long text behind a pointer that recall can follow", () => {
 it("inlines a trigger's thread, followers and open tickets, and spills its text", () => {
   const rendered = renderTrigger(trigger, [ticket], [ticket]);
   expect(typeof rendered).toBe("string");
-  expect(rendered).toContain('<trigger id="t7" thread="telegram:1"');
+  expect(rendered).toContain('<trigger id="t7" thread="chat:1"');
   expect(rendered).toContain('followed by: k2 "Flights" [waiting]');
   expect(rendered).toContain('open tickets: k2 "Flights" [waiting]');
   expect(rendered).toContain(`recall t7 offset=${LIMITS.text}`);
@@ -79,11 +79,11 @@ it("keeps images of a trigger as image blocks", () => {
 
 it("renders a report with its ticket's thread, and recalls a thread newest first", () => {
   expect(renderReport(ticket, ticket.reports[0])).toBe(
-    '<report ticket="k2" title="Flights" state="waiting" thread="telegram:1" at="1970-01-01T00:00:00.000Z">\nWhich date?\n</report>',
+    '<report ticket="k2" title="Flights" state="waiting" thread="chat:1" at="1970-01-01T00:00:00.000Z">\nWhich date?\n</report>',
   );
   const recalled = recallThread(
     {
-      key: "telegram:1",
+      key: "chat:1",
       createdAt: 1,
       lastAt: 1,
       subscribers: [],

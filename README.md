@@ -9,7 +9,7 @@
 
 Kaeno is a small, self-hosted durable agent host. One long-lived **router** conversation receives every event from every channel and keeps the owner's work continuous; each task runs as a **ticket** in its own isolated agent conversation, and follow-ups in a thread a ticket follows go straight to its agent. Routing, tickets, deliveries and agent orchestration use one pi-durable runtime; see [routing](docs/routing.md). Kaeno has one repository-owned persona and delegates to generic pi-durable agents. Skills supply specialization; no external agent definitions or named agent personalities are required. The runtime freezes agent setup at root admission, and the durable core never reads skill source files.
 
-The CLI loads one owner configuration using `KAENO_CONFIG` (default `.kaeno/config.json`). It names skill repositories and optional local skill directories. All configured skills are assigned to Kaeno and generic agents by default; `skills: ["source:name", "source:*"]` selects a subset, and `skills: []` selects none. Source acquisition and the immutable cache are host-side. Kaeno's identity and instructions live in [`src/host/composition/persona.ts`](src/host/composition/persona.ts), not Myriad. The model defaults to `openai/gpt-6.1-sol`; `defaultModel` overrides it, and `KAENO_DEFAULT_MODEL` takes precedence.
+The CLI loads one owner configuration using `KAENO_CONFIG` (default `.kaeno/config.json`). It can name local skill directories. All configured skills are assigned to Kaeno and generic agents by default; `skills: ["source:name", "source:*"]` selects a subset, and `skills: []` selects none. Source acquisition and the immutable cache are host-side. Kaeno's identity and instructions live in [`src/host/composition/persona.ts`](src/host/composition/persona.ts). The model defaults to `openai/gpt-6.1-sol`; `defaultModel` overrides it, and `KAENO_DEFAULT_MODEL` takes precedence.
 
 By default, the router and every agent have `list_skills` and `read_skill`, even with no assigned skills. They discover assigned skill IDs and descriptions with `list_skills`, then load relevant instructions with `read_skill`. An empty list means none are available for automatic use.
 
@@ -27,9 +27,9 @@ export KAENO_DATA_DIR="$PWD/.kaeno/data"
 npm start
 ```
 
-Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: GitHub and coding tools belong to agents, and role policy keeps execution tools out of its setup. A generic agent is always configured by the CLI, even with no skills or source definitions.
+Kaeno (the router) has the routing tools by default: `route`, `reply`, `recall`, `list_tickets`, `message_ticket` and `stop_ticket`, plus owner memory, routine proposals and skills. It has no execution tools: role policy keeps execution tools out of its setup. A generic agent is always configured by the CLI, even with no skills or source definitions.
 
-Edit `kaeno.config.example.json` to choose skill repositories and a model. The example pins Myriad skills; update the pin intentionally. Copy the configuration locally and use a persistent source cache. Each repository declaration explicitly selects a skill reader `provider`; `github` reads public repositories and needs no credentials or agent tools. See [definition readers](docs/extensions.md#definition-readers).
+Copy `kaeno.config.example.json` locally to configure Kaeno. The CLI supports local skill directories. When embedding Kaeno, you can also install a definition reader and select it by `provider` in a `skillRepositories` entry.
 
 The CLI uses Docker for agent environments by default. Select Docker, [microsandbox microVMs](docs/microsandbox.md), or the optional [Kubernetes extension](docs/kubernetes.md) through `execution.provider` and `execution.configFile` in `KAENO_CONFIG`; see [execution backend configuration and safe switching](docs/execution.md). A generic agent can delegate independent tasks to another generic agent, subject to the configured `KAENO_AGENT_MAX_DEPTH` and `KAENO_AGENT_MAX_CONCURRENT` limit. Agent settings are frozen when the root agent starts. File changes only affect agents started after a restart.
 
@@ -67,41 +67,6 @@ curl -X POST localhost:8080/v1/routines -d '{
 
 `schedule` is `{ "every": <minutes> }` or `{ "at": "HH:MM", "timeZone": "<IANA zone>", "days"?: [1-7] }` (1 = Monday). Optional: `thread`, where reports go (default `routines`; Kaeno's proposals default to the thread you asked in), `timeoutMinutes` (default 60; a longer run is cancelled) and `enabled`. Runs never overlap, and after downtime only the latest missed run starts. Runs never overlap; a new run ends the previous run's ticket. `GET /v1/routines` lists them; `PUT` and `DELETE /v1/routines/:id` change or remove one; `POST /v1/routines/:id/run` starts a run now.
 
-## Telegram
-
-Set `TELEGRAM_BOT_TOKEN` and point `KAENO_TELEGRAM_CONFIG` at a file with `{ "allowedChatIds": [<your chat ID>] }`. Each allowed private chat is your main thread with Kaeno. Send text, a photo (with an optional caption) or an image sent as a file (JPEG, PNG, GIF or WebP, up to 5 MB). Images go to the router's and the agent's models as they are, so those models must accept images.
-
-Kaeno replies in the chat or topic where you wrote. It does not open a topic for each ticket. Kaeno's messages stay under 100 words. Commands: `/jobs` lists tickets, `/show k3` shows the latest report, `/cancel k3` stops one, `/stop` stops tickets associated with this thread (in the main chat: all of them), `/new` gives Kaeno a fresh context and leaves tickets running.
-
-## Webhooks
-
-Your own systems can report to Kaeno through webhooks, on a listener separate from the API. Set `KAENO_WEBHOOKS_CONFIG` to an owner-controlled file:
-
-```json
-{
-  "port": 8081,
-  "sources": [
-    {
-      "name": "homelab",
-      "secretFile": "homelab.secret",
-      "trust": "all"
-    }
-  ]
-}
-```
-
-Each source receives `POST /hooks/<name>` and takes `{ "id", "thread", "actor", "text", "closes"? }` signed with HMAC-SHA256 of the raw body under its secret (at least 32 characters, in a file next to the config), sent as `X-Kaeno-Signature-256: sha256=<hex>`. The example reads the secret from its file inside the signing process, so it never appears on a command line, in `ps` or in shell history:
-
-```sh
-body='{"id":"backup-2026-11-08","thread":"backups","actor":"nightly","text":"Backup failed: disk full"}'
-sig=$(printf %s "$body" | node -e 'const { readFileSync } = require("node:fs"); const key = readFileSync("homelab.secret", "utf8").trim(); process.stdout.write(require("node:crypto").createHmac("sha256", key).update(readFileSync(0)).digest("hex"))')
-curl -X POST localhost:8081/hooks/homelab -H "X-Kaeno-Signature-256: sha256=$sig" -d "$body"
-```
-
-GitHub is not a webhook source but a channel of its own, configured in `KAENO_GITHUB_CONFIG` and served at `/hooks/github` on the same listener. Its secret is set through the owner API (`PUT /v1/webhooks/github`) and kept in `kaeno.sqlite`; see [Conversation on GitHub](docs/github.md#conversation-on-github).
-
-`trust` decides who counts as one of your systems: `"all"` for a source only you send to, or `{ "actors": [...] }` for a source that also relays other people's events. Your systems' events reach and wake the tickets following their thread (`homelab:backups`), labelled as data: they grant nothing and answer no question. Anyone else's never reach a agent. `id` deduplicates redeliveries; `"closes": true` ends every ticket's subscription to the thread after delivering the event. See [who can reach a agent](docs/routing.md#who-can-reach-a-agent).
-
 ## Embed and extend
 
 The embedding entry point is `openKaeno` in `src/core/application/index.ts`. Callers supply resolved native assistant settings and explicitly install pi-durable extensions. The agent runtime takes one `agent.setup`: the resolved generic agent model, instructions, tools and bindings. `openKaeno` validates it against approved agent tools and installed binding owners. `loadEnvironment` in `src/host/composition/index.ts` provides the built-in persona and skills-only composition for local, Docker and Kubernetes hosts; source acquisition and skill catalogs do not enter durable core.
@@ -109,10 +74,6 @@ The embedding entry point is `openKaeno` in `src/core/application/index.ts`. Cal
 Agent-facing extensions expose tools and skills through an [extension contribution boundary](docs/extensions.md), backed by a small native runtime projection. The application installs extensions and separately sets availability and defaults; role defaults determine the resolved assignments. Private binding production and skill snapshots are handled by composition, not extension-specific host wiring.
 
 Native extensions are trusted process code, fixed before the harness opens. There is no hot loader or plugin marketplace. Skill Markdown is data, not executable extension code. An agent may author a patch or a future native extension, but adopting that code into the running process remains an owner-controlled release decision.
-
-## Private repository work
-
-Kaeno works on [GitHub](docs/github.md) as a bot user account. Put the bot's token in the `github` and `github-git` [egress endpoints](#egress-endpoints) and agents use plain `git` and the REST API from their sandbox, guided by the `kaeno:github` skill: clone, push branches, open ready-for-review PRs and diagnose CI. Set `KAENO_GITHUB_CONFIG` to an owner-controlled file to make GitHub a conversation channel too: verified owner mentions request work, review comments steer it, and Kaeno replies in the exact issue or review discussion. GitHub's collaborator permissions and repository rules control what the bot may do, with no duplicated per-agent policies.
 
 ## Data directory
 
@@ -152,9 +113,9 @@ curl -X PUT localhost:8080/v1/egress/linear -H "authorization: Bearer $KAENO_TOK
 }'
 ```
 
-`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`. The host uses them too: the [GitHub channel](docs/github.md#conversation-on-github) posts its replies through the `github` endpoint.
+`GET /v1/egress` lists endpoints with their header names, never their values; `DELETE /v1/egress/:name` removes one. Endpoints live in `kaeno.sqlite`.
 
-Every sandbox command gets `KAENO_EGRESS_URL` with a token for its agent conversation, on every execution backend. A agent calls `$KAENO_EGRESS_URL/linear/graphql` and the gateway forwards it to `https://api.linear.app/graphql` with the configured headers, replacing any the sandbox sent. Agents cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its conversation. An extension can declare which responses create a thread, such as GitHub's `201` on opening a pull request; the gateway then has that conversation's ticket follow that thread before the sandbox sees the response, so events on it wake the ticket without the agent subscribing. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
+Every sandbox command gets `KAENO_EGRESS_URL` with a token for its agent conversation, on every execution backend. An agent calls `$KAENO_EGRESS_URL/linear/graphql` and the gateway forwards it to `https://api.linear.app/graphql` with the configured headers, replacing any the sandbox sent. Agents cannot name a host: paths that would leave the upstream are refused, redirects are returned rather than followed, and configured header values (and the token after an auth scheme such as `Bearer`) are replaced with `[redacted]` in response headers and bodies. Each call is logged with its conversation. Tokens are signed with a key generated at startup, so a restart revokes them; running sandboxes get fresh ones with their next command. What a credential may do on its upstream is up to the provider, so prefer narrowly scoped keys.
 
 Sandboxes must reach the gateway: the example Kubernetes NetworkPolicy allows the host pod on 8090. Docker sandboxes reach a host running Kaeno at `host.docker.internal`, so locally set `KAENO_EGRESS_URL=http://host.docker.internal:8090`. Microsandbox sandboxes don't have a route to the host yet.
 
@@ -190,7 +151,7 @@ The owner manages boundaries, secrets and identities through the API:
 ```sh
 curl -X PUT localhost:8080/v1/boundaries/zotero -H "authorization: Bearer $KAENO_TOKEN" --data-binary @zotero.mjs
 curl -X PUT localhost:8080/v1/secrets/zotero -H "authorization: Bearer $KAENO_TOKEN" -d '{"value":"..."}'
-curl -X PUT localhost:8080/v1/identities -H "authorization: Bearer $KAENO_TOKEN" -d '{"owner":["github:1234"],"trusted":[]}'
+curl -X PUT localhost:8080/v1/identities -H "authorization: Bearer $KAENO_TOKEN" -d '{"owner":["mailto:owner@example.org"],"trusted":[]}'
 ```
 
 `GET /v1/boundaries` lists names and content hashes, `GET /v1/secrets` lists names only, and `DELETE` removes either.
@@ -204,5 +165,3 @@ Each boundary version runs in its own Node.js process under the permission model
 Skills that depend on Kaeno itself, such as its egress endpoints, live in this repository's `skills/` directory and ship in the image, so they always match the running code. Kaeno always loads them as the `kaeno` skill source; no configuration is needed, and `skills` selectors in the owner configuration apply to them like any other source. General skills belong in shared skill repositories instead.
 
 `kaeno:egress` is for the router only: it explains egress endpoints to the owner and turns a agent's report of a missing service into the exact `PUT /v1/egress/<name>` request, with the blanks marked. Agents learn how to call endpoints from their prompt.
-
-`kaeno:github` works on repositories as the bot account through the `github` and `github-git` endpoints: plain `git` for clone, fetch and push, and the REST API for pull requests and CI. See [GitHub](docs/github.md).

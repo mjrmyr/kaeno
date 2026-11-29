@@ -8,8 +8,6 @@ import type { Server } from "node:http";
 import { inspect } from "node:util";
 import { z } from "zod";
 import { ApiServer } from "../channels/api/index.ts";
-import { loadTelegram } from "../channels/telegram/index.ts";
-import { loadWebhooks, WebhookServer } from "../channels/webhooks/index.ts";
 import { openKaeno } from "../core/application/index.ts";
 import { dockerExecutionProvider } from "../extensions/docker/index.ts";
 import { withCommandEnv } from "../extensions/execution/index.ts";
@@ -22,19 +20,11 @@ import {
   KAENO_SKILLS,
   loadEnvironment,
   loadExecution,
-  loadGitHub,
   parseModelRef,
 } from "./composition/index.ts";
-import {
-  EGRESS_PROMPT,
-  EgressGateway,
-  EndpointStore,
-  egressCaller,
-  followForCaller,
-} from "./egress/index.ts";
+import { EGRESS_PROMPT, EgressGateway, EndpointStore } from "./egress/index.ts";
 import { openDataDirectory } from "./storage/index.ts";
 import { logTaskGraph } from "./trace.ts";
-import { WebhookSecretStore } from "./webhooks/index.ts";
 
 export async function startHost(
   env: NodeJS.ProcessEnv,
@@ -44,18 +34,13 @@ export async function startHost(
   startup.defer(() => data.kaeno.close());
 
   const endpoints = new EndpointStore(data.kaeno);
-  const webhookSecrets = new WebhookSecretStore(data.kaeno);
   const boundaryStore = new BoundaryStore(data.kaeno);
   const boundaries = await BoundaryRuntime.open(boundaryStore, {
     log: (line) => console.log(`boundary: ${line}`),
   });
   startup.defer(() => boundaries.close());
 
-  const github = await loadGitHub(env.KAENO_GITHUB_CONFIG, endpoints, () =>
-    webhookSecrets.get("github"),
-  );
   const configuration = await loadEnvironment({
-    extensions: [github.extension],
     configFile: env.KAENO_CONFIG ?? ".kaeno/config.json",
     skillSources: [KAENO_SKILLS],
     routerSkills: KAENO_ROUTER_SKILLS,
@@ -104,8 +89,6 @@ export async function startHost(
               performAction: (name, action) =>
                 boundaries.performAction(name, action),
             },
-            created: github.created,
-            follow: (caller, thread) => followForCaller(core, caller, thread),
           },
         ),
         port: z.coerce
@@ -134,30 +117,14 @@ export async function startHost(
   models.setProvider(anthropicProvider());
   models.setProvider(openaiProvider());
   models.setProvider(openrouterProvider());
-  const telegram = await loadTelegram(env);
-  let webhooks = await loadWebhooks(env);
-  if (github.webhooks) {
-    if (webhooks && webhooks.port !== github.webhooks.port) {
-      throw new Error("GitHub and generic webhook listener ports must match");
-    }
-    webhooks = {
-      port: github.webhooks.port,
-      sources: [...(webhooks?.sources ?? []), github.webhooks.source],
-    };
-  }
 
   const storage = await openNodeSqliteStorage(data.durableFile);
   startup.defer(() => storage.close(BACKGROUND_CONTEXT));
   const core = await openKaeno({
-    channels: [
-      ...(telegram ? [telegram] : []),
-      ...(github.channel ? [github.channel] : []),
-    ],
     storage,
     database: data.kaeno,
     models,
     assistant: configuration.assistant,
-    ...(github.channel ? { sources: { github: "overheard" as const } } : {}),
     extensions: [...configuration.extensions, ...execution.extensions],
     agent: {
       ...configuration.agent,
@@ -171,7 +138,9 @@ export async function startHost(
         : agentSetup,
       environment: egress
         ? withCommandEnv(execution.environment, (conversation) => ({
-            KAENO_EGRESS_URL: egress.gateway.urlFor(egressCaller(conversation)),
+            KAENO_EGRESS_URL: egress.gateway.urlFor(
+              `conversation-${conversation}`,
+            ),
           }))
         : execution.environment,
     },
@@ -185,7 +154,6 @@ export async function startHost(
   await listen(
     new ApiServer(core, env.KAENO_TOKEN, {
       egress: endpoints,
-      webhooks: webhookSecrets,
       boundaries: boundaryStore,
     }).server,
     port,
@@ -194,15 +162,6 @@ export async function startHost(
   if (egress) {
     await listen(egress.gateway.server, egress.port);
     console.log(`egress gateway listening on :${egress.port}`);
-  }
-  if (webhooks) {
-    await listen(
-      new WebhookServer(core, webhooks.sources).server,
-      webhooks.port,
-    );
-    console.log(
-      `webhooks listening on :${webhooks.port} for ${webhooks.sources.map((source) => source.name).join(", ")}`,
-    );
   }
 
   const resources = startup.move();

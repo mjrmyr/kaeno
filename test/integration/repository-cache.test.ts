@@ -29,7 +29,6 @@ import {
   type RepositoryDefinitionSource,
   type RepositoryReader,
 } from "../../src/extensions/definitions/index.ts";
-import { githubRepositoryReader } from "../../src/extensions/github/index.ts";
 
 const execute = promisify(execFile);
 const roots: string[] = [];
@@ -39,14 +38,14 @@ const commitB = "b".repeat(40);
 const repositories: RepositoryDefinitionSource[] = [
   {
     kind: "skills",
-    provider: "github",
+    provider: "catalog",
     repository: "owner/definitions",
     ref: "HEAD",
     path: "guides",
   },
   {
     kind: "skills",
-    provider: "github",
+    provider: "catalog",
     repository: "owner/definitions",
     ref: "HEAD",
     path: "skills",
@@ -64,7 +63,7 @@ const twoRepositories: RepositoryDefinitionSource[] = [
   at(repositories, 0),
   {
     kind: "skills",
-    provider: "github",
+    provider: "catalog",
     repository: "owner/other",
     ref: "trunk",
     path: "skills",
@@ -110,12 +109,12 @@ function injectedReader(version = "first", commit = commitA) {
       return { commit };
     },
   );
-  return { name: "github", read } satisfies DefinitionReader;
+  return { name: "catalog", read } satisfies DefinitionReader;
 }
 
 function forbiddenReader() {
   return {
-    name: "github",
+    name: "catalog",
     read: vi.fn<RepositoryReader["read"]>(async () => {
       throw new Error("offline must never call the reader");
     }),
@@ -131,44 +130,6 @@ async function snapshot(sources: DefinitionSources) {
     (index === 0 ? primary : skills).push(...result.packages);
   }
   return { primary, skills };
-}
-
-async function localGit(root: string) {
-  const repository = join(root, "git");
-  await mkdir(repository);
-  async function git(args: readonly string[]) {
-    const result = await execute(
-      "git",
-      [
-        "-C",
-        repository,
-        "-c",
-        "user.name=Cache Fixture",
-        "-c",
-        "user.email=fixture@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "core.hooksPath=/dev/null",
-        ...args,
-      ],
-      {
-        env: {
-          PATH: process.env.PATH,
-          HOME: root,
-          GIT_CONFIG_NOSYSTEM: "1",
-          GIT_CONFIG_GLOBAL: "/dev/null",
-          GIT_TERMINAL_PROMPT: "0",
-        },
-      },
-    );
-    return result.stdout.trim();
-  }
-  await git(["init", "--initial-branch=trunk", "--template="]);
-  await exportDefinitions(repository);
-  await git(["add", "."]);
-  await git(["commit", "-m", "first"]);
-  return { repository, git };
 }
 
 function observe<T>(promise: Promise<T>) {
@@ -187,7 +148,7 @@ function launchPausedWriter(directory: string, marker: string) {
       directory: ${JSON.stringify(directory)},
       repositories: ${JSON.stringify(twoRepositories)},
       directories: [],
-      readers: [{ name: "github", async read(request, destination) {
+      readers: [{ name: "catalog", async read(request, destination) {
         const kind = request.repository === "owner/other" ? "skills" : "guides";
         const packageDirectory = join(destination, kind, "child");
         await mkdir(packageDirectory, { recursive: true });
@@ -260,18 +221,9 @@ afterEach(async () => {
   );
 });
 
-it("deduplicates a real Git export across skill roots and preserves commit, package provenance, binary assets and executable modes", async () => {
-  const { root, directory } = await fixture();
-  const { repository, git } = await localGit(root);
-  const firstCommit = await git(["rev-parse", "HEAD"]);
-  const hostPath = vi.fn<() => string>(() => repository);
-  const realReader = githubRepositoryReader({
-    host: { repositoryPath: hostPath },
-  });
-  const reader: DefinitionReader = {
-    name: "github",
-    read: vi.fn<RepositoryReader["read"]>(realReader.read.bind(realReader)),
-  };
+it("deduplicates an export across skill roots and preserves commit, package provenance, binary assets and executable modes", async () => {
+  const { directory } = await fixture();
+  const reader = injectedReader();
   const options = {
     directory,
     repositories,
@@ -287,19 +239,19 @@ it("deduplicates a real Git export across skill roots and preserves commit, pack
   expect(agent.source).toBe("owner/definitions");
   expect(agent.origin).toEqual({
     kind: "repository",
-    provider: "github",
+    provider: "catalog",
     repository: "owner/definitions",
     ref: "HEAD",
-    commit: firstCommit,
+    commit: commitA,
     path: "guides/reviewer",
     contentHash: await definitionTreeHash(agent.directory),
   });
   expect(skill.origin).toEqual({
     kind: "repository",
-    provider: "github",
+    provider: "catalog",
     repository: "owner/definitions",
     ref: "HEAD",
-    commit: firstCommit,
+    commit: commitA,
     path: "skills/nested/tool",
     contentHash: await definitionTreeHash(skill.directory),
   });
@@ -315,14 +267,6 @@ it("deduplicates a real Git export across skill roots and preserves commit, pack
   expect(
     (await lstat(join(skill.directory, "assets/blob.bin"))).mode & 0o222,
   ).toBe(0);
-  await expect(
-    lstat(join(dirname(dirname(join(agent.directory, "SKILL.md"))), ".git")),
-  ).rejects.toMatchObject({ code: "ENOENT" });
-
-  await put(repository, "guides/reviewer/SKILL.md", "second commit\n");
-  await git(["add", "."]);
-  await git(["commit", "-m", "second"]);
-  const secondCommit = await git(["rev-parse", "HEAD"]);
   const offlineReader = forbiddenReader();
   const offline = await withDefinitionSources(
     { ...options, readers: [offlineReader], mode: "offline" },
@@ -330,10 +274,14 @@ it("deduplicates a real Git export across skill roots and preserves commit, pack
   );
   expect(offline).toEqual(first);
   expect(offlineReader.read).not.toHaveBeenCalled();
-  const refreshed = await withDefinitionSources(options, snapshot);
-  expect(reader.read).toHaveBeenCalledTimes(2);
-  expect(refreshed.primary[0]?.origin).toMatchObject({ commit: secondCommit });
-  expect(refreshed.primary[0]?.manifest).toBe("second commit\n");
+  const updatedReader = injectedReader("second", commitB);
+  const refreshed = await withDefinitionSources(
+    { ...options, readers: [updatedReader] },
+    snapshot,
+  );
+  expect(updatedReader.read).toHaveBeenCalledTimes(1);
+  expect(refreshed.primary[0]?.origin).toMatchObject({ commit: commitB });
+  expect(refreshed.primary[0]?.manifest).toContain("second");
   expect(first.primary[0]?.manifest).toContain("first");
 });
 
@@ -505,7 +453,7 @@ it.each(["second repository", "selected consumer"] as const)(
     );
     await expect(
       withDefinitionSources(
-        { ...options, readers: [{ name: "github", read }] },
+        { ...options, readers: [{ name: "catalog", read }] },
         async (sources) => {
           const selected = await snapshot(sources);
           expect(selected.primary[0]?.manifest).toContain("unpublished");
@@ -649,7 +597,7 @@ it.each(["symlink", "fifo", "git metadata"] as const)(
     const external = join(root, "external");
     await writeFile(external, "must not be followed");
     const reader: DefinitionReader = {
-      name: "github",
+      name: "catalog",
       async read(_request, destination) {
         await exportDefinitions(destination, "unsafe");
         if (unsafe === "symlink") {
@@ -759,7 +707,7 @@ it.each([
         {
           sourceDirectory: "cache",
           skillRepositories: [
-            { provider: "github", repository: "owner/definitions", path },
+            { provider: "catalog", repository: "owner/definitions", path },
           ],
         },
         join(root, "config.json"),
@@ -791,7 +739,7 @@ it.each(["individual bytes", "total bytes", "file count"] as const)(
   async (limit) => {
     const { directory } = await fixture();
     const reader: DefinitionReader = {
-      name: "github",
+      name: "catalog",
       async read(_request, destination) {
         if (limit === "file count") {
           for (let start = 0; start < 16385; start += 128) {
@@ -859,7 +807,7 @@ it("rejects invalid resolved commits and overlapping selected packages without p
   };
   await expect(withDefinitionSources(options, snapshot)).rejects.toThrow();
   const reader: DefinitionReader = {
-    name: "github",
+    name: "catalog",
     async read(_request, destination) {
       await exportDefinitions(destination);
       await put(destination, "skills/SKILL.md", "overlapping parent");
@@ -899,7 +847,7 @@ it("cancels before reading and during an export, retaining the prior complete co
   const entered = Promise.withResolvers<void>();
   const controller = new AbortController();
   const reader: DefinitionReader = {
-    name: "github",
+    name: "catalog",
     async read(_request, destination, signal) {
       await exportDefinitions(destination, "cancelled");
       entered.resolve();

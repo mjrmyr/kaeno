@@ -15,20 +15,10 @@ async function bootHost(
   reservation.listen(0, "127.0.0.1");
   await once(reservation, "listening");
   const address = reservation.address();
-  const hooks = createServer();
-  hooks.listen(0, "127.0.0.1");
-  await once(hooks, "listening");
-  const hooksAddress = hooks.address();
-  if (
-    !address ||
-    typeof address === "string" ||
-    !hooksAddress ||
-    typeof hooksAddress === "string"
-  ) {
+  if (!address || typeof address === "string") {
     throw new Error("Expected TCP address");
   }
   await new Promise<void>((done) => reservation.close(() => done()));
-  await new Promise<void>((done) => hooks.close(() => done()));
   const temporaryDirectory = join(root, "tmp");
   await mkdir(temporaryDirectory);
   const configFile = join(root, "config.json");
@@ -39,20 +29,7 @@ async function bootHost(
     }),
   );
   await writeFile(join(root, "docker.json"), "{}");
-  await writeFile(join(root, "homelab.secret"), "s".repeat(40));
-  await writeFile(
-    join(root, "webhooks.json"),
-    JSON.stringify({
-      port: failure === "listener" ? address.port : hooksAddress.port,
-      sources: [
-        {
-          name: "homelab",
-          secretFile: "homelab.secret",
-          trust: "all",
-        },
-      ],
-    }),
-  );
+  const base = `http://127.0.0.1:${address.port}`;
   const child = spawn(process.execPath, [resolve("src/host/main.ts")], {
     env: {
       ...process.env,
@@ -61,7 +38,8 @@ async function bootHost(
       KAENO_CONFIG: configFile,
       KAENO_DATA_DIR: join(root, "data"),
       KAENO_TOKEN: token,
-      KAENO_WEBHOOKS_CONFIG: join(root, "webhooks.json"),
+      KAENO_EGRESS_URL: failure === "listener" ? base : undefined,
+      KAENO_EGRESS_PORT: String(address.port),
       PORT: failure === "configuration" ? "0" : String(address.port),
     },
     cwd: root,
@@ -76,7 +54,6 @@ async function bootHost(
     output += String(chunk);
   });
   const exited = once(child, "close");
-  const base = `http://127.0.0.1:${address.port}`;
   try {
     if (failure) {
       const [code, signal] = await exited;
@@ -99,14 +76,6 @@ async function bootHost(
       },
       { timeout: 10000, interval: 50 },
     );
-    expect(
-      (
-        await fetch(`http://127.0.0.1:${hooksAddress.port}/hooks/homelab`, {
-          method: "POST",
-          body: "{}",
-        })
-      ).status,
-    ).toBe(401);
     const headers = token ? { authorization: `Bearer ${token}` } : undefined;
     const response = await fetch(`${base}/v1/tickets`, { headers });
     expect(response.status).toBe(200);
