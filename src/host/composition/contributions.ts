@@ -5,10 +5,7 @@ import {
   type Binding,
   type KaenoExtension,
 } from "../../core/application/index.ts";
-import type {
-  AgentExtension,
-  InstalledExtension,
-} from "../../extensions/contributions/index.ts";
+import type { AgentExtension, InstalledExtension } from "./extensions.ts";
 import { SkillCatalog, skillBinder } from "../../extensions/skills/index.ts";
 
 export type ContributionSelector =

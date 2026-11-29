@@ -25,7 +25,7 @@ import {
   SKILL_TOOLS,
   SkillCatalog,
 } from "../../extensions/skills/index.ts";
-import type { InstalledExtension } from "../../extensions/contributions/index.ts";
+import type { InstalledExtension } from "./extensions.ts";
 import { resolveExtensions, type ContributionPolicy } from "./contributions.ts";
 import {
   parseEnvironmentConfiguration,

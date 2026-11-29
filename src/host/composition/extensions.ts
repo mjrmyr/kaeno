@@ -1,6 +1,6 @@
 import type { Binding, KaenoExtension } from "../../core/application/index.ts";
-import type { DefinitionReader } from "../definitions/index.ts";
-import type { SkillCatalog } from "../skills/index.ts";
+import type { DefinitionReader } from "../../extensions/definitions/index.ts";
+import type { SkillCatalog } from "../../extensions/skills/index.ts";
 
 export interface AssignedContributions {
   readonly tools: readonly string[];
